@@ -1,3 +1,4 @@
+import {reconcileWorld} from './world-reconciliation.mjs';
 // Isolated v2 client candidate. Not loaded by production HTML.
 // Inject a dedicated Supabase client and durable storage. Never fall back to legacy open RPCs.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -7,7 +8,7 @@ const validId=x=>typeof x==='string'&&UUID.test(x);
 function unwrap(result){if(result?.error)throw Object.assign(new Error('Secure world request failed'),{code:result.error.code||'NETWORK'});return result?.data;}
 export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.randomUUID(),namespace='jw-secure-v2'}){
  if(!db||!storage)throw Error('Explicit isolated service and storage required');
- let identity=null,localRevision=null,channels=[],ready=false,saveBusy=false;
+ let identity=null,localRevision=null,baseWorld=null,channels=[],ready=false,saveBusy=false;
  function get(key){const raw=storage.getItem(key);return raw?JSON.parse(raw):null;}
  function put(key,value){storage.setItem(key,JSON.stringify(value));}
  function requireIdentity(){if(!identity)throw Error('Device not enrolled');return identity;}
@@ -15,7 +16,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
  async function rpc(name,args){return unwrap(await db.rpc(name,args));}
  async function closeRelay(){ready=false;const old=channels;channels=[];await Promise.allSettled(old.map(c=>db.removeChannel(c)));}
  async function connect({invitation=null,captchaToken}={}){
-  await closeRelay();identity=null;localRevision=null;
+  await closeRelay();identity=null;localRevision=null;baseWorld=null;
   if(invitation!==null&&!/^[a-f0-9]{64}$/.test(invitation))throw Error('Invalid invitation');
   let session=unwrap(await db.auth.getSession())?.session;
   // No anonymous user creation without an explicit invitation.
@@ -36,13 +37,13 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   const family=member.family_id;
   const state=await rpc('jw_v2_read',{p_family:family});
   if(state?.player!==member.player||!rev(state.revision))throw Error('Invalid world response');
-  identity={uid,family,player:state.player};localRevision=state.revision;
+  identity={uid,family,player:state.player};localRevision=state.revision;baseWorld=state.world===null?null:JSON.parse(JSON.stringify(state.world));
   return {...state,identity:{...identity},pending:get(journalKey())};
  }
  async function read(){
   const i=requireIdentity();const data=await rpc('jw_v2_read',{p_family:i.family});
   if(!rev(data?.revision)||data.player!==i.player)throw Error('Invalid world response');
-  localRevision=data.revision;return {...data,pending:get(journalKey())};
+  localRevision=data.revision;baseWorld=data.world===null?null:JSON.parse(JSON.stringify(data.world));return {...data,pending:get(journalKey())};
  }
  async function claim(){return (await rpc('jw_v2_claim',{p_family:requireIdentity().family}))===true;}
  async function save(world){
@@ -51,7 +52,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   if(pending&&world!==undefined&&JSON.stringify(pending.world)!==JSON.stringify(world))throw Error('Unresolved save pending; export or retry before replacing');
   if(!pending){
    if(!world||!rev(localRevision))throw Error('Read world before saving');
-   pending={operation:randomUUID(),revision:localRevision,world:JSON.parse(JSON.stringify(world))};
+   pending={operation:randomUUID(),revision:localRevision,base:baseWorld,world:JSON.parse(JSON.stringify(world))};
    if(!validId(pending.operation))throw Error('Invalid operation identifier');
    put(key,pending); // If storage fails, no network mutation.
   }
@@ -59,8 +60,23 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   try{
    const result=await rpc('jw_v2_save',{p_family:identity.family,p_operation:pending.operation,p_revision:pending.revision,p_world:pending.world});
    if(!rev(result)||result!==pending.revision+1)throw Error('Unexpected save revision');
-   localRevision=result;storage.removeItem(key);return result;
+   localRevision=result;baseWorld=JSON.parse(JSON.stringify(pending.world));storage.removeItem(key);return result;
   }finally{saveBusy=false;}
+ }
+ // Retry the exact operation first: a lost response may mean it already committed.
+ async function reconcilePending(){
+  requireIdentity();if(saveBusy)throw Error('Save already in progress');
+  const key=journalKey(),old=get(key);if(!old)return {status:'nothing-pending'};
+  try{return {status:'saved',revision:await save()};}
+  catch(error){if(error.code!=='40001')throw error;}
+  const data=await read();const plan=reconcileWorld(old.base,old.world,data.world);
+  if(plan.status==='conflict')return {...plan,revision:data.revision};
+  // Only replace a journal after a definitive stale-write rejection and safe analysis.
+  if(plan.status==='remote'){storage.removeItem(key);return {status:'remote',revision:data.revision,world:plan.world};}
+  const replacement={operation:randomUUID(),revision:data.revision,base:data.world,world:plan.world};
+  if(!validId(replacement.operation)||replacement.operation===old.operation)throw Error('New operation identifier required');
+  put(key,replacement);
+  return {status:'rebased',revision:await save(),world:plan.world};
  }
  function pending(){return get(journalKey());}
  async function openRelay(onMessage){
@@ -92,5 +108,5 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
    return true;
   },connected:()=>ready&&channels.includes(own),close:closeRelay};
  }
- return {connect,read,claim,save,pending,openRelay,closeRelay};
+ return {connect,read,claim,save,pending,reconcilePending,openRelay,closeRelay};
 }
