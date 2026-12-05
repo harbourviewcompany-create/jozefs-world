@@ -6,6 +6,9 @@ on:
       - 'tests/sql/**'
       - 'block-world-construction.js'
       - 'src/secure-world-client.mjs'
+      - 'src/secure-world-entry.mjs'
+      - 'scripts/build-secure-world.cjs'
+      - 'tests/secure-world-entry.test.cjs'
       - 'src/secure-world-relay.mjs'
       - 'src/secure-game-session.mjs'
       - 'tests/secure-game-session.test.mjs'
@@ -58,4 +61,4 @@ jobs:
         with:
           node-version: '22'
       - name: Verify isolated client contract
-        run: node --test tests/secure-world-client.test.mjs tests/world-reconciliation.test.mjs tests/secure-world-relay.test.mjs tests/secure-game-session.test.mjs tests/legacy-world-migration.test.mjs
+        run: node --test tests/secure-world-client.test.mjs tests/world-reconciliation.test.mjs tests/secure-world-relay.test.mjs tests/secure-game-session.test.mjs tests/legacy-world-migration.test.mjs tests/secure-world-entry.test.cjs

@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path');
 function renderSharedPage(source){
  if(!source.includes('id="game"')||!source.includes('id="bw-adventure"'))throw Error('Unexpected game markup');
- const markup=source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+ const markup=source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<head(?:\s[^>]*)?>/i,head=>head+'\n<script>(function(){let value=new URLSearchParams(location.hash.slice(1)).get("join");if(location.hash)history.replaceState(null,"",location.pathname+location.search);window.JWConsumeInvitation=function(){const token=value;value=null;delete window.JWConsumeInvitation;return /^[a-f0-9]{64}$/.test(token||"")?token:null;};})();</script>');
  const entry=[
  '<script>window.JWSecureOnly=true;window.JWSharedEntrypoint=true;</script>',
  '<style>#jw-shared-gate{position:fixed;inset:0;z-index:100000;background:#071d31;display:grid;place-items:center;padding:24px;color:white;font:16px system-ui}#jw-shared-gate[hidden]{display:none!important}#jw-shared-gate article{max-width:400px;border:1px solid #6198bd;border-radius:16px;padding:24px;background:#10364c}#jw-shared-gate button{display:block;margin:12px 0;min-height:44px}#bw-role-chooser,#coop-open,#coop-host,#coop-join,#coop-share,#coop-disconnect,#bw-cloud-login,#bw-cloud-restore,#bw-cloud-panel button[onclick],#reset,#btn-switch,#bw-backup-import,#bw-backup-now,#bw-backup-export,#jw-enter-sports{display:none!important}</style>',

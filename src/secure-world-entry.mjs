@@ -1,10 +1,10 @@
 // The private link's single-use enrollment secret exists only in memory.
 import {createSecureBrowserGame} from './secure-browser-game.mjs';
 const $=id=>document.getElementById(id),gate=$('jw-shared-gate'),message=$('jw-shared-gate-status'),retry=$('jw-shared-retry');
-const fragment=new URLSearchParams(location.hash.slice(1));
-let invitation=fragment.get('join'),instance=null,starting=false;
+let invitation=window.JWConsumeInvitation?.()??null,instance=null,starting=false;
 let stage='bootstrap';
-if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+// Non-secret diagnostics only. The token was captured in the first head script.
+gate.dataset.invitation=invitation?'present':'absent';
 if(invitation!==null&&!/^[a-f0-9]{64}$/.test(invitation))invitation=null;
 const explain=state=>{
  const active=state.mode==='host'||state.mode==='guest';
@@ -24,7 +24,7 @@ async function enter(){
   stage='enrollment';const status=instance.session.status();
   if(status.player){await instance.session.tick();instance.startLifecycle();}
   else{await instance.start({invitation});invitation=null;}
- }catch(error){gate.hidden=false;console.warn('Shared-world initialization failed',stage,String(error.code||error.name||'UNKNOWN').slice(0,40),String(error.message||'').replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,160));message.textContent=error.code==='42501'||error.message==='Private invitation required'||error.message==='Device enrollment required'?'Open your own private invitation link to enroll this device.': 'Unable to connect to the private world. Retry when your connection is available.';}
+ }catch(error){gate.hidden=false;gate.dataset.failureStage=stage;gate.dataset.failureCode=String(error.code||error.name||'UNKNOWN').slice(0,40);console.warn('Shared-world initialization failed',stage,String(error.code||error.name||'UNKNOWN').slice(0,40),String(error.message||'').replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,160));message.textContent=error.code==='42501'||error.message==='Private invitation required'||error.message==='Device enrollment required'?'Open your own private invitation link to enroll this device.': 'Unable to connect to the private world. Retry when your connection is available.';}
  finally{starting=false;retry.disabled=false;}
 }
 window.JWSharedSave=()=>instance?.session.tick();
