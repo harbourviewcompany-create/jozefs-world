@@ -8,7 +8,6 @@ function unwrap(result){if(result?.error)throw Object.assign(new Error('Secure w
 export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.randomUUID(),namespace='jw-secure-v2'}){
  if(!db||!storage)throw Error('Explicit isolated service and storage required');
  let identity=null,localRevision=null,channels=[],ready=false,saveBusy=false;
- const bindingKey=namespace+':binding';
  function get(key){const raw=storage.getItem(key);return raw?JSON.parse(raw):null;}
  function put(key,value){storage.setItem(key,JSON.stringify(value));}
  function requireIdentity(){if(!identity)throw Error('Device not enrolled');return identity;}
@@ -19,24 +18,24 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   await closeRelay();identity=null;localRevision=null;
   if(invitation!==null&&!/^[a-f0-9]{64}$/.test(invitation))throw Error('Invalid invitation');
   let session=unwrap(await db.auth.getSession())?.session;
-  const stored=get(bindingKey);
   // No anonymous user creation without an explicit invitation.
   if(!session&&invitation===null)throw Error('Private invitation required');
   if(!session)session=unwrap(await db.auth.signInAnonymously(captchaToken?{options:{captchaToken}}:{}))?.session;
   const uid=unwrap(await db.auth.getUser())?.user?.id;
   if(!validId(uid)||session?.user?.id!==uid)throw Error('Session validation failed');
-  let family;
-  if(invitation!==null){
-   const result=await rpc('jw_v2_enroll',{p_token:invitation});
-   if(!validId(result?.family_id)||!ROLES.includes(result.player))throw Error('Invalid enrollment response');
-   family=result.family_id;
-   put(bindingKey,{uid,family});
-  }else{
-   if(!stored||stored.uid!==uid||!validId(stored.family))throw Error('Device enrollment required');
-   family=stored.family;
+  // Recover enrollment from the authenticated principal even after losing the RPC response.
+  // A client-side role or family identifier is never trusted.
+  let member;
+  try{member=await rpc('jw_v2_identity',{});}
+  catch(error){
+   if(error.code!=='42501')throw error;
+   if(invitation===null)throw Error('Device enrollment required');
+   member=await rpc('jw_v2_enroll',{p_token:invitation});
   }
+  if(!validId(member?.family_id)||!ROLES.includes(member.player))throw Error('Invalid enrollment response');
+  const family=member.family_id;
   const state=await rpc('jw_v2_read',{p_family:family});
-  if(!ROLES.includes(state?.player)||!rev(state.revision))throw Error('Invalid world response');
+  if(state?.player!==member.player||!rev(state.revision))throw Error('Invalid world response');
   identity={uid,family,player:state.player};localRevision=state.revision;
   return {...state,identity:{...identity},pending:get(journalKey())};
  }
@@ -52,7 +51,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   if(pending&&world!==undefined&&JSON.stringify(pending.world)!==JSON.stringify(world))throw Error('Unresolved save pending; export or retry before replacing');
   if(!pending){
    if(!world||!rev(localRevision))throw Error('Read world before saving');
-   pending={operation:randomUUID(),revision:localRevision,world};
+   pending={operation:randomUUID(),revision:localRevision,world:JSON.parse(JSON.stringify(world))};
    if(!validId(pending.operation))throw Error('Invalid operation identifier');
    put(key,pending); // If storage fails, no network mutation.
   }

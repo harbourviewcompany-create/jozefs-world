@@ -6,3 +6,5 @@ Before integration: test Supabase Auth, PostgREST schema exposure, token redempt
 
 ## Client and Realtime candidate
 The isolated adapter in src/secure-world-client.mjs derives identity from the authorized read RPC, uses one-time invitation enrollment, saves an operation journal before the network mutation, retries the same operation identifier, and subscribes only to private role channels. The SQL Realtime candidate limits publishing to the enrolled role and receiving to the enrolled family. The PostgreSQL test simulates realtime.messages and realtime.topic(); it does not prove actual Supabase socket behavior, cached permissions, revocation of an existing subscription, or large snapshot transfer. Test those with an isolated Supabase stack before any HTML integration. Never use a live project URL or real token in CI. The legacy public room remains unsafe until coordinated cutover.
+
+Enrollment recovery uses the server-side identity RPC. An already enrolled authenticated principal can recover its role after an interrupted enrollment response without reusing a one-time token or trusting a locally stored role.

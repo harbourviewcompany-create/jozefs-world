@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {createSecureWorldClient} from '../src/secure-world-client.mjs';
 const uid='00000000-0000-4000-8000-000000000010',family='00000000-0000-4000-8000-000000000001',op='00000000-0000-4000-8000-000000000020';
 const invitation='a'.repeat(64);
-function fixture({hasSession=false,failSave=false,store=new Map(),player='Daddy'}={}){
- let session=hasSession?{user:{id:uid}}:null,remoteRevision=0,fail=failSave,calls=[],channels=[];
+function fixture({hasSession=false,enrolled=false,failEnrollment=false,failSave=false,store=new Map(),player='Daddy'}={}){
+ let session=hasSession?{user:{id:uid}}:null,remoteRevision=0,fail=failSave,member=enrolled,calls=[],channels=[];
  const db={auth:{getSession:async()=>({data:{session}}),getUser:async()=>({data:{user:session?.user}}),signInAnonymously:async()=>{calls.push(['auth']);session={user:{id:uid}};return {data:{session}}}},
-  rpc:async(name,args)=>{calls.push([name,args]);if(name==='jw_v2_enroll')return {data:{family_id:family,player}};
+  rpc:async(name,args)=>{calls.push([name,args]);if(name==='jw_v2_identity')return member?{data:{family_id:family,player}}:{error:{code:'42501'}};
+    if(name==='jw_v2_enroll'){member=true;if(failEnrollment)return {error:{code:'NETWORK'}};return {data:{family_id:family,player}};}
     if(name==='jw_v2_read')return {data:{world:null,player,revision:remoteRevision}};
     if(name==='jw_v2_claim')return {data:true};
     if(name==='jw_v2_save'){if(fail){fail=false;remoteRevision=1;return {error:{code:'NETWORK'}}}remoteRevision=1;return {data:1};}throw Error('Unexpected RPC');},
@@ -17,10 +18,12 @@ function fixture({hasSession=false,failSave=false,store=new Map(),player='Daddy'
  return {api,db,store,calls,channels};
 }
 test('no account creation or legacy network calls without explicit invitation',async()=>{const f=fixture();await assert.rejects(f.api.connect(),/invitation/);assert.deepEqual(f.calls,[]);});
-test('enrollment derives role from server rather than client selection',async()=>{const f=fixture({player:'Jozef'});const x=await f.api.connect({invitation});assert.equal(x.identity.player,'Jozef');assert.equal(f.calls[1][0],'jw_v2_enroll');assert.equal(await f.api.claim(),true);assert.ok(![...f.store.values()].some(x=>x.includes(invitation)));});
-test('authenticated but unenrolled device does not read data',async()=>{const f=fixture({hasSession:true});await assert.rejects(f.api.connect(),/enrollment/);assert.deepEqual(f.calls,[]);});
+test('enrollment derives role from server rather than client selection',async()=>{const f=fixture({player:'Jozef'});const x=await f.api.connect({invitation});assert.equal(x.identity.player,'Jozef');assert.ok(f.calls.some(c=>c[0]==='jw_v2_enroll'));assert.equal(await f.api.claim(),true);assert.ok(![...f.store.values()].some(x=>x.includes(invitation)));});
+test('authenticated but unenrolled device does not read data',async()=>{const f=fixture({hasSession:true});await assert.rejects(f.api.connect(),/enrollment/);assert.deepEqual(f.calls.map(c=>c[0]),['jw_v2_identity']);});
 test('lost save response preserves exact operation across reload and retries',async()=>{const f=fixture({failSave:true});await f.api.connect({invitation});const world={example:'synthetic'};await assert.rejects(f.api.save(world));assert.equal(f.api.pending().operation,op);
- const g=fixture({hasSession:true,store:f.store});await g.api.connect();await assert.rejects(g.api.save({different:true}),/Unresolved/);assert.equal(await g.api.save(),1);assert.equal(g.api.pending(),null);
+ const g=fixture({hasSession:true,enrolled:true,store:f.store});await g.api.connect();await assert.rejects(g.api.save({different:true}),/Unresolved/);assert.equal(await g.api.save(),1);assert.equal(g.api.pending(),null);
  const saves=[...f.calls,...g.calls].filter(c=>c[0]==='jw_v2_save');assert.deepEqual(saves[0][1],saves[1][1]);});
 test('private relay sends only on own role topic and receives only on other topic',async()=>{const f=fixture();await f.api.connect({invitation});const received=[];const relay=await f.api.openRelay(m=>received.push(m));assert.equal(f.channels[0].topic,'jw-v2:'+family+':Daddy');assert.equal(f.channels[1].topic,'jw-v2:'+family+':Jozef');assert.ok(f.channels.every(c=>c.options.config.private));assert.equal(f.channels[0].handler,null);f.channels[1].handler({payload:{t:'input'}});assert.equal(received.length,1);await relay.send({t:'state'});f.channels[1].state('CHANNEL_ERROR');assert.equal(relay.connected(),false);await assert.rejects(relay.send({t:'state'}));});
 test('storage failure prevents a save from reaching server',async()=>{const f=fixture();await f.api.connect({invitation});const db=f.db;const storage={getItem:k=>f.store.get(k)??null,setItem(){throw Error('full')},removeItem(){}};const api=createSecureWorldClient({db,storage,randomUUID:()=>op});await api.connect();await assert.rejects(api.save({synthetic:true}),/full/);assert.ok(!f.calls.some(c=>c[0]==='jw_v2_save'));});
+
+test('lost enrollment response recovers server identity without replaying invitation',async()=>{const f=fixture({failEnrollment:true});await assert.rejects(f.api.connect({invitation}));const state=await f.api.connect();assert.equal(state.identity.player,'Daddy');assert.equal(f.calls.filter(c=>c[0]==='jw_v2_enroll').length,1);});

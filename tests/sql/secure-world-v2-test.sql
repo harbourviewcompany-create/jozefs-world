@@ -28,6 +28,7 @@ do $$ begin
  begin perform public.jw_v2_read('00000000-0000-4000-8000-000000000001');raise exception 'unenrolled read allowed';exception when insufficient_privilege then null;end;
  begin perform public.jw_v2_enroll(repeat('c',64));raise exception 'expired enrollment allowed';exception when insufficient_privilege then null;end;
  if public.jw_v2_enroll(repeat('a',64))->>'player'<>'Daddy' then raise exception 'wrong player';end if;
+ if public.jw_v2_identity()->>'player'<>'Daddy' then raise exception 'identity recovery failed';end if;
  if not public.jw_v2_claim('00000000-0000-4000-8000-000000000001') then raise exception 'claim failed';end if;
  if public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000020',0,public.test_world())<>1 then raise exception 'save failed';end if;
  if public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000020',0,public.test_world())<>1 then raise exception 'retry duplicated save';end if;
@@ -51,6 +52,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000010',false);
 do $$ begin
  begin perform public.jw_v2_read('00000000-0000-4000-8000-000000000001');raise exception 'revoked device read allowed';exception when insufficient_privilege then null;end;
+ begin perform public.jw_v2_identity();raise exception 'revoked identity allowed';exception when insufficient_privilege then null;end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',false);
 do $$ begin
