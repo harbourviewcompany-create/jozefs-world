@@ -16,6 +16,8 @@ async function sample(engine,viewport){
  const browser=await engine.launch();
  try{
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
+  page.on('crash',()=>console.error('Renderer crashed: '+engine.name()+' '+viewport.width));
+  page.on('close',()=>console.log('Browser page closed: '+engine.name()+' '+viewport.width));
   await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:'+server.address().port?route.continue():route.abort());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.__frames=[];localStorage.setItem('jw2d-family-role-v4','Daddy');localStorage.setItem('jw-player-role','daddy');});
@@ -56,19 +58,26 @@ async function sample(engine,viewport){
 (async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
  try{
-  const results=[];
+  const results=[],attempts=[];
   for(const engine of [chromium,webkit])for(const viewport of [{width:390,height:844},{width:320,height:568}]){
    let result;
    for(let attempt=1;attempt<=3;attempt++){
-    result=await sample(engine,viewport);
+    try{result=await sample(engine,viewport);}
+    catch(error){
+     if(!/Target page, context or browser has been closed|Page crashed/i.test(String(error)))throw error;
+     result={engine:engine.name(),viewport,status:'browser-crash',error:String(error),meets30FpsTarget:false};
+     console.error(JSON.stringify(result));
+    }
     result.attempt=attempt;
+    attempts.push({...result});
     if(result.status==='measured')break;
     console.warn(engine.name()+' '+viewport.width+'px attempt '+attempt+' inconclusive; retrying');
    }
    results.push(result);
   }
   fs.mkdirSync(path.join(root,'artifacts'),{recursive:true});
-  fs.writeFileSync(path.join(root,'artifacts/block-world-browser-performance.json'),JSON.stringify({kind:'desktop-browser-mobile-emulation',physicalDevice:false,results},null,2));
+  fs.writeFileSync(path.join(root,'artifacts/block-world-browser-performance.json'),JSON.stringify({kind:'desktop-browser-mobile-emulation',physicalDevice:false,results,attempts},null,2));
   assert.ok(results.every(r=>r.status==='measured'),'Release gate failed: Safari/Chromium benchmarks require conclusive samples');
+  assert.ok(attempts.every(r=>r.status!=='browser-crash'),'Release gate failed: browser crash observed, inspect recorded attempts');
  }finally{await new Promise(ok=>server.close(ok))}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -60,7 +60,7 @@ const recipes=[
  {name:'Treasure Display',needs:{17:1,7:3},makes:{12:2}}
 ];
 function resize(){
- cssW=window.innerWidth||800;cssH=window.innerHeight||600;dpr=Math.min(window.devicePixelRatio||1,renderQuality==='balanced'?1.25:2);
+ cssW=window.innerWidth||800;cssH=window.innerHeight||600;dpr=Math.min(window.devicePixelRatio||1,renderQuality==='balanced'?1:2);
  const width=Math.floor(cssW*dpr),height=Math.floor(cssH*dpr);
  if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false;
@@ -439,10 +439,10 @@ function draw(){
  if(performance.now()>noticeEnd)$('notice').classList.remove('visible');
 }
 function frame(now){
- const dt=Math.min(.05,(now-lastTime)/1000);lastTime=now;acc+=dt;
+ const dt=Math.min(.05,Math.max(0,(now-lastTime)/1000));lastTime=now;acc+=dt;
  let n=0;while(acc>=1/60&&n<4){if(!window.BlockWorld2D?.isGuest?.())update(1/60);acc-=1/60;n++;}
  if(window.BlockWorld2D?.isGuest?.())for(const hero of players)hero.actionT=Math.max(0,(hero.actionT||0)-dt);
- const sportsNear=nearbySportsEntrance(),sportsBtn=$('jw-enter-sports');if(sportsBtn){sportsBtn.hidden=!sportsNear;if(sportsNear)sportsBtn.textContent='ENTER '+sportsNear.name;}
+ const sportsNear=nearbySportsEntrance(),sportsBtn=$('jw-enter-sports');if(sportsBtn){const hidden=!sportsNear;if(sportsBtn.hidden!==hidden)sportsBtn.hidden=hidden;if(sportsNear){const label='ENTER '+sportsNear.name;if(sportsBtn.textContent!==label)sportsBtn.textContent=label;}}
  draw();renderedFrames.push(performance.now());if(renderedFrames.length>420)renderedFrames.shift();window.BlockWorld2D?.onFrame?.(now);window.BlockWorldVisuals?.onFrame?.(now);requestAnimationFrame(frame);
 }
 function bindButton(id,key,once){
