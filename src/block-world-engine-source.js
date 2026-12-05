@@ -210,11 +210,12 @@ function mine(){
  if(set(x,y,0)){
   const p=players[active];p.action='mine';p.actionT=.4;
    const drop=({1:2,3:8,10:25,11:11,17:17,18:18,21:21,22:29,23:30,24:31,32:32,33:33,34:34,35:35,36:36,37:37,38:38,39:39,60:60,61:61,62:62})[id]||id;
-  p.inventory[drop]=(p.inventory[drop]||0)+1;
+  const amount=active===0&&id===3?2:1;
+  p.inventory[drop]=(p.inventory[drop]||0)+amount;
   if(drop===4)gain('wood',1);
   if(id===18)gain('diamond',1);
   spark(x*TILE+20,y*TILE+20,9);chime();
-  focus=null;renderHotbar();say('+1 '+names[drop],900);return true;
+  focus=null;renderHotbar();say('+'+amount+' '+names[drop],900);return true;
  }
  return false;
 }
@@ -827,10 +828,7 @@ createAdventureUi();
   }
   baseInputUpdate(dt);
  };
- const oldMineHeavy=mine;
- mine=function(){const a=aim(),id=get(a.x,a.y);oldMineHeavy();
-  if(active===0&&id===3&&get(a.x,a.y)===0){const p=players[0];p.inventory[8]=(p.inventory[8]||0)+1;renderHotbar();say('Daddy bonus: +1 Cobblestone',950);}
- };
+ // Mining bonuses are applied by the actual successful mine transaction above.
  let secondJumpUsed=false;
  const extraJump=()=>{
   if(active!==1)return;
@@ -1196,7 +1194,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    friends:friends.map(c=>({...c})),nightClock,weatherType
   }),
   useWorld:s=>{
-   if(!s||s.w!==W||s.h!==H||!Array.isArray(s.world)||s.world.length!==H||!s.world.every(row=>Array.isArray(row)&&row.length===W&&row.every(n=>Number.isInteger(n)&&n>=0&&n<=62))||!Array.isArray(s.surface)||s.surface.length!==W||!s.surface.every(y=>Number.isInteger(y)&&y>=0&&y<H)||!Array.isArray(s.players)||s.players.length!==2)return false;
+   if(!s||s.w!==W||s.h!==H||!Array.isArray(s.world)||s.world.length!==H||!s.world.every(row=>Array.isArray(row)&&row.length===W&&row.every(n=>Number.isInteger(n)&&n>=0&&n<=62))||!Array.isArray(s.surface)||s.surface.length!==W||!s.surface.every(y=>Number.isInteger(y)&&y>=0&&y<H)||!Array.isArray(s.players)||s.players.length!==2||!s.players.every(p=>p&&Number.isFinite(p.x)&&p.x>=0&&p.x<W*TILE&&Number.isFinite(p.y)&&p.y>=0&&p.y<H*TILE&&p.inventory&&typeof p.inventory==='object'&&!Array.isArray(p.inventory)))return false;
    if(window.__bw2dRealm?.acceptArchive(s.realmArchive,s.realmIndex)===false)return false;
    changedBlocks=[];world=s.world.map(r=>r.slice());surface=s.surface.slice();constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;
    players.forEach((p,i)=>{
