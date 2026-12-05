@@ -35,7 +35,8 @@ $('bw-adventure-regroup').addEventListener('click',()=>{
  g.setStatus?.(success?'Regrouped with your teammate.':'Move farther apart before regrouping.');
 });
 
-const backupKey='jozefs-block-shared-backups-v1';
+const secure=window.JWSharedEntrypoint===true;
+const backupKey=secure?'jw-shared-v2-unused-backups':'jozefs-block-shared-backups-v1';
 let backupTimer=0;
 const isGuest=()=>window.BlockWorldCoop?.role?.()==='guest';
 const hostCanSave=()=>!isGuest();
@@ -55,7 +56,7 @@ function refreshChallenge(){
  if(status.away){e.textContent=status.title+' · Return to the original realm to continue.';return;}
  const needs=Object.entries(status.remaining).map(([id,n])=>n+' '+(materialNames[id]||id)).join(', ');
  e.textContent=status.title+' · '+status.matched+'/'+status.total+' blocks · site X '+status.project.x+(status.complete?' · STRUCTURE COMPLETE!':' · Remaining: '+needs+(status.blocked?' · Clear '+status.blocked+' wrong blocks':'')+' · Follow the turquoise outlines.');
- if(status.complete&&hostCanSave()){
+ if(status.complete&&hostCanSave()&&!secure){
   const awarded=window.JWUniverse?.award?.('block:build:'+status.project.id,'Cooperative build · '+status.title,5);
   if(awarded){g.saveHost?.();g.setStatus?.('TEAM BUILD COMPLETE · +50 WORLD XP');}
  }
@@ -66,7 +67,7 @@ $('bw-build-start').onclick=()=>{
  if(!g.startConstruction?.(id)){g.setStatus?.('Find an open, level area near your character.');return;}
  g.saveHost?.();refreshChallenge();g.setStatus?.('Construction site marked · follow the turquoise block outlines.');
 };
-setInterval(()=>{if(!document.hidden){refreshChallenge();if(hostCanSave()&&Date.now()-backupTimer>300000){backupTimer=Date.now();backup();}}},12000);
+setInterval(()=>{if(!document.hidden){refreshChallenge();if(!secure&&hostCanSave()&&Date.now()-backupTimer>300000){backupTimer=Date.now();backup();}}},12000);
 
 function refreshSettlement(){
  const status=$('bw-camp-status'),camp=g.getSettlement?.();if(!status)return;

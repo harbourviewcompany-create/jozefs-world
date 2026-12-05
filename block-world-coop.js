@@ -51,7 +51,7 @@ const otherName=()=>myIndex()===0?'Jozef':'Daddy';
 const playerName=()=>myIndex()===0?'Daddy':'Jozef';
 const connected=()=>!!conn?.open||(!!window.BlockWorldRelay?.connected?.()&&role!=='solo');
 g.isHost=()=>role==='host'&&connected()&&ready;
-g.isGuest=()=>role==='guest';
+g.isGuest=()=>role==='guest'||(window.JWSharedEntrypoint===true&&role!=='host');
 g.connected=()=>role!=='solo'&&connected()&&ready;
 g.remoteInput=lastInput;
 g.requestDepot=(item,direction)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction))send({t:'depot',item,direction});};

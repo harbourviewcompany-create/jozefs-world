@@ -4,7 +4,8 @@ const {chromium}=require('../../prime/node_modules/playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const root=path.resolve(__dirname,'../..'),api=new URL(process.env.API_URL||'http://127.0.0.1:54321'),key=process.env.ANON_KEY||process.env.PUBLISHABLE_KEY;
 if(api.protocol!=='http:'||!['127.0.0.1','localhost'].includes(api.hostname)||!key)throw Error('Local test endpoint required');
-const sdk=process.env.JW_SDK_TEST==='1';
+const sdk=process.env.JW_SDK_TEST==='1',entry=process.env.JW_ENTRY_TEST==='1';
+const {renderSharedPage}=require('../../scripts/build-secure-world.cjs');
 const sdkFile=process.env.JW_SDK_FILE;
 if(sdk&&(!sdkFile||!fs.existsSync(sdkFile)))throw Error('Pinned SDK bundle required');
 const original=fs.readFileSync(path.join(root,'block-world.html'),'utf8');
@@ -23,6 +24,9 @@ const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
+ if(pathname==='/secure-world-config.js'&&entry){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end('window.JW_FAMILY_CLOUD='+JSON.stringify({url:api.origin,publishableKey:key}));}
+ if(pathname==='/jozefworld-shared.html'&&entry){res.writeHead(200,{'Content-Type':'text/html'});return res.end(renderSharedPage(original));}
+ if(pathname==='/vendor/jw-supabase-2.118.0.js'&&entry){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(fs.readFileSync(sdkFile));}
  if(pathname==='/secure-sdk.js'&&sdk){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(fs.readFileSync(sdkFile));}
  if(pathname==='/secure-test.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(harness);}
  const file=path.resolve(root,'.'+pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
@@ -33,6 +37,7 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch();const errors=[],forbidden=[];
  try{
   async function bootstrap(page,token){
+   if(entry){await page.waitForFunction(()=>window.JWSharedGame&&['host','guest'].includes(JWSharedGame.session.status().mode),null,{timeout:45000});return page.evaluate(async()=>{await JWSharedGame.stopLifecycle();window.__secureTest=JWSharedGame;return {mode:JWSharedGame.session.status().mode,identity:{player:JWSharedGame.session.status().player}};});}
    return page.evaluate(async({url,key,token,sdk})=>{
     if(sdk){const {createSecureBrowserGame}=await import('/src/secure-browser-game.mjs');const instance=createSecureBrowserGame({createClient:window.supabase?.createClient,url,publishableKey:key,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-sdk-test',recoveryRoot:document.getElementById('secure-recovery-root'),intervalMs:1500,setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});window.__secureTest=instance;return instance.session.start({invitation:token});}
     const [{createLocalProtocolClient},{createSecureWorldClient},{createSecureGameSession}]=await Promise.all([
@@ -49,13 +54,15 @@ const server=http.createServer((req,res)=>{
    const page=await context.newPage();
    await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==origin&&u.origin!==api.origin)return route.abort();if(/peerjs|block-world-cloud\.js|family-cloud-config|block_world_open/.test(u.pathname)){forbidden.push(u.pathname);return route.abort();}return route.continue();});
    page.on('pageerror',e=>errors.push(e.message));
-   await page.goto(origin+'/secure-test.html',{waitUntil:'domcontentloaded'});
+   if(entry)await page.addInitScript(()=>{if(!localStorage.getItem('jozefs-world-block-v4'))localStorage.setItem('jozefs-world-block-v4','legacy sentinel');});
+   await page.goto(origin+(entry?'/jozefworld-shared.html#join='+token:'/secure-test.html'),{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
    const state=await bootstrap(page,token);
+   if(entry){assert.equal(new URL(page.url()).hash,'');assert.equal(await page.evaluate(()=>localStorage.getItem('jozefs-world-block-v4')),'legacy sentinel');}
    assert.equal(state.identity.player,role);return {page,context,state};
   }
-  const daddy=await device((sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
-  const jozef=await device((sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
+  const daddy=await device((entry?'7':sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
+  const jozef=await device((entry?'8':sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
   await Promise.all([daddy.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000}),jozef.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000})]);
   // The legacy host control must not override an enrolled guest role or start a public peer.
   await jozef.page.evaluate(()=>BlockWorldCoop.host());
@@ -112,7 +119,7 @@ const server=http.createServer((req,res)=>{
    const resumed=await bootstrap(daddy.page,null);assert.equal(resumed.identity.player,'Daddy');assert.equal(resumed.mode,'host');
    await daddy.page.waitForFunction(a=>BlockWorld2D.getWorld().world[a.y][a.x]===7,a,{timeout:15000});
    await daddy.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
-   console.log('Official SDK persisted authentication and shared-world reload PASS');
+   console.log((entry?'Production entrypoint':'Official SDK')+' persisted authentication and shared-world reload PASS');
   }
   if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
   else {await daddy.page.evaluate(()=>__secureTest.session.stop());assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');}
@@ -129,6 +136,7 @@ const server=http.createServer((req,res)=>{
    console.log('Official SDK player-facing historical restore preserves later revision PASS');
   }
   await jozef.page.evaluate(()=>__secureTest.session.stop());
+  if(entry){assert.equal(await jozef.page.evaluate(()=>localStorage.getItem('jozefs-world-block-v4')),'legacy sentinel');console.log('Actual production entrypoint: fresh world, no legacy save mutation and fragment cleared PASS');}
   assert.deepEqual(forbidden,[],'legacy network must not be requested');assert.deepEqual(errors,[],'browser exceptions');
   console.log((sdk?'Official SDK':'Local protocol')+' secure real-engine two-browser test: enrollment, chunked world, both players build, durable save, graceful host handoff PASS');
   await daddy.context.close();await jozef.context.close();

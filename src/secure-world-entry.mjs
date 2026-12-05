@@ -1,0 +1,30 @@
+// The private link's single-use enrollment secret exists only in memory.
+import {createSecureBrowserGame} from './secure-browser-game.mjs';
+const $=id=>document.getElementById(id),gate=$('jw-shared-gate'),message=$('jw-shared-gate-status'),retry=$('jw-shared-retry');
+const fragment=new URLSearchParams(location.hash.slice(1));
+let invitation=fragment.get('join'),instance=null,starting=false;
+if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+if(invitation!==null&&!/^[a-f0-9]{64}$/.test(invitation))invitation=null;
+const explain=state=>{
+ const active=state.mode==='host'||state.mode==='guest';
+ gate.hidden=active;message.textContent=state.player?state.player+' · '+(state.detail||state.mode):state.detail||'Connecting private world';
+ $('bw-cloud-status').textContent=state.player?state.player+' · '+state.mode+(state.detail?' · '+state.detail:''):state.detail;
+};
+document.addEventListener('keydown',event=>{if(!gate.hidden&&!gate.contains(event.target)){event.stopImmediatePropagation();event.preventDefault();}},true);
+async function enter(){
+ if(starting)return;starting=true;retry.disabled=true;
+ try{
+  if(!instance){
+   if(!window.BlockWorld2D||!window.BlockWorldCoop||!window.supabase?.createClient)throw Error('Game assets unavailable; refresh this page');
+   const config=window.JW_FAMILY_CLOUD;if(!config)throw Error('Shared world configuration unavailable');
+   instance=createSecureBrowserGame({createClient:window.supabase.createClient,url:config.url,publishableKey:config.publishableKey,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-shared-production-v2',recoveryRoot:$('bw-cloud-panel'),setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:explain});
+   window.JWSharedGame=instance;
+  }
+  const status=instance.session.status();
+  if(status.player){await instance.session.tick();instance.startLifecycle();}
+  else{await instance.start({invitation});invitation=null;}
+ }catch(error){gate.hidden=false;message.textContent=error.code==='42501'||error.message==='Private invitation required'||error.message==='Device enrollment required'?'Open your own private invitation link to enroll this device.': 'Unable to connect to the private world. Retry when your connection is available.';}
+ finally{starting=false;retry.disabled=false;}
+}
+window.JWSharedSave=()=>instance?.session.tick();
+retry.addEventListener('click',enter);enter();

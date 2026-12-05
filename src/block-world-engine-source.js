@@ -5,7 +5,8 @@
 const $=id=>document.getElementById(id);
 const canvas=$('game'),ctx=canvas.getContext('2d',{alpha:false});
 if(!ctx){$('health').textContent='This browser needs Canvas 2D';return;}
-const TILE=40,W=280,H=110,KEY='jozefs-world-block-v4';
+const SHARED=window.JWSharedEntrypoint===true;
+const TILE=40,W=280,H=110,KEY=SHARED?'jw-shared-v2-local':'jozefs-world-block-v4';
 const localRoleIndex=()=>localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;
 const names=['Air','Grass','Dirt','Stone','Wood','Leaves','Sand','Planks','Cobblestone','Gravel','Coal Ore','Iron Ore','Glass','Water','Bedrock','Clay','Snow','Gold Ore','Diamond Ore','Stick','Furnace','Copper Ore','Emerald Ore','Lapis Ore','Redstone Ore','Coal','Iron Ingot','Gold Ingot','Copper Ingot','Emerald','Lapis','Redstone','Tin Ore','Silver Ore','Ruby Ore','Sapphire Ore','Amethyst Ore','Crystal Ore','Deepslate','Obsidian','Tin Ingot','Silver Ingot','Ruby','Sapphire','Amethyst','Crystal','Torch','Brick','Ladder','Rope','Chest','Crafting Table','Wooden Pickaxe','Stone Pickaxe','Iron Pickaxe','Wooden Sword','Stone Sword','Iron Sword','Shield','Trail food','Mossy Stone','Ice','Cactus'];
 const colors=['#000','#6ab553','#936039','#7c8994','#805231','#43834c','#e3c77d','#ba854f','#7a828b','#a7a4a0','#697780','#677b90','#a7eaf4','#369bc1','#31343c','#a88a77','#eef5fd','#a68956','#518baf','#ad8653','#646979','#9d7050','#6ca77b','#627caa','#885b65','#2a2a2a','#c8a882','#d4af37','#b0b0c0','#e0115f','#0f52ba','#9966cc','#7fffd4','#3a3a48','#1a0a2e','#c0c0c0','#e8e8f0','#ff4d6d','#4da6ff','#c77dff','#66ffe0','#f4d35e','#a0522d','#8b5a2b','#c4a484','#6b4226','#b8860b','#8b7355','#708090','#a8a8a8','#c0c0c0','#d4af37','#5c4033','#a8d5e5','#2d6a4f'];
@@ -13,7 +14,7 @@ const solid=id=>id!==0&&id!==5&&id!==13&&id!==46&&id!==48;
 const blockable=[1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,20,21,22,23,24,32,33,34,35,36,37,38,39,46,47,48,49,50,51,60,61,62];
 const hotItems=[2,3,4,7,8,46,47,51];
 const constrainedWebKit=()=>/AppleWebKit/.test(navigator.userAgent||'')&&!/Chrome|Chromium|Edg/.test(navigator.userAgent||'')&&(window.innerWidth||800)<=500;
-let cssW=0,cssH=0,dpr=1,renderQuality=constrainedWebKit()?'balanced':'cinematic',renderedFrames=[],world=[],surface=[],creative=true,active=0,selected=2;
+let cssW=0,cssH=0,dpr=1,renderQuality=constrainedWebKit()?'balanced':'cinematic',renderedFrames=[],world=[],surface=[],creative=!SHARED,active=0,selected=2;
 let focus=null,camX=0,camY=0,clock=0,ticks=0,dirty=false,saveTimer=0,constructionProject=null,settlement=null;
 let creativeFlight=false,flightDown=false,survivalTimer=0,discoveredBiomes=new Set(),craftOperations=[];
 let treasureClaims={},bossDefeated=false,creativeBrush=1,creativeMaterial=2;
@@ -436,7 +437,7 @@ function restoreCameraZoom(v){
 
 const sportsEntrances=[{x:68,sport:'soccer',name:'SOCCER FIELD',color:'#34d8a4'},{x:92,sport:'hockey',name:'ICE ARENA',color:'#8cdafa'},{x:117,sport:'football',name:'FOOTBALL STADIUM',color:'#ffd77c'},{x:140,sport:'baseball',name:'BASEBALL PARK',color:'#f9a777'}];
 function nearbySportsEntrance(){const p=players[active],x=(p.x+p.w/2)/TILE;return sportsEntrances.find(e=>Math.abs(x-e.x)<3.4);}
-function enterSportsEntrance(){const e=nearbySportsEntrance();if(!e){say('Walk up to a stadium entrance first');return;}try{localStorage.setItem('jozefworld-sports-return',JSON.stringify({x:players[active].x,y:players[active].y}));}catch(_){}window.location.href='./jozefworld-sports.html?sport='+encodeURIComponent(e.sport);}
+function enterSportsEntrance(){if(SHARED){say('Shared stadium development is coming in a later milestone');return;}const e=nearbySportsEntrance();if(!e){say('Walk up to a stadium entrance first');return;}try{localStorage.setItem('jozefworld-sports-return',JSON.stringify({x:players[active].x,y:players[active].y}));}catch(_){}window.location.href='./jozefworld-sports.html?sport='+encodeURIComponent(e.sport);}
 function drawSportsEntrances(){for(const e of sportsEntrances){const y=surface[e.x]*TILE,px=e.x*TILE-camX,py=y-camY;if(px< -110||px>cssW/cameraZoom+110)continue;ctx.save();ctx.fillStyle='#172f48';ctx.fillRect(px-35,py-91,110,91);ctx.fillStyle=e.color;ctx.fillRect(px-39,py-97,118,13);ctx.fillStyle='#061d30';ctx.fillRect(px+1,py-65,42,65);ctx.fillStyle='#a8e5f7';ctx.fillRect(px+8,py-59,28,52);ctx.fillStyle='#0e3753';ctx.fillRect(px+13,py-52,18,45);ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#0a1e32';ctx.fillStyle='#fff';ctx.strokeText(e.name,px+20,py-106);ctx.fillText(e.name,px+20,py-106);ctx.restore();}}
 function draw(){
  ctx.setTransform(dpr*cameraZoom,0,0,dpr*cameraZoom,0,0);ctx.imageSmoothingEnabled=false;
@@ -513,7 +514,7 @@ const zoneNames=['Meadow','Forest','Desert','Snowfall Ridge','Crystal Cliffs'];
 const biome=x=>Math.min(4,Math.max(0,Math.floor(x/W*5)));
 const noise=(x,y,k=0)=>rand(x+adventureSeed%983,y+Math.floor(adventureSeed/983),k);
 const tilesForBiome=[1,1,6,16,3];
-const advSaveKey='jozef-block-adventure-v4';
+const advSaveKey=SHARED?'jw-shared-v2-adventure':'jozef-block-adventure-v4';
 function createAdventureUi(){
  const e=document.createElement('style');
  e.textContent='#bw-mission{position:fixed;z-index:14;top:132px;right:8px;max-width:min(245px,42vw);padding:9px 10px;border-radius:12px;border:1px solid #a4d2fa88;background:#0b2339dd;color:#eef8ff;font:11px/1.5 system-ui;pointer-events:none;backdrop-filter:blur(8px)}#bw-mission strong{display:block;color:#fff0a7;font-size:12px}#bw-mission small{opacity:.85}#bw-actions{position:fixed;z-index:17;top:140px;left:max(8px,env(safe-area-inset-left));max-width:54vw;display:flex;flex-wrap:wrap;gap:4px}#bw-actions button{margin:0;background:#092943de;border:1px solid #8fcef07a;padding:7px 9px;border-radius:9px;font:700 10px system-ui;backdrop-filter:blur(8px)}#bw-panel{position:fixed;z-index:31;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,94vw);max-height:78dvh;overflow-y:auto;padding:16px;border-radius:17px;border:1px solid #9ac5e9;background:#10243bf7;color:#eef9ff;font:13px/1.55 system-ui;box-shadow:0 20px 55px #0009}#bw-panel[hidden]{display:none!important}#bw-panel button{padding:10px;border-radius:10px;font-weight:700}#bw-panel p{font-size:12px}#bw-map-canvas{max-width:100%;width:100%;height:100px;image-rendering:pixelated}#bw-mission .progress{height:5px;background:#ffffff44;border-radius:10px;overflow:hidden;margin-top:6px}#bw-mission .progress i{display:block;height:100%;background:#ffe08d}@media(max-width:550px){#bw-mission{top:132px;right:5px;font-size:9px;padding:6px;max-width:43vw}#bw-mission strong{font-size:10px}#bw-actions{top:154px;max-width:53vw}#bw-actions button{padding:6px;font-size:9px}}@media(max-height:470px){#bw-mission{top:5px;right:17%;max-width:23vw}#bw-mission small{display:none}#bw-actions{top:53px}}';
@@ -528,8 +529,7 @@ function createAdventureUi(){
  action('MAP',()=>showMap());
  action('TEAM PORTAL',()=>activateTeamPortal());
  action('UNDO',()=>undoBlock());
- action('EXPORT',()=>backupAdventure());
- action('IMPORT',()=>showImport());
+ if(!SHARED){action('EXPORT',()=>backupAdventure());action('IMPORT',()=>showImport());}
  action('HELP',()=>showHelp());
  function showKit(){
   panel.hidden=false;panel.replaceChildren();
@@ -870,7 +870,7 @@ createAdventureUi();
 
 /* IndexedDB autosave mirror and recovery, with legacy localStorage continuity. */
 (function(){
- const DB_NAME='jozef-dad-block-world',STORE='worlds',ID='autosave';
+ const DB_NAME=SHARED?'jw-shared-v2-disabled':'jozef-dad-block-world',STORE='worlds',ID='autosave';
  let opening=null;
  function openDB(){
   if(opening)return opening;
@@ -934,7 +934,7 @@ createAdventureUi();
 
 /* Persistent Realm Gates: shared adventures continue across four saveable worlds. */
 (function(){
- const realmKey='jozef-block-realms-v1';
+ const realmKey=SHARED?'jw-shared-v2-realms':'jozef-block-realms-v1';
  const names=['Our Homeworld','Frost Moon','Crystal Underworld','Sky Islands'];
  let realmIndex=0,realmBaseSeed=adventureSeed,realms={};
   window.__bw2dRealm=Object.freeze({get:()=>realmIndex,exportArchive,acceptArchive,setGuest:i=>{if(Number.isInteger(i)&&i>=0&&i<=3)realmIndex=i;},backupForReset:()=>{const old=localStorage.getItem(realmKey);if(old)localStorage.setItem(realmKey+'-backup',old);},reset:()=>{realmIndex=0;realmBaseSeed=adventureSeed;realms={};questHud();}});
@@ -1168,7 +1168,7 @@ addEventListener('blur',()=>{down.clear();touch.left=touch.right=touch.jump=fals
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
 addEventListener('pagehide',save);
 $('inventory').addEventListener('click',()=>craftingOpen?closeCrafting():openCrafting());
-$('save').addEventListener('click',()=>{dirty=true;save();say('World saved on this device');});
+$('save').addEventListener('click',()=>{if(SHARED){window.JWSharedSave?.();say('Requesting shared world save');return;}dirty=true;save();say('World saved on this device');});
 function chooseGameMode(next){
  if(window.BlockWorldCoop?.role?.()==='guest'){window.BlockWorldCoop?.requestMode?.(next);say('Switching to '+next+' mode…');return;}
  const wanted=next==='creative';if(creative===wanted){renderHotbar();return;}
@@ -1188,6 +1188,7 @@ $('bw-forage')?.addEventListener('click',()=>{if(window.BlockWorld2D?.isGuest?.(
 addEventListener('keydown',e=>{if(e.code==='KeyS'||e.code==='ArrowDown')flightDown=true;});
 addEventListener('keyup',e=>{if(e.code==='KeyS'||e.code==='ArrowDown')flightDown=false;});
 $('reset').addEventListener('click',()=>{
+ if(SHARED){say('Use shared-world recovery instead');return;}
  if(window.BlockWorld2D?.connected?.()||window.BlockWorld2D?.isGuest?.()){say('Leave co-op before starting a new world');return;}
  if(!confirm('Start a new JozefWorld adventure? This permanently replaces the saved world on this device.'))return;
  try{const previous=localStorage.getItem(KEY),adventure=localStorage.getItem(advSaveKey);if(previous)localStorage.setItem(KEY+'-backup',previous);if(adventure)localStorage.setItem(advSaveKey+'-backup',adventure);window.__bw2dRealm?.backupForReset?.();}catch(_){say('Cannot reset safely: export a backup or free storage first',4000);return;}
@@ -1330,12 +1331,12 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
  attackEnemy=function(){if(API.isGuest()){API.requestAttack?.();return false;}return normalAttack();};
  mine=function(){if(API.isGuest()){API.requestAction?.('mine',aim(),selected);return;}return normalMine();};
  place=function(){if(API.isGuest()){API.requestAction?.('place',aim(),selected);return;}return normalPlace();};
- save=function(){if(API.isGuest())return;return normalSave();};
+ save=function(){if(SHARED){dirty=false;return;}if(API.isGuest())return;return normalSave();};
  window.BlockWorld2D=API;
 })();
 
 $('jw-enter-sports')?.addEventListener('click',enterSportsEntrance);addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat&&nearbySportsEntrance()){e.preventDefault();enterSportsEntrance();}});
-generate();initPlayers();const restored=readSave();renderHotbar();say(restored?'Welcome back to your saved world!':'Daddy & Jozef: explore, mine and build!',3600);
+generate();initPlayers();const restored=SHARED?false:readSave();renderHotbar();say(restored?'Welcome back to your saved world!':'Daddy & Jozef: explore, mine and build!',3600);
 requestAnimationFrame(frame);
 })();
 
