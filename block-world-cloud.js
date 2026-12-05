@@ -5,12 +5,13 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
  const db=createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:false}});
  const key='jw2d-family-role-v4',worldId='jozef-daddy';
  let player=localStorage.getItem(key),owner=false,revision=0,lastSaved='',loaded=false,saving=false,relay=false,channel=null,busy=false,transferSeq=0,offlineEdits=false,offlineBase=null,lastPoll=0;
- const valid=w=>w&&['180x72','280x110'].includes(w.w+'x'+w.h)&&Array.isArray(w.world)&&w.world.length===w.h&&w.world.every(r=>Array.isArray(r)&&r.length===w.w)&&Array.isArray(w.players)&&w.players.length===2;
+ const valid=w=>w&&Number.isInteger(w.w)&&Number.isInteger(w.h)&&['180x72','280x110'].includes(w.w+'x'+w.h)&&Array.isArray(w.world)&&w.world.length===w.h&&w.world.every(r=>Array.isArray(r)&&r.length===w.w&&r.every(id=>Number.isInteger(id)&&id>=0&&id<=62))&&Array.isArray(w.surface)&&w.surface.length===w.w&&w.surface.every(y=>Number.isInteger(y)&&y>=0&&y<w.h)&&Array.isArray(w.players)&&w.players.length===2&&w.players.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<w.w*40&&p.y>=0&&p.y<w.h*40&&Number.isFinite(p.health)&&Number.isFinite(p.facing)&&p.inventory&&typeof p.inventory==='object'&&!Array.isArray(p.inventory));
+ const validRevision=n=>Number.isSafeInteger(n)&&n>=0;
  const set=t=>{el.textContent=t;};
  const localKey=()=>['Daddy','Jozef'].includes(player)?'jw-block-open-offline-'+player:null;
  const cacheLocal=()=>{try{const k=localKey(),w=game.getWorld?.();if(k&&valid(w))localStorage.setItem(k,JSON.stringify({world:w,revision,at:Date.now()}));}catch(_){}};
  const mergePending=(base,edited)=>{if(!valid(base)||!valid(edited))return 0;const live=game.getWorld?.();if(!valid(live)||live.w!==base.w||live.h!==base.h)return 0;let changed=0;for(let y=0;y<live.h;y++)for(let x=0;x<live.w;x++){if(base.world[y][x]!==edited.world[y][x]){live.world[y][x]=edited.world[y][x];changed++;}}if(changed)game.useWorld(live);return changed;};
- const restoreLocal=()=>{try{const k=localKey();if(!k)return false;const v=JSON.parse(localStorage.getItem(k)||'null');if(valid(v?.world)){game.useWorld(v.world);revision=v.revision||0;loaded=true;set('Local world restored · connecting…');return true;}}catch(_){}return false;};
+ const restoreLocal=()=>{try{const k=localKey();if(!k)return false;const v=JSON.parse(localStorage.getItem(k)||'null');if(valid(v?.world)&&validRevision(v.revision)){if(game.useWorld(v.world)===false)return false;revision=v.revision;loaded=true;set('Local world restored · connecting…');return true;}}catch(_){}return false;};
 
  let editSaveTimer=0;
  const previousBlockChanged=game.onBlockChanged;
@@ -41,7 +42,7 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
   if(!p||!['json','gzip'].includes(p.encoding)||p.from===player||!['Daddy','Jozef'].includes(p.from)||typeof p.id!=='string'||p.id.length>100||!Number.isInteger(p.total)||p.total<1||p.total>320||!Number.isInteger(p.index)||p.index<0||p.index>=p.total||typeof p.part!=='string'||p.part.length>maxChunk)return;
   for(const [id,t] of transfers)if(Date.now()-t.at>20000)transfers.delete(id);
   let t=transfers.get(p.id);
-  if(!t){t={at:Date.now(),total:p.total,encoding:p.encoding,parts:Array(p.total)};transfers.set(p.id,t);}
+  if(!t){if(transfers.size>=8)return;t={at:Date.now(),total:p.total,encoding:p.encoding,parts:Array(p.total)};transfers.set(p.id,t);}
   if(t.total!==p.total||t.encoding!==p.encoding)return;
   t.parts[p.index]=p.part;
   if(t.parts.filter(part=>typeof part==='string').length===t.total){
@@ -53,6 +54,7 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
  async function load(){
   const {data,error}=await db.from('block_world_open').select('world,revision').eq('id',worldId).single();
   if(error){if(!loaded)restoreLocal();set('Cloud temporarily unavailable · playing locally');return false;}
+  if(!data||!validRevision(data.revision)||(data.world!==null&&!valid(data.world))){set('Invalid cloud snapshot · local world kept');return false;}
   const pending=offlineEdits?game.getWorld?.():null;
   if(data.world&&valid(data.world)){
    try{if(game.useWorld(data.world)===false)throw Error('World rejected');game.saveHost?.();}catch(e){set('Restore failed: '+e.message);return false;}
@@ -70,6 +72,7 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
   try{
    const {data,error}=await db.rpc('block_world_open_save',{p_player:player,p_revision:revision,p_world:world});
    if(error)throw error;
+   if(!validRevision(data)||data!==revision+1)throw Error('Unexpected save revision; local progress retained');
    revision=data;lastSaved=json;offlineEdits=false;offlineBase=structuredClone(world);cacheLocal();set('World saved · '+new Date().toLocaleTimeString());
   }catch(e){set('Save pending: '+e.message);}
   finally{saving=false;}
@@ -113,7 +116,7 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
   });
   channel.on('broadcast',{event:'world-snapshot'},({payload})=>{
    if(owner||window.BlockWorldCoop?.role?.()!=='guest'||!valid(payload?.world))return;
-   try{game.useWorld(payload.world);set('Live world synchronized.');}catch(_){}
+   try{if(game.useWorld(payload.world)!==false)set('Live world synchronized.');}catch(_){}
   });
   channel.subscribe(async state=>{
    relay=state==='SUBSCRIBED';
@@ -154,7 +157,7 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
  });
  if(['Daddy','Jozef'].includes(player))start();
  setInterval(session,10000);
- setInterval(async()=>{if(relay||owner||!loaded||document.hidden||Date.now()-lastPoll<4500)return;lastPoll=Date.now();try{const {data,error}=await db.from('block_world_open').select('world,revision').eq('id',worldId).single();if(!error&&data?.revision>revision&&valid(data.world)){game.useWorld(data.world);revision=data.revision;lastSaved=JSON.stringify(data.world);set('Shared world updated · reconnecting live play');}}catch(_){}},5000);
+ setInterval(async()=>{if(relay||owner||!loaded||document.hidden||Date.now()-lastPoll<4500)return;lastPoll=Date.now();try{const {data,error}=await db.from('block_world_open').select('world,revision').eq('id',worldId).single();if(!error&&validRevision(data?.revision)&&data.revision>revision&&valid(data.world)){if(game.useWorld(data.world)===false)return;revision=data.revision;lastSaved=JSON.stringify(data.world);set('Shared world updated · reconnecting live play');}}catch(_){}},5000);
  setInterval(save,15000);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cacheLocal();save();}else session();});
  window.addEventListener('pagehide',()=>{cacheLocal();save();});

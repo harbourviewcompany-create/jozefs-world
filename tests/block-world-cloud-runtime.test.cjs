@@ -1,17 +1,17 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'..','block-world-cloud.js'),'utf8').replace(/^import .*;$/m,'');
-function fixture({role=null,failLoads=0}={}){
- const world={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),players:[{},{}]};
+function fixture({role=null,failLoads=0,remote=null,rejectWorld=false}={}){
+ const world={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[{x:40,y:40,health:100,facing:1,inventory:{}},{x:80,y:40,health:100,facing:1,inventory:{}}]};
  const store=new Map(role?[['jw2d-family-role-v4',role]]:[]),events={},timers=[];
  const status={textContent:''},live={textContent:'',classList:{remove(){}}};
- let hosts=0,loads=0,subscription;
- const game={getWorld:()=>structuredClone(world),useWorld:()=>true,saveHost(){}};
+ let hosts=0,loads=0,applied=0,subscription;
+ const game={getWorld:()=>structuredClone(world),useWorld:()=>{applied++;return !rejectWorld;},saveHost(){}};
  const channel={on(){return this;},subscribe(fn){subscription=fn;return this;}};
- const db={channel:()=>channel,rpc:async()=>({data:true,error:null}),from:()=>({select:()=>({eq:()=>({single:async()=>{loads++;return loads<=failLoads?{error:new Error('network')}:{data:{world,revision:1},error:null};}})})})};
+ const db={channel:()=>channel,rpc:async()=>({data:true,error:null}),from:()=>({select:()=>({eq:()=>({single:async()=>{loads++;return loads<=failLoads?{error:new Error('network')}:{data:remote??{world,revision:1},error:null};}})})})};
  const window={JW_FAMILY_CLOUD:{url:'test',publishableKey:'test'},BlockWorld2D:game,BlockWorldCoop:{automaticHost(){hosts++;}},addEventListener:(name,fn)=>{events[name]=fn;}};
  vm.runInNewContext(source,{window,document:{hidden:false,getElementById:id=>id==='coop-live'?live:status,addEventListener(){}},createClient:()=>db,localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},structuredClone,Date,Map,JSON,Array,Number,clearTimeout(){},setTimeout(){return 1;},setInterval:(fn,ms)=>{timers.push({fn,ms});}});
- return {window,game,store,events,live,subscribe:state=>subscription(state),session:()=>timers.find(t=>t.ms===10000).fn(),hosts:()=>hosts,loads:()=>loads};
+ return {window,game,store,events,live,subscribe:state=>subscription(state),session:()=>timers.find(t=>t.ms===10000).fn(),hosts:()=>hosts,loads:()=>loads,applied:()=>applied,status};
 }
 test('first player selection stores offline data in the selected role cache, never null',async()=>{
  const f=fixture();
@@ -37,4 +37,27 @@ test('failed live subscription explicitly reports offline reconnecting',async()=
  await f.subscribe('CHANNEL_ERROR');
  assert.match(f.live.textContent,/OFFLINE · RECONNECTING/);
  assert.equal(f.window.BlockWorldCloud.status().connected,false);
+});
+
+test('malformed cloud snapshot cannot replace local progress or start hosting',async()=>{
+ const f=fixture({role:'Daddy',remote:{world:{w:180,h:72,world:[]},revision:1}});
+ await f.subscribe('SUBSCRIBED');
+ assert.equal(f.applied(),0);
+ assert.equal(f.hosts(),0);
+ assert.equal(f.window.BlockWorldCloud.status().owner,false);
+ assert.match(f.status.textContent,/Invalid cloud snapshot/);
+});
+test('invalid cloud revision does not advance the local revision',async()=>{
+ const f=fixture({role:'Daddy',remote:{world:null,revision:-1}});
+ await f.subscribe('SUBSCRIBED');
+ assert.equal(f.window.BlockWorldCloud.status().revision,0);
+ assert.equal(f.hosts(),0);
+});
+test('engine rejection cannot be reported as a successful host restore',async()=>{
+ const f=fixture({role:'Daddy',rejectWorld:true});
+ await f.subscribe('SUBSCRIBED');
+ assert.equal(f.applied(),1);
+ assert.equal(f.hosts(),0);
+ assert.equal(f.window.BlockWorldCloud.status().owner,false);
+ assert.match(f.status.textContent,/Restore failed/);
 });
