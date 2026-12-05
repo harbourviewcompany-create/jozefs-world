@@ -11,6 +11,7 @@ on:
       - 'tests/secure-game-session.test.mjs'
       - 'tests/secure-world-relay.test.mjs'
       - 'src/world-reconciliation.mjs'
+      - 'src/block-world-craft-ops.js'
       - 'tests/world-reconciliation.test.mjs'
       - 'tests/secure-world-client.test.mjs'
       - '.github/workflows/secure-world-candidate.yml'

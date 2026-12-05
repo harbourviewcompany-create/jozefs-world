@@ -59,7 +59,7 @@ function boot(storage=new Map()){
   const testScript=js.replace(/requestAnimationFrame\(frame\);\s*\}\)\(\);/,
     'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,quest:()=>({questStage,goals}),blueprint:buildBlueprint,undo:undoBlock,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
   const sandbox={
-    window,document,localStorage,navigator:{getGamepads:()=>[]},structuredClone,
+    window,document,localStorage,navigator:{getGamepads:()=>[]},structuredClone,crypto:require('node:crypto').webcrypto,
     location:{href:'http://localhost/block-world.html'},
     setInterval(){return 1;},clearInterval(){},
     performance:{now:()=>clock.now},
@@ -228,3 +228,5 @@ assert.equal(eco.craftFor(0,10),false,'equipment requires a table');eco.useEdit(
 assert.equal(eco.craftFor(0,17),true);assert.equal(eco.getWorld().players[0].hunger,80);assert.equal(eco.getWorld().players[0].health,83);assert.equal(eco.craftFor(0,17),false,'food is consumed once');
 const discovery=eco.getWorld();discovery.players[1].x=120*40;assert.equal(eco.useWorld(discovery),true);economy.advance(3);assert.equal(eco.getWorld().explored[2],1,'either player can discover a biome');
 console.log('Survival workstation, material transaction, food and cooperative exploration PASS');
+
+const basic=eco.getWorld();basic.players[0].inventory[4]=3;assert.equal(eco.useWorld(basic),true);assert.equal(eco.craftFor(0,0),true);const recorded=eco.getWorld();assert.equal(recorded.craftOperations.at(-1).recipe,0);assert.equal(recorded.craftOperations.at(-1).before['4'],3);eco.saveHost();const restoredBasic=boot(economy.storage);assert.equal(restoredBasic.window.BlockWorld2D.getWorld().craftOperations.at(-1).id,recorded.craftOperations.at(-1).id);console.log('Actual game records durable replayable basic craft operations PASS');

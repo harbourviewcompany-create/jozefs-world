@@ -11,6 +11,7 @@ on:
       - 'src/secure-game-session.mjs'
       - 'src/secure-browser-game.mjs'
       - 'src/block-world-engine-source.js'
+      - 'src/block-world-craft-ops.js'
       - 'src/block-world-art-source.js'
       - 'block-world-coop.js'
       - 'block-world.html'

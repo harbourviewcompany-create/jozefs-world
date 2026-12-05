@@ -25,7 +25,7 @@ const archived=zlib.gunzipSync(compressed,{maxOutputLength:4*1024*1024}).toStrin
 new vm.Script(archived,{filename:'archived-block-world-engine.js'});
 const archivedHash=crypto.createHash('sha256').update(archived).digest('hex');
 if(archivedHash!=='789dcf8b45e8020108405604daf0040d7ef2a63957861b5dee7629a14c5bdda5')throw Error('Archived engine checksum changed; inspect source history');
-const code=fs.readFileSync(path.join(root,'src/block-world-engine-source.js'),'utf8');
+const code=fs.readFileSync(path.join(root,'src/block-world-craft-ops.js'),'utf8')+'\n'+fs.readFileSync(path.join(root,'src/block-world-engine-source.js'),'utf8');
 if(code.length<1000||!code.includes('BlockWorld'))
   throw new Error('2D world source missing expected game engine');
 new vm.Script(code,{filename:'block-world-engine.js'});
