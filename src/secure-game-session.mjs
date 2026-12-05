@@ -2,27 +2,29 @@
 // Never instantiate the legacy cloud module or PeerJS fallback in this mode.
 export function createSecureGameSession({client,game,coop,setPlayer,installRelay,onStatus=()=>{}}){
  if(!client||!game||!coop||typeof setPlayer!=='function'||typeof installRelay!=='function')throw Error('Explicit secure dependencies required');
- let mode='stopped',identity=null,relay=null,busy=false,stopped=true;
+ let mode='stopped',identity=null,relay=null,busy=false,stopped=true,heldWorld=null;
  const status=(next,detail='')=>{mode=next;onStatus({mode:next,detail,player:identity?.player??null});};
- const freeze=detail=>{installRelay(null);coop.automaticJoin();status('held',detail);};
+ const freeze=detail=>{if(mode==='host'&&!heldWorld)heldWorld=game.getWorld();installRelay(null);coop.automaticJoin();status('held',detail);};
  function useWorld(world){if(world!==null&&game.useWorld(world)!==true)throw Error('World rejected by game engine');}
  async function attach(){
-  if(relay?.connected())return;
-  relay=await client.openRelay(message=>{if(!stopped&&relay?.connected()&&(mode==='host'||mode==='guest'))coop.relayMessage(message);});
+  if(!relay?.connected())relay=await client.openRelay(message=>{if(!stopped&&relay?.connected()&&(mode==='host'||mode==='guest'))coop.relayMessage(message);});
   installRelay({connected:()=>!stopped&&!!relay?.connected()&&(mode==='host'||mode==='guest'),send:message=>relay.send(message).catch(()=>false)});
  }
  async function acquire(){
   const owns=await client.claim();
   if(!owns){
-   if(client.pending()){freeze('Pending local progress must be reconciled before joining');return false;}
+   if(client.pending()||heldWorld){freeze('Pending local progress must be reconciled before joining');return false;}
    const latest=await client.read();useWorld(latest.world);
    status('guest');coop.automaticJoin();coop.relayOnline();return false;
   }
   // A previous operation could have committed even if its response was lost.
+  // If the journal could not be written, retain the in-memory snapshot and try again before reading the remote world.
+  if(heldWorld&&!client.pending())await client.save(heldWorld);
   if(client.pending()){
    const resolution=await client.reconcilePending();
    if(resolution.status==='conflict'){freeze('Concurrent world edits retained for recovery');return false;}
   }
+  heldWorld=null;
   const latest=await client.read();
   useWorld(latest.world);
   if(latest.world===null)await client.save(game.getWorld());
@@ -46,14 +48,15 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   try{
    if(mode==='held'||!relay?.connected()){
     // Save the authoritative in-memory state only through the already-held lease.
-    if(mode==='host'&&!client.pending())await client.save(game.getWorld());
+    if(mode==='host'&&!client.pending()){await client.save(game.getWorld());mode='connecting';}
     freeze('Reconnecting secure world');await attach();await acquire();return mode;
    }
    if(mode==='host'){
     if(!await client.claim()){
+     heldWorld=game.getWorld();
      // Do not silently replace local state on lease loss. The journal is written
      // before this stale write is refused; then preserve it for reconciliation.
-     if(!client.pending())try{await client.save(game.getWorld());}catch(_){}
+     if(!client.pending())try{await client.save(heldWorld);}catch(_){}
      freeze('Ownership changed; local progress retained');return mode;
     }
     if(client.pending()){const resolution=await client.reconcilePending();if(resolution.status==='conflict'){freeze('Save conflict');return mode;}}
