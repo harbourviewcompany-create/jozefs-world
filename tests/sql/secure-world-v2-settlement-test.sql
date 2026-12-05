@@ -1,0 +1,13 @@
+\set ON_ERROR_STOP on
+\ir ../../supabase/recovery/secure-world-v2-settlement.sql
+do $$ declare w jsonb:=public.test_world();begin
+ w:=w||'{"settlement":{"version":1,"site":{"id":"cabin","x":30,"y":30,"seed":42,"realm":0},"stock":{"7":3},"economy":{"worker":true,"completed":0,"order":{"kind":"saw","remaining":15}}}}'::jsonb;
+ if not jw_v2_private.valid_world(w) then raise exception 'valid production snapshot rejected';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy,order,remaining}','16')) then raise exception 'invalid time accepted';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy,worker}','false')) then raise exception 'unassigned production accepted';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy,order,kind}','"unknown"')) then raise exception 'unknown recipe accepted';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy,completed}','-1')) then raise exception 'negative completion accepted';end if;
+ if not jw_v2_private.valid_world(w#-'{settlement,economy}') then raise exception 'old camp rejected';end if;
+ if has_function_privilege('anon','jw_v2_private.valid_camp_economy(jsonb)','EXECUTE') then raise exception 'unexpected anonymous grant';end if;
+end $$;
+select 'camp production snapshot validation PASS' as result;

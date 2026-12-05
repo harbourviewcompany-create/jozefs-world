@@ -52,6 +52,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-realtime-test.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-progression-test.sql
           psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-history-test.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-settlement-test.sql
 
       - uses: actions/setup-node@v4
         with:
