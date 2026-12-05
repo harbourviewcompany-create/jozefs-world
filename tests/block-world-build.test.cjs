@@ -24,3 +24,12 @@ test('2D page uses the compiled engine, not the gzip/eval loader',()=>{
   assert.match(html,/window\.Jozef2DStartup\.fail/);
   assert.match(html,/block-world-network\.js[^"]*" defer/);
 });
+
+test('compiled enhanced art and adventure controls are present on the real game page',()=>{
+ const html=fs.readFileSync(path.join(root,'block-world.html'),'utf8');
+ assert.match(html,/<script src="\.\/block-world-art-engine\.js\?v=[^"]+" defer/);
+ for(const id of ['bw-backup-now','bw-backup-export','bw-backup-import','bw-backup-import-file','bw-backup-status','bw-build-start','bw-build-blueprint','bw-build-progress'])assert.ok(html.includes('id="'+id+'"'),id+' is required');
+ const r=spawnSync(process.execPath,[path.join(root,'scripts/build-2d-engine.cjs'),'--check'],{cwd:root,encoding:'utf8',timeout:20000});
+ assert.equal(r.status,0,r.stderr);
+ assert.match(r.stdout,/2D art verified: [0-9]+ bytes/);
+});
