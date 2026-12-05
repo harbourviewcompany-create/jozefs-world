@@ -15,34 +15,40 @@ const percentile=(values,p)=>values[Math.min(values.length-1,Math.floor((values.
 async function sample(engine,viewport){
  const browser=await engine.launch();
  try{
-  const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
+  page.on('crash',()=>console.error('Renderer crashed: '+engine.name()+' '+viewport.width));
+  page.on('close',()=>console.log('Browser page closed: '+engine.name()+' '+viewport.width));
+  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:'+server.address().port?route.continue():route.abort());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>{window.__frames=[];});
+  await page.addInitScript(()=>{window.__frames=[];localStorage.setItem('jw2d-family-role-v4','Daddy');localStorage.setItem('jw-player-role','daddy');});
   const start=Date.now();
   await page.goto('http://127.0.0.1:'+server.address().port+'/block-world.html',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.BlockWorld2D,{timeout:20000});
-  await page.evaluate(()=>{window.__frames=[];let previous=0;const probe=t=>{if(previous&&t>previous)window.__frames.push(t);previous=t;requestAnimationFrame(probe);};requestAnimationFrame(probe);});
+  await page.waitForFunction(()=>!!window.BlockWorld2D?.renderMetrics,null,{timeout:20000});
+  await page.bringToFront();
+  const startupMs=Date.now()-start;
+  await page.waitForTimeout(2500); // allow the automatic quality profile to settle
+  await page.evaluate(()=>window.BlockWorld2D.resetRenderMetrics());
   await page.waitForTimeout(4500);
   const data=await page.evaluate(()=>{
-   const t=window.__frames;
-   const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0&&v<1000).sort((a,b)=>a-b);
-   return {deltas,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
+   const metrics=window.BlockWorld2D.renderMetrics();const t=metrics.frames;
+   const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0).sort((a,b)=>a-b);
+   return {deltas,quality:metrics.quality,dpr:metrics.dpr,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
     heapBytes:performance.memory?.usedJSHeapSize??null,
-    canvasCount:document.querySelectorAll('canvas').length};
+    canvasCount:document.querySelectorAll('canvas').length,visibility:document.visibilityState,health:document.getElementById('health')?.textContent};
   });
-  assert.ok(data.deltas.length>0,engine.name()+' animation loop completely stalled');
+  // Keep zero-frame runs inconclusive so the existing bounded retries can run.
+  // Final release gate still rejects every unmeasured viewport.
   assert.ok(data.canvasCount>0,'game canvas missing');
   assert.deepEqual(errors,[],'browser script exceptions');
   const enoughFrames=data.deltas.length>=30;
   const p50=enoughFrames?percentile(data.deltas,.5):null,p95=enoughFrames?percentile(data.deltas,.95):null;
-  const result={engine:engine.name(),viewport,loadMs:Date.now()-start,
+  const result={engine:engine.name(),viewport,loadMs:startupMs,quality:data.quality,renderDpr:data.dpr,
    frameSamples:data.deltas.length,medianFrameMs:p50===null?null:+p50.toFixed(2),
    p95FrameMs:p95===null?null:+p95.toFixed(2),estimatedMedianFps:p50===null?null:+(1000/p50).toFixed(1),
-   estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,
-   horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),status:enoughFrames?'measured':'insufficient-samples',errors};
+   estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,meets30FpsTarget:enoughFrames&&p95<=1000/30,
+   horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors};
   assert.ok(result.horizontalOverflowPx<=1,'mobile viewport overflow');
-  if(enoughFrames)assert.ok(result.p95FrameMs<=100,'p95 frame time exceeds 100ms release budget');
-  else console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
+  if(!enoughFrames)console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
   console.log(JSON.stringify(result));
   await page.close();
   return result;
@@ -51,19 +57,27 @@ async function sample(engine,viewport){
 (async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
  try{
-  const results=[];
+  const results=[],attempts=[];
   for(const engine of [chromium,webkit])for(const viewport of [{width:390,height:844},{width:320,height:568}]){
    let result;
    for(let attempt=1;attempt<=3;attempt++){
-    result=await sample(engine,viewport);
+    try{result=await sample(engine,viewport);}
+    catch(error){
+     if(!/Target page, context or browser has been closed|Page crashed/i.test(String(error)))throw error;
+     result={engine:engine.name(),viewport,status:'browser-crash',error:String(error),meets30FpsTarget:false};
+     console.error(JSON.stringify(result));
+    }
     result.attempt=attempt;
+    attempts.push({...result});
     if(result.status==='measured')break;
     console.warn(engine.name()+' '+viewport.width+'px attempt '+attempt+' inconclusive; retrying');
    }
    results.push(result);
   }
   fs.mkdirSync(path.join(root,'artifacts'),{recursive:true});
-  fs.writeFileSync(path.join(root,'artifacts/block-world-browser-performance.json'),JSON.stringify({kind:'desktop-browser-mobile-emulation',physicalDevice:false,results},null,2));
+  fs.writeFileSync(path.join(root,'artifacts/block-world-browser-performance.json'),JSON.stringify({kind:'desktop-browser-mobile-emulation',physicalDevice:false,results,attempts},null,2));
   assert.ok(results.every(r=>r.status==='measured'),'Release gate failed: Safari/Chromium benchmarks require conclusive samples');
+  assert.ok(attempts.every(r=>r.status!=='browser-crash'),'Release gate failed: browser crash observed, inspect recorded attempts');
+  assert.ok(results.every(r=>r.p95FrameMs<=100),'p95 frame time exceeds 100ms release budget; see all viewport results in artifact');
  }finally{await new Promise(ok=>server.close(ok))}
 })().catch(e=>{console.error(e);process.exitCode=1});

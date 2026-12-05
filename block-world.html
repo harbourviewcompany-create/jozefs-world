@@ -185,7 +185,7 @@
  </div>
 </div>
 <details id="bw-cloud-panel" style="position:fixed;bottom:10px;right:10px;z-index:45;max-width:min(340px,90vw);background:#102b3d;color:white;border:1px solid #5d9cb4;border-radius:12px;padding:9px;font:12px system-ui"><summary>SHARED WORLD</summary><p id="bw-cloud-status" role="status">Connecting to family cloud…</p><input id="bw-cloud-email" type="hidden"><button id="bw-cloud-login" type="button" hidden></button><button type="button" onclick="window.BlockWorldChoosePlayer?.()" style="padding:7px;margin:5px 0">CHANGE PLAYER</button><button id="bw-cloud-restore" type="button" hidden>RESTORE CLOUD WORLD</button></details>
-<details id="bw-adventure"><summary>ADVENTURE JOURNAL</summary><div class="bw-mission"><p id="bw-adventure-mission">Loading your adventure…</p><progress id="bw-adventure-progress" max="5" value="0"></progress><p id="bw-adventure-team">Team status loading…</p><p id="bw-adventure-health"></p><p id="bw-adventure-goals"></p><button type="button" id="bw-adventure-regroup">REGROUP WITH PARTNER</button></div></details>
+<details id="bw-adventure"><summary>ADVENTURE JOURNAL</summary><div class="bw-mission"><p id="bw-adventure-mission">Loading your adventure…</p><progress id="bw-adventure-progress" max="5" value="0"></progress><p id="bw-adventure-team">Team status loading…</p><p id="bw-adventure-health"></p><p id="bw-adventure-goals"></p><button type="button" id="bw-adventure-regroup">REGROUP WITH PARTNER</button></div><div class="bw-menu-panel"><h3>Local recovery</h3><p id="bw-backup-status" role="status">Save a recovery point or export a backup file.</p><button id="bw-backup-now" type="button">SAVE RECOVERY POINT</button><button id="bw-backup-export" type="button">EXPORT BACKUP</button><button id="bw-backup-import" type="button">IMPORT BACKUP</button><input id="bw-backup-import-file" type="file" accept=".json,application/json" hidden></div><div class="bw-menu-panel"><h3>Team construction challenge</h3><label for="bw-build-blueprint">Project</label><select id="bw-build-blueprint"><option value="cabin">Forest Cabin</option><option value="bridge">River Bridge</option><option value="tower">Lookout Tower</option></select><button id="bw-build-start" type="button">START PROJECT</button><p id="bw-build-progress" role="status">Choose a blueprint to begin.</p></div></details>
 <div id="bw-role-chooser" role="dialog" aria-modal="true" aria-label="Choose your player" style="position:fixed;inset:0;z-index:100;background:#061a2ff5;display:none;place-items:center;padding:24px">
  <div style="width:min(420px,100%);padding:28px;border-radius:22px;background:#10364c;color:white;text-align:center;font:600 18px system-ui;border:1px solid #6b9cb2">
   <h2 style="font-size:28px;margin:0 0 12px">Who's playing?</h2>
@@ -207,7 +207,8 @@
 })();
 </script>
 <script src="./peerjs.min.js" defer></script>
-<script src="./block-world-art-forest.js?v=20261108-iosfix" defer></script>
+<script src="./block-world-art-engine.js?v=20261205-cached" defer onerror="this.onerror=null;this.src='./block-world-art.js'"></script>
+<script src="./block-world-visual-fx.js?v=20261105" defer></script>
 <script src="./block-world-network.js?v=20261029-v3" defer></script>
 <script>
 window.Jozef2DStartup={fail:function(){
@@ -217,12 +218,13 @@ window.Jozef2DStartup={fail:function(){
  document.head.appendChild(script);
 }};
 </script>
-<script src="./block-world-engine.js?v=20261117" defer onerror="window.Jozef2DStartup.fail()"></script>
-<script src="./block-world-coop.js?v=20261030-jozefworld-v13" defer></script>
-<script src="./block-world-ui.js?v=20261114-single-drawer-3" defer></script>
-<script src="./block-world-adventure.js?v=20261101-coop-xp-v3" defer></script>
+<script src="./block-world-engine.js?v=20261205-adaptive2" defer onerror="window.Jozef2DStartup.fail()"></script>
+<script src="./block-world-coop.js?v=20261205-recovery5" defer></script>
+<script src="./block-world-ui.js?v=20261205-adaptive2" defer></script>
+<script src="./jozefworld-universe.js" defer></script>
+<script src="./block-world-adventure.js?v=20261205-recovery3" defer></script>
 <script src="./family-cloud-config.js?v=20261029" defer></script>
-<script type="module" src="./block-world-cloud.js?v=20261101-history-v9"></script>
+<script type="module" src="./block-world-cloud.js?v=20261205-recovery4"></script>
 <button id="jw-enter-sports" type="button" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(172px + env(safe-area-inset-bottom));z-index:70;background:#147c65;border:2px solid #b2ffe6;border-radius:16px;color:white;padding:12px 18px;font:900 13px system-ui;box-shadow:0 4px 18px #001a30">ENTER STADIUM</button>
 </body>
 </html>

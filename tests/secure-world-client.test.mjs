@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSecureWorldClient} from '../src/secure-world-client.mjs';
+const uid='00000000-0000-4000-8000-000000000010',family='00000000-0000-4000-8000-000000000001',op='00000000-0000-4000-8000-000000000020';
+const invitation='a'.repeat(64);
+function fixture({hasSession=false,enrolled=false,failEnrollment=false,failSave=false,store=new Map(),player='Daddy'}={}){
+ let session=hasSession?{user:{id:uid}}:null,remoteRevision=0,fail=failSave,member=enrolled,calls=[],channels=[];
+ const db={auth:{getSession:async()=>({data:{session}}),getUser:async()=>({data:{user:session?.user}}),signInAnonymously:async()=>{calls.push(['auth']);session={user:{id:uid}};return {data:{session}}}},
+  rpc:async(name,args)=>{calls.push([name,args]);if(name==='jw_v2_identity')return member?{data:{family_id:family,player}}:{error:{code:'42501'}};
+    if(name==='jw_v2_enroll'){member=true;if(failEnrollment)return {error:{code:'NETWORK'}};return {data:{family_id:family,player}};}
+    if(name==='jw_v2_read')return {data:{world:null,player,revision:remoteRevision}};
+    if(name==='jw_v2_claim')return {data:true};
+    if(name==='jw_v2_award')return {data:true};
+    if(name==='jw_v2_progress')return {data:{xp:50,stars:5,completed:{'block:build:cabin':{xp:50,stars:5}}}};
+    if(name==='jw_v2_save'){if(fail){fail=false;remoteRevision=1;return {error:{code:'NETWORK'}}}remoteRevision=1;return {data:1};}throw Error('Unexpected RPC');},
+  realtime:{setAuth:async()=>{}},channel:(topic,options)=>{const ch={topic,options,handler:null,on(_kind,_opts,handler){this.handler=handler;return this},subscribe(handler){this.state=handler;handler('SUBSCRIBED');return this},async send(msg){calls.push(['relay',msg]);return 'ok'}};channels.push(ch);return ch},
+  removeChannel:async()=>{}};
+ const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ const api=createSecureWorldClient({db,storage,randomUUID:()=>op});
+ return {api,db,store,calls,channels};
+}
+test('no account creation or legacy network calls without explicit invitation',async()=>{const f=fixture();await assert.rejects(f.api.connect(),/invitation/);assert.deepEqual(f.calls,[]);});
+test('enrollment derives role from server rather than client selection',async()=>{const f=fixture({player:'Jozef'});const x=await f.api.connect({invitation});assert.equal(x.identity.player,'Jozef');assert.ok(f.calls.some(c=>c[0]==='jw_v2_enroll'));assert.equal(await f.api.claim(),true);assert.ok(![...f.store.values()].some(x=>x.includes(invitation)));});
+test('authenticated but unenrolled device does not read data',async()=>{const f=fixture({hasSession:true});await assert.rejects(f.api.connect(),/enrollment/);assert.deepEqual(f.calls.map(c=>c[0]),['jw_v2_identity']);});
+test('lost save response preserves exact operation across reload and retries',async()=>{const f=fixture({failSave:true});await f.api.connect({invitation});const world={example:'synthetic'};await assert.rejects(f.api.save(world));assert.equal(f.api.pending().operation,op);
+ const g=fixture({hasSession:true,enrolled:true,store:f.store});await g.api.connect();await assert.rejects(g.api.save({different:true}),/Unresolved/);assert.equal(await g.api.save(),1);assert.equal(g.api.pending(),null);
+ const saves=[...f.calls,...g.calls].filter(c=>c[0]==='jw_v2_save');assert.deepEqual(saves[0][1],saves[1][1]);});
+test('private relay sends only on own role topic and receives only on other topic',async()=>{const f=fixture();await f.api.connect({invitation});const received=[];const relay=await f.api.openRelay(m=>received.push(m));assert.equal(f.channels[0].topic,'jw-v2:'+family+':Daddy');assert.equal(f.channels[1].topic,'jw-v2:'+family+':Jozef');assert.ok(f.channels.every(c=>c.options.config.private));assert.equal(f.channels[0].handler,null);f.channels[1].handler({payload:{t:'input'}});assert.equal(received.length,1);await relay.send({t:'state'});f.channels[1].state('CHANNEL_ERROR');assert.equal(relay.connected(),false);await assert.rejects(relay.send({t:'state'}));});
+test('storage failure prevents a save from reaching server',async()=>{const f=fixture();await f.api.connect({invitation});const db=f.db;const storage={getItem:k=>f.store.get(k)??null,setItem(){throw Error('full')},removeItem(){}};const api=createSecureWorldClient({db,storage,randomUUID:()=>op});await api.connect();await assert.rejects(api.save({synthetic:true}),/full/);assert.ok(!f.calls.some(c=>c[0]==='jw_v2_save'));});
+
+test('lost enrollment response recovers server identity without replaying invitation',async()=>{const f=fixture({failEnrollment:true});await assert.rejects(f.api.connect({invitation}));const state=await f.api.connect();assert.equal(state.identity.player,'Daddy');assert.equal(f.calls.filter(c=>c[0]==='jw_v2_enroll').length,1);});
+
+test('shared reward uses enrolled family and server-owned amount',async()=>{const f=fixture();await f.api.connect({invitation});const result=await f.api.award('block:build:cabin');assert.equal(result.progress.xp,50);assert.deepEqual(f.calls.find(c=>c[0]==='jw_v2_award')[1],{p_family:family,p_achievement:'block:build:cabin'});});
+
+test('reconciliation retries idempotently before rebasing and preserves coupled local changes',async()=>{
+ const base={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[{x:40,y:40,inventory:{7:10},health:100},{x:80,y:40,inventory:{7:10},health:100}]};
+ const local=structuredClone(base);local.world[40][10]=7;local.players[0].inventory[7]=9;
+ const remote=structuredClone(base);remote.players[1].x=100;
+ const f=fixture({hasSession:true,enrolled:true});let revision=1,world=base,attempts=[];
+ const oldRpc=f.db.rpc;f.db.rpc=async(name,args)=>{
+  if(name==='jw_v2_read')return {data:{world,player:'Daddy',revision}};
+  if(name==='jw_v2_save'){attempts.push(structuredClone(args));if(args.p_revision!==revision)return {error:{code:'40001'}};world=args.p_world;revision++;return {data:revision};}
+  return oldRpc(name,args);
+ };
+ let id=30;const api=createSecureWorldClient({db:f.db,storage:{getItem:k=>f.store.get(k)??null,setItem:(k,v)=>f.store.set(k,v),removeItem:k=>f.store.delete(k)},randomUUID:()=> '00000000-0000-4000-8000-'+String(++id).padStart(12,'0')});
+ await api.connect();world=remote;revision=2;
+ await assert.rejects(api.save(local),e=>e.code==='40001');
+ const result=await api.reconcilePending();
+ assert.equal(result.status,'rebased');assert.equal(result.revision,3);assert.equal(world.world[40][10],7);assert.equal(world.players[0].inventory[7],9);assert.deepEqual(attempts[0],attempts[1]);assert.notEqual(attempts[1].p_operation,attempts[2].p_operation);assert.equal(api.pending(),null);
+});

@@ -1,0 +1,114 @@
+import {reconcileWorld} from './world-reconciliation.mjs';
+// Isolated v2 client candidate. Not loaded by production HTML.
+// Inject a dedicated Supabase client and durable storage. Never fall back to legacy open RPCs.
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ROLES=['Daddy','Jozef'];
+const rev=n=>Number.isSafeInteger(n)&&n>=0;
+const validId=x=>typeof x==='string'&&UUID.test(x);
+function unwrap(result){if(result?.error)throw Object.assign(new Error('Secure world request failed'),{code:result.error.code||'NETWORK'});return result?.data;}
+export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.randomUUID(),namespace='jw-secure-v2'}){
+ if(!db||!storage)throw Error('Explicit isolated service and storage required');
+ let identity=null,localRevision=null,baseWorld=null,channels=[],ready=false,saveBusy=false;
+ function get(key){const raw=storage.getItem(key);return raw?JSON.parse(raw):null;}
+ function put(key,value){storage.setItem(key,JSON.stringify(value));}
+ function requireIdentity(){if(!identity)throw Error('Device not enrolled');return identity;}
+ const journalKey=()=>{const i=requireIdentity();return namespace+':pending:'+i.family+':'+i.uid;};
+ async function rpc(name,args){return unwrap(await db.rpc(name,args));}
+ async function closeRelay(){ready=false;const old=channels;channels=[];await Promise.allSettled(old.map(c=>db.removeChannel(c)));}
+ async function connect({invitation=null,captchaToken}={}){
+  await closeRelay();identity=null;localRevision=null;baseWorld=null;
+  if(invitation!==null&&!/^[a-f0-9]{64}$/.test(invitation))throw Error('Invalid invitation');
+  let session=unwrap(await db.auth.getSession())?.session;
+  // No anonymous user creation without an explicit invitation.
+  if(!session&&invitation===null)throw Error('Private invitation required');
+  if(!session)session=unwrap(await db.auth.signInAnonymously(captchaToken?{options:{captchaToken}}:{}))?.session;
+  const uid=unwrap(await db.auth.getUser())?.user?.id;
+  if(!validId(uid)||session?.user?.id!==uid)throw Error('Session validation failed');
+  // Recover enrollment from the authenticated principal even after losing the RPC response.
+  // A client-side role or family identifier is never trusted.
+  let member;
+  try{member=await rpc('jw_v2_identity',{});}
+  catch(error){
+   if(error.code!=='42501')throw error;
+   if(invitation===null)throw Error('Device enrollment required');
+   member=await rpc('jw_v2_enroll',{p_token:invitation});
+  }
+  if(!validId(member?.family_id)||!ROLES.includes(member.player))throw Error('Invalid enrollment response');
+  const family=member.family_id;
+  const state=await rpc('jw_v2_read',{p_family:family});
+  if(state?.player!==member.player||!rev(state.revision))throw Error('Invalid world response');
+  identity={uid,family,player:state.player};localRevision=state.revision;baseWorld=state.world===null?null:JSON.parse(JSON.stringify(state.world));
+  return {...state,identity:{...identity},pending:get(journalKey())};
+ }
+ async function read(){
+  const i=requireIdentity();const data=await rpc('jw_v2_read',{p_family:i.family});
+  if(!rev(data?.revision)||data.player!==i.player)throw Error('Invalid world response');
+  localRevision=data.revision;baseWorld=data.world===null?null:JSON.parse(JSON.stringify(data.world));return {...data,pending:get(journalKey())};
+ }
+ async function claim(){return (await rpc('jw_v2_claim',{p_family:requireIdentity().family}))===true;}
+ async function save(world){
+  requireIdentity();if(saveBusy)throw Error('Save already in progress');
+  const key=journalKey();let pending=get(key);
+  if(pending&&world!==undefined&&JSON.stringify(pending.world)!==JSON.stringify(world))throw Error('Unresolved save pending; export or retry before replacing');
+  if(!pending){
+   if(!world||!rev(localRevision))throw Error('Read world before saving');
+   pending={operation:randomUUID(),revision:localRevision,base:baseWorld,world:JSON.parse(JSON.stringify(world))};
+   if(!validId(pending.operation))throw Error('Invalid operation identifier');
+   put(key,pending); // If storage fails, no network mutation.
+  }
+  saveBusy=true;
+  try{
+   const result=await rpc('jw_v2_save',{p_family:identity.family,p_operation:pending.operation,p_revision:pending.revision,p_world:pending.world});
+   if(!rev(result)||result!==pending.revision+1)throw Error('Unexpected save revision');
+   localRevision=result;baseWorld=JSON.parse(JSON.stringify(pending.world));storage.removeItem(key);return result;
+  }finally{saveBusy=false;}
+ }
+ // Retry the exact operation first: a lost response may mean it already committed.
+ async function reconcilePending(){
+  requireIdentity();if(saveBusy)throw Error('Save already in progress');
+  const key=journalKey(),old=get(key);if(!old)return {status:'nothing-pending'};
+  try{return {status:'saved',revision:await save()};}
+  catch(error){if(error.code!=='40001')throw error;}
+  const data=await read();const plan=reconcileWorld(old.base,old.world,data.world);
+  if(plan.status==='conflict')return {...plan,revision:data.revision};
+  // Only replace a journal after a definitive stale-write rejection and safe analysis.
+  if(plan.status==='remote'){storage.removeItem(key);return {status:'remote',revision:data.revision,world:plan.world};}
+  const replacement={operation:randomUUID(),revision:data.revision,base:data.world,world:plan.world};
+  if(!validId(replacement.operation)||replacement.operation===old.operation)throw Error('New operation identifier required');
+  put(key,replacement);
+  return {status:'rebased',revision:await save(),world:plan.world};
+ }
+ async function progress(){const i=requireIdentity();const value=await rpc('jw_v2_progress',{p_family:i.family});if(!value||!rev(value.xp)||!rev(value.stars)||typeof value.completed!=='object'||!value.completed)throw Error('Invalid progression response');return value;}
+ async function award(achievement){if(typeof achievement!=='string'||!/^[a-z0-9:_-]{1,80}$/.test(achievement))throw Error('Invalid achievement');const i=requireIdentity();const added=await rpc('jw_v2_award',{p_family:i.family,p_achievement:achievement});if(typeof added!=='boolean')throw Error('Invalid award response');return {added,progress:await progress()};}
+ function pending(){return get(journalKey());}
+ async function openRelay(onMessage){
+  const i=requireIdentity();await closeRelay();
+  // Server-side policies restrict send to the member's own role topic and receive to the opposite topic.
+  await db.realtime.setAuth();
+  const other=i.player==='Daddy'?'Jozef':'Daddy';
+  const own=db.channel('jw-v2:'+i.family+':'+i.player,{config:{private:true,broadcast:{self:false,ack:true}}});
+  const peer=db.channel('jw-v2:'+i.family+':'+other,{config:{private:true,broadcast:{self:false}}});
+  channels=[own,peer];
+  peer.on('broadcast',{event:'game'},({payload})=>{
+   if(ready&&payload&&typeof payload.t==='string'&&payload.t.length<=32)onMessage(payload);
+  });
+  try{
+   await Promise.all(channels.map(c=>new Promise((resolve,reject)=>{
+    let done=false;const timeout=setTimeout(()=>{if(!done){done=true;reject(Error('Private relay timeout'));}},10000);
+    c.subscribe(state=>{
+     if(state==='SUBSCRIBED'){if(!done){done=true;clearTimeout(timeout);resolve();}}
+     else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(state)){ready=false;if(!done){done=true;clearTimeout(timeout);reject(Error('Private relay unavailable'));}}
+    });
+   })));
+   ready=true;
+  }catch(e){await closeRelay();throw e;}
+  return {send:async payload=>{
+   if(!ready||!channels.includes(own))throw Error('Private relay disconnected');
+   if(!payload||typeof payload.t!=='string'||payload.t.length>32||JSON.stringify(payload).length>240000)throw Error('Invalid relay payload');
+   const result=await own.send({type:'broadcast',event:'game',payload});
+   if(result!=='ok')throw Error('Private relay send failed');
+   return true;
+  },connected:()=>ready&&channels.includes(own),close:closeRelay};
+ }
+ return {connect,read,claim,save,pending,reconcilePending,progress,award,openRelay,closeRelay};
+}

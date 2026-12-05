@@ -5,8 +5,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','block-world.html'),'utf8');
-const js=fs.readFileSync(require('node:path').join(__dirname,'..','block-world.js'),'utf8');
-const art=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-art-forest.js'),'utf8');
+const js=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-engine.js'),'utf8');
+const art=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-art-engine.js'),'utf8');
 const mobileUi=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-ui.js'),'utf8');
 assert.match(html,/src="\.\/block-world-engine\.js(?:\?v=[A-Za-z0-9._-]+)?"/,'HTML loads the extracted gameplay module');
 assert.match(html,/src="\.\/block-world-coop\.js(?:\?v=[A-Za-z0-9._-]+)?"/,'HTML loads the real co-op runtime');
@@ -14,7 +14,7 @@ assert.ok(js,'Block World script must exist');
 new vm.Script(js,{filename:'block-world.html'});
 new vm.Script(art,{filename:'block-world-art.js'});
 new vm.Script(mobileUi,{filename:'block-world-ui.js'});
-assert.match(html,/block-world-art-forest\.js/,'live game loads updated forest art');
+assert.match(html,/block-world-art-engine\.js/,'live game loads compiled enhanced art');
 assert.match(html,/block-world-ui\.js/,'live game loads functional HUD controls');
 assert.match(html,/block-world-premium-forest\.css/,'live game loads final forest mobile styling');
 function boot(storage=new Map()){
@@ -59,7 +59,9 @@ function boot(storage=new Map()){
   const testScript=js.replace(/requestAnimationFrame\(frame\);\s*\}\)\(\);/,
     'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,quest:()=>({questStage,goals}),blueprint:buildBlueprint,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
   const sandbox={
-    window,document,localStorage,
+    window,document,localStorage,navigator:{getGamepads:()=>[]},structuredClone,
+    location:{href:'http://localhost/block-world.html'},
+    setInterval(){return 1;},clearInterval(){},
     performance:{now:()=>clock.now},
     requestAnimationFrame(fn){clock.frame=fn;},
     addEventListener,confirm:()=>false,
@@ -98,9 +100,14 @@ first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','graphics menu selects cinematic');
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'balanced','graphics menu selects balanced');
+assert.equal(first.window.BlockWorld2D.renderMetrics().dpr,1,'balanced quality reduces backing-buffer cost');
+const scenicArt=first.window.BlockWorldArt;const bgCtx={drawImage(){}};const scenic={w:390,h:844,camX:0,biome:1,time:10,dpr:1,zoom:1};
+scenicArt.background(bgCtx,scenic);const paints=scenicArt.renderStats().backdropRenders;scenicArt.background(bgCtx,scenic);assert.equal(scenicArt.renderStats().backdropRenders,paints,'balanced background reuses cached scenery');scenicArt.background(bgCtx,{...scenic,time:11});assert.equal(scenicArt.renderStats().backdropRenders,paints+1,'cached scene refreshes as world time advances');
 assert.equal(first.storage.get('jozefs-block-visual-quality-v1'),'balanced','graphics preference persists separately from world saves');
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','auto mode restores full effects when performance allows');
+assert.equal(first.window.BlockWorld2D.renderMetrics().dpr,2,'cinematic quality preserves high-resolution output');
+first.window.BlockWorld2D.resetRenderMetrics();first.advance(3);assert.equal(first.window.BlockWorld2D.renderMetrics().frames.length,3,'performance probes count completed rendered game frames');
 
 assert.equal(typeof first.window.BlockWorldArt.caveBackdrop,'function','caves render with a dark background instead of blue sky');
 assert.ok(first.window.BlockWorldVisuals,'mobile controls initialized');
@@ -131,13 +138,13 @@ assert.ok(first.window.BlockWorldArt.background,'biome-aware background present'
 first.window.BlockWorldArt.character(first.document.getElementById('game').getContext(),sprite,0,{camX:0,camY:0,w:390,h:844,active:0,time:2});
 
 
-assert.equal(game.world().length,72);
-assert.equal(game.world()[0].length,180);
-assert.equal(game.surface().length,180);
+assert.equal(game.world().length,110);
+assert.equal(game.world()[0].length,280);
+assert.equal(game.surface().length,280);
 assert.ok(game.players.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.y>=0),'finite player coordinates');
 
 assert.ok(game.cameraZoom()>=1.2,'new mobile worlds use a closer readable hero camera');
-assert.ok(game.players.every(p=>{const cell=Math.floor(p.x/40);return cell>=36&&cell<72;}),'new characters spawn in Forest biome');
+assert.ok(game.players.every(p=>{const cell=Math.floor(p.x/40);return cell>=56&&cell<112;}),'new characters spawn in Forest biome');
 
 for(const p of game.players){
  const x=Math.floor((p.x+p.w/2)/40),top=game.surface()[x];
@@ -162,8 +169,13 @@ for(let y=Math.max(0,base-8);y<=base;y++)for(let x=cx;x<cx+9;x++)if(game.world()
 game.blueprint('home');
 assert.ok(game.quest().goals.build>0,'blueprint places physical tiles');
 first.click('save');
-const save=JSON.parse(first.storage.get('jozefs-world-block-v3'));
-assert.equal(save.world.length,72);
+const beforeCancelledReset=JSON.stringify(first.window.BlockWorld2D.getWorld());
+const beforeCancelledStorage=JSON.stringify([...first.storage]);
+first.click('reset');
+assert.equal(JSON.stringify(first.window.BlockWorld2D.getWorld()),beforeCancelledReset,'cancelled reset preserves the world');
+assert.equal(JSON.stringify([...first.storage]),beforeCancelledStorage,'cancelled reset preserves all saved data');
+const save=JSON.parse(first.storage.get('jozefs-world-block-v4'));
+assert.equal(save.world.length,110);
 assert.equal(save.players.length,2);
 assert.ok(first.storage.get('jozef-block-adventure-v4'),'quest progress persisted');
 const second=boot(first.storage);

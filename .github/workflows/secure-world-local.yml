@@ -1,0 +1,73 @@
+name: Secure world full local Supabase integration
+on:
+  pull_request:
+    paths:
+      - 'supabase/recovery/**'
+      - 'src/secure-world-client.mjs'
+      - 'src/world-reconciliation.mjs'
+      - 'tests/integration/secure-world-local.mjs'
+      - '.github/workflows/secure-world-local.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.118.0'
+      - name: Initialize disposable local stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jw-local-stack"
+          cd "$RUNNER_TEMP/jw-local-stack"
+          supabase init
+          test -f supabase/config.toml
+          sed -i 's/^enable_anonymous_sign_ins = false$/enable_anonymous_sign_ins = true/' supabase/config.toml
+          grep -qx 'enable_anonymous_sign_ins = true' supabase/config.toml
+          supabase start
+          supabase status -o env > "$RUNNER_TEMP/jw-local.env"
+          chmod 600 "$RUNNER_TEMP/jw-local.env"
+      - name: Apply only isolated candidate schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/jw-local.env"
+          set +a
+          case "$DB_URL" in postgresql://*@127.0.0.1:*|postgresql://*@localhost:*) ;; *) echo "Refusing non-local database"; exit 1;; esac
+          sudo apt-get update -q
+          sudo apt-get install -y postgresql-client
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-realtime.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-progression.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          insert into jw_v2_private.worlds(family_id) values ('00000000-0000-4000-8000-000000000001');
+          insert into jw_v2_private.invites(token_hash,family_id,player,expires_at) values
+           (sha256(convert_to(repeat('a',64),'UTF8')),'00000000-0000-4000-8000-000000000001','Daddy',now()+interval '1 hour'),
+           (sha256(convert_to(repeat('b',64),'UTF8')),'00000000-0000-4000-8000-000000000001','Jozef',now()+interval '1 hour');
+          notify pgrst, 'reload schema';
+          SQL
+      - name: Real Auth, Data API and private Realtime protocol tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/jw-local.env"
+          set +a
+          node tests/integration/secure-world-local.mjs
+      - name: Destroy disposable stack
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/jw-local-stack" ]; then
+            cd "$RUNNER_TEMP/jw-local-stack"
+            supabase stop --no-backup
+          fi
