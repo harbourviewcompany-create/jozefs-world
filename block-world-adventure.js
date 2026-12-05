@@ -68,5 +68,21 @@ $('bw-build-start').onclick=()=>{
 };
 setInterval(()=>{if(!document.hidden){refreshChallenge();if(hostCanSave()&&Date.now()-backupTimer>300000){backupTimer=Date.now();backup();}}},12000);
 
-setInterval(()=>{update();if($('bw-adventure').open)refreshChallenge();},1500);
+function refreshSettlement(){
+ const status=$('bw-camp-status'),camp=g.getSettlement?.();if(!status)return;
+ if(!camp){status.textContent='Complete the Forest Cabin, then establish your settlement.';return;}
+ const names={4:'Wood',7:'Planks',8:'Cobblestone',19:'Sticks',25:'Coal',26:'Iron',12:'Glass',59:'Trail food'};
+ const supplies=Object.entries(camp.stock).filter(([,n])=>n>0).map(([id,n])=>names[id]+' ×'+n).join(' · ');
+ status.textContent='Forest Camp · '+(camp.available?'Nearby':'Return to the intact cabin')+' · '+(supplies||'Depot empty')+' · Transfers in Survival only.';
+}
+$('bw-camp-found')?.addEventListener('click',()=>{if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete the cabin on the active host before founding camp.');});
+function depot(direction){
+ const id=Number($('bw-camp-material').value);if(isGuest()){g.requestDepot?.(id,direction);return;}
+ const player=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;
+ g.setStatus?.(g.depotTransfer?.(player,id,direction)?'Camp supplies updated':'Use Survival mode near the intact cabin with sufficient supplies.');
+ refreshSettlement();
+}
+$('bw-camp-deposit')?.addEventListener('click',()=>depot('deposit'));
+$('bw-camp-withdraw')?.addEventListener('click',()=>depot('withdraw'));
+setInterval(()=>{update();if($('bw-adventure').open){refreshChallenge();refreshSettlement();}},1500);
 })();

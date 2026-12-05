@@ -233,3 +233,12 @@ const discovery=eco.getWorld();discovery.players[1].x=120*40;assert.equal(eco.us
 console.log('Survival workstation, material transaction, food and cooperative exploration PASS');
 
 const basic=eco.getWorld();basic.players[0].inventory[4]=3;assert.equal(eco.useWorld(basic),true);assert.equal(eco.craftFor(0,0),true);const recorded=eco.getWorld();assert.equal(recorded.craftOperations.at(-1).recipe,0);assert.equal(recorded.craftOperations.at(-1).before['4'],3);eco.saveHost();const restoredBasic=boot(economy.storage);assert.equal(restoredBasic.window.BlockWorld2D.getWorld().craftOperations.at(-1).id,recorded.craftOperations.at(-1).id);console.log('Actual game records durable replayable basic craft operations PASS');
+
+const campTest=boot(),camp=campTest.window.BlockWorld2D;const cw=camp.getWorld();
+cw.surface.fill(40);cw.world=Array.from({length:110},(_,y)=>Array(280).fill(y>=40?2:0));cw.players[0].x=58*40;cw.players[0].y=38*40;cw.players[0].inventory={7:3};cw.players[1].inventory={7:0};cw.creative=false;
+assert.equal(camp.useWorld(cw),true);assert.equal(camp.foundSettlement(),false);assert.equal(camp.startConstruction('cabin'),true);const plan=camp.getConstruction();for(const cell of plan.cells)camp.useEdit(cell.x,cell.y,cell.id);
+assert.equal(camp.foundSettlement(),true);const pos=camp.getWorld();pos.players.forEach(p=>{p.x=(plan.project.x+3)*40;p.y=(plan.project.y-1)*40;});assert.equal(camp.useWorld(pos),true);
+assert.equal(camp.depotTransfer(0,7,'deposit'),true);assert.equal(camp.depotTransfer(1,7,'withdraw'),true);assert.equal(camp.getWorld().players[0].inventory[7],2);assert.equal(camp.getWorld().players[1].inventory[7],1);assert.equal(camp.depotTransfer(1,7,'withdraw'),false);
+assert.equal(camp.depotTransfer(0,7,'deposit'),true);camp.saveHost();const reloadCamp=boot(campTest.storage).window.BlockWorld2D;assert.equal(reloadCamp.getWorld().settlement.stock[7],1);
+camp.useEdit(plan.cells[0].x,plan.cells[0].y,0);assert.equal(camp.depotTransfer(0,7,'withdraw'),false,'damaged cabin pauses transfers');
+console.log('Actual settlement founding, conserved shared supplies, durable reload and damage guard PASS');

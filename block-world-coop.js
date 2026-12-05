@@ -54,6 +54,7 @@ g.isHost=()=>role==='host'&&connected()&&ready;
 g.isGuest=()=>role==='guest';
 g.connected=()=>role!=='solo'&&connected()&&ready;
 g.remoteInput=lastInput;
+g.requestDepot=(item,direction)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction))send({t:'depot',item,direction});};
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};
 g.requestAction=(kind,a,tile)=>{if(role!=='guest'||!ready||!a)return;send({t:'action',kind,x:a.x,y:a.y,tile,seq:++editCount});};
@@ -131,6 +132,7 @@ function onMsg(m){
  }
  if(m.t==='attack'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;g.attack(otherIndex());return;}
  if(m.t==='craft'&&g.isHost()){const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;g.craftFor(otherIndex(),m.recipe);return;}
+ if(m.t==='depot'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.depotTransfer?.(otherIndex(),m.item,m.direction);send({t:'feedback',msg:ok?'Camp supplies updated':'Camp unavailable or insufficient supplies'});return;}
  if(m.t==='give'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;g.giveTo(otherIndex(),m.tile);return;}
  if(m.t==='regroup'&&g.isHost()){const now=performance.now();if(now-lastRegroupAt[otherIndex()]<15000)return;if(g.regroup(otherIndex()))lastRegroupAt[otherIndex()]=now;return;}
  if(m.t==='feedback'&&role==='guest'){g.setStatus(String(m.msg||'').slice(0,100));return;}
