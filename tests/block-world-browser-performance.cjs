@@ -13,23 +13,24 @@ const server=http.createServer((req,res)=>{
 });
 const percentile=(values,p)=>values[Math.min(values.length-1,Math.floor((values.length-1)*p))];
 async function sample(engine,viewport){
- const browser=await engine.launch();
+ const browser=await engine.launch();let phase='new-page';const diagnostics=[];
  try{
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
-  page.on('crash',()=>console.error('Renderer crashed: '+engine.name()+' '+viewport.width));
+  page.on('crash',()=>console.error('Renderer crashed: '+engine.name()+' '+viewport.width+' during '+phase));
+  page.on('console',m=>{if(['error','warning'].includes(m.type())&&diagnostics.length<20)diagnostics.push(m.text().slice(0,300));});
   page.on('close',()=>console.log('Browser page closed: '+engine.name()+' '+viewport.width));
   await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:'+server.address().port?route.continue():route.abort());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.__frames=[];localStorage.setItem('jw2d-family-role-v4','Daddy');localStorage.setItem('jw-player-role','daddy');});
-  const start=Date.now();
+  phase='startup';const start=Date.now();
   await page.goto('http://127.0.0.1:'+server.address().port+'/block-world.html',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!window.BlockWorld2D?.renderMetrics,null,{timeout:20000});
   await page.bringToFront();
   const startupMs=Date.now()-start;
-  await page.waitForTimeout(2500); // allow the automatic quality profile to settle
+  phase='settling';await page.waitForTimeout(2500); // allow the automatic quality profile to settle
   await page.evaluate(()=>window.BlockWorld2D.resetRenderMetrics());
-  await page.waitForTimeout(4500);
-  const data=await page.evaluate(()=>{
+  phase='sampling';await page.waitForTimeout(4500);
+  phase='measurement';const data=await page.evaluate(()=>{
    const metrics=window.BlockWorld2D.renderMetrics();const t=metrics.frames;
    const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0).sort((a,b)=>a-b);
    return {deltas,quality:metrics.quality,dpr:metrics.dpr,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
@@ -46,13 +47,13 @@ async function sample(engine,viewport){
    frameSamples:data.deltas.length,medianFrameMs:p50===null?null:+p50.toFixed(2),
    p95FrameMs:p95===null?null:+p95.toFixed(2),estimatedMedianFps:p50===null?null:+(1000/p50).toFixed(1),
    estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,canvasCount:data.canvasCount,art:data.art,meets30FpsTarget:enoughFrames&&p95<=1000/30,
-   horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors};
+   horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors,diagnostics};
   assert.ok(result.horizontalOverflowPx<=1,'mobile viewport overflow');
   if(!enoughFrames)console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
   console.log(JSON.stringify(result));
   await page.close();
   return result;
- }finally{await browser.close()}
+ }catch(error){console.error(JSON.stringify({engine:engine.name(),viewport,phase,diagnostics}));throw error;}finally{await browser.close()}
 }
 (async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));

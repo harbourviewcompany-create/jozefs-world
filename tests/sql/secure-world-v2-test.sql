@@ -79,3 +79,12 @@ do $$ declare w jsonb:=public.test_world(); a jsonb;begin
  if jw_v2_private.valid_world(jsonb_set(w,'{realmArchive,realms,0,world,0,0}','99')) then raise exception 'invalid archived tile accepted';end if;
  if jw_v2_private.valid_world(jsonb_set(w,'{realmIndex}','0')) then raise exception 'active realm duplicated';end if;
 end $$;
+
+-- Settlement shape and quantities must be valid before a cloud snapshot is accepted.
+do $$ declare w jsonb:=public.test_world();begin
+ w:=w||'{"settlement":{"version":1,"site":{"id":"cabin","x":30,"y":30,"seed":42,"realm":0},"stock":{"7":3}}}'::jsonb;
+ if not jw_v2_private.valid_world(w) then raise exception 'valid camp rejected';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,stock,7}','-1')) then raise exception 'negative camp supplies accepted';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,stock,999}','1')) then raise exception 'unsupported camp item accepted';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,site,x}','179')) then raise exception 'out-of-bounds camp accepted';end if;
+end $$;

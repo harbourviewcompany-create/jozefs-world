@@ -365,7 +365,7 @@ function background(g,o){
  if(quality!=='balanced'){drawScenery(g,o);return;}
  const width=Math.max(1,Math.ceil(o.w)),height=Math.max(1,Math.ceil(o.h));
  // Keep a single low-resolution scenic cache. Repaint on coarse parallax, time, biome or viewport changes.
- const key=[width,height,o.biome,Math.floor((o.camX||0)/80),Math.floor((o.time||0)*2)].join(':');
+ const key=[width,height,o.biome,Math.floor((o.camX||0)/100),Math.floor((o.time||0))].join(':');
  if(!backdrop){backdrop=document.createElement('canvas');}
  if(backdrop.width!==width||backdrop.height!==height){backdrop.width=width;backdrop.height=height;backdropKey='';}
  if(backdropKey!==key){
@@ -380,8 +380,8 @@ function caveBackdrop(g,o){
  const {surface,camX,camY,tileSize:T,w,h}=o;
  const start=clamp(Math.floor(camX/T)-1,0,surface.length-1);
  const stop=clamp(Math.ceil((camX+w)/T)+1,0,surface.length-1);
- const dark=g.createLinearGradient(0,Math.min(h*.45,h),0,h);
- dark.addColorStop(0,'#2a4560');dark.addColorStop(.35,'#152a42');dark.addColorStop(.7,'#0a1828');dark.addColorStop(1,'#030810');
+ const dark=quality==='balanced'?'#152a42':g.createLinearGradient(0,Math.min(h*.45,h),0,h);
+ if(quality!=='balanced'){dark.addColorStop(0,'#2a4560');dark.addColorStop(.35,'#152a42');dark.addColorStop(.7,'#0a1828');dark.addColorStop(1,'#030810');}
  g.save();
  for(let x=start;x<=stop;x++){
   const sx=x*T-camX,y=surface[x]*T-camY;
@@ -619,8 +619,8 @@ function foreground(g,o){
  const {w,h,time}=o;
  g.save();
  // Atmospheric dust / fireflies
- g.globalCompositeOperation='screen';
- for(let i=0;i<(quality==='balanced'?7:22);i++){
+ g.globalCompositeOperation=quality==='balanced'?'source-over':'screen';
+ for(let i=0;i<(quality==='balanced'?5:22);i++){
   const x=(hash(i,5,3)*w+Math.sin(time*(.3+hash(i,1,8)) + i)*22+w)%w;
   const y=(hash(i,6,4)*h+Math.cos(time*.4+i)*18+h)%h;
   g.globalAlpha=.14+.22*(.5+.5*Math.sin(time*2+i));

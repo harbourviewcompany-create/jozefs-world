@@ -141,6 +141,12 @@ begin
   if exists(select 1 from jsonb_each(player_value->'inventory') as t(k,v) where k !~ '^([1-9]|[1-5][0-9]|6[0-2])$' or jsonb_typeof(v)<>'number' or v::text !~ '^[0-9]{1,9}$') then return false; end if;
   if player_value ? 'health' and (jsonb_typeof(player_value->'health') is distinct from 'number' or case when jsonb_typeof(player_value->'health')='number' then (player_value->>'health')::numeric not between 0 and 100 else true end) then return false; end if;
  end loop;
+ if p_world ? 'settlement' and jsonb_typeof(p_world->'settlement') is distinct from 'null' then
+  if jsonb_typeof(p_world->'settlement') is distinct from 'object' or p_world->'settlement'->>'version' is distinct from '1' or jsonb_typeof(p_world->'settlement'->'site') is distinct from 'object' or p_world->'settlement'->'site'->>'id' is distinct from 'cabin' or jsonb_typeof(p_world->'settlement'->'stock') is distinct from 'object' then return false;end if;
+  if coalesce(p_world->'settlement'->'site'->>'x','') !~ '^[0-9]{1,3}$' or coalesce(p_world->'settlement'->'site'->>'y','') !~ '^[0-9]{1,3}$' or coalesce(p_world->'settlement'->'site'->>'seed','') !~ '^[1-9][0-9]{0,5}$' or coalesce(p_world->'settlement'->'site'->>'realm','') not in ('0','1','2','3') then return false;end if;
+  if (p_world->'settlement'->'site'->>'x')::int not between 1 and w-8 or (p_world->'settlement'->'site'->>'y')::int not between 5 and h-2 then return false;end if;
+  if exists(select 1 from jsonb_each(p_world->'settlement'->'stock') as t(k,v) where k not in ('4','7','8','19','25','26','12','59') or jsonb_typeof(v)<>'number' or v::text !~ '^[0-9]{1,9}$') then return false;end if;
+ end if;
  if p_world ? 'realmArchive' then
   archive:=p_world->'realmArchive';
   if jsonb_typeof(archive) is distinct from 'object' or archive->>'version' is distinct from '1' or coalesce(archive->>'baseSeed','') !~ '^[1-9][0-9]{0,5}$' or jsonb_typeof(archive->'realms') is distinct from 'object' or coalesce(p_world->>'realmIndex','') not in ('0','1','2','3') then return false; end if;

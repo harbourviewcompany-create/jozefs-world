@@ -757,7 +757,7 @@ draw=function(){
  const px=(portalX-1)*TILE-camX,py=(sy-5)*TILE-camY;
  if(px> -180&&px<cssW+180){ctx.fillStyle='rgba(161,95,253,'+(.4+.2*Math.sin(nightClock*2))+')';ctx.fillRect(px,py,3*TILE,5*TILE);
    ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff9d0';ctx.fillText(portalUnlocked?'PORTAL OPEN':'TEAM PORTAL',px+60,py-9);}
- const dark=Math.max(0,Math.sin(nightClock/120*Math.PI*2))*.20;
+ const dark=renderQuality==='balanced'?0:Math.max(0,Math.sin(nightClock/120*Math.PI*2))*.20;
  if(dark){ctx.fillStyle='rgba(12,18,57,'+dark+')';ctx.fillRect(0,0,cssW,cssH);}
  if(window.BlockWorldArt)window.BlockWorldArt.foreground(ctx,{w:cssW/cameraZoom,h:cssH/cameraZoom,time:nightClock});
  if(weatherType==='rain'){ctx.strokeStyle='#b8ddff88';for(let i=0;i<35;i++){const x=(i*83+nightClock*120)%(cssW+40),y=(i*97+nightClock*230)%(cssH+50);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+5,y+11);ctx.stroke();}}
