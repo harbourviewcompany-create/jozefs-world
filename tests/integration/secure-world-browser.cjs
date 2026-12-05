@@ -37,7 +37,7 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch();const errors=[],forbidden=[];
  try{
   async function bootstrap(page,token){
-   if(entry){await page.waitForFunction(()=>window.JWSharedGame&&['host','guest'].includes(JWSharedGame.session.status().mode),null,{timeout:45000});return page.evaluate(async()=>{await JWSharedGame.stopLifecycle();window.__secureTest=JWSharedGame;return {mode:JWSharedGame.session.status().mode,identity:{player:JWSharedGame.session.status().player}};});}
+   if(entry){try{await page.waitForFunction(()=>window.JWSharedGame&&['host','guest'].includes(JWSharedGame.session.status().mode),null,{timeout:45000});}catch(error){console.error('Entry diagnostics:',JSON.stringify(await page.evaluate(()=>({gate:document.querySelector('#jw-shared-gate-status')?.textContent,cloud:document.querySelector('#bw-cloud-status')?.textContent,sdk:!!window.supabase?.createClient,config:!!window.JW_FAMILY_CLOUD,engine:!!window.BlockWorld2D,coop:!!window.BlockWorldCoop,session:window.JWSharedGame?.session.status()}))),errors);throw error;}return page.evaluate(async()=>{await JWSharedGame.stopLifecycle();window.__secureTest=JWSharedGame;return {mode:JWSharedGame.session.status().mode,identity:{player:JWSharedGame.session.status().player}};});}
    return page.evaluate(async({url,key,token,sdk})=>{
     if(sdk){const {createSecureBrowserGame}=await import('/src/secure-browser-game.mjs');const instance=createSecureBrowserGame({createClient:window.supabase?.createClient,url,publishableKey:key,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-sdk-test',recoveryRoot:document.getElementById('secure-recovery-root'),intervalMs:1500,setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});window.__secureTest=instance;return instance.session.start({invitation:token});}
     const [{createLocalProtocolClient},{createSecureWorldClient},{createSecureGameSession}]=await Promise.all([
@@ -54,6 +54,7 @@ const server=http.createServer((req,res)=>{
    const page=await context.newPage();
    await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==origin&&u.origin!==api.origin)return route.abort();if(/peerjs|block-world-cloud\.js|family-cloud-config|block_world_open/.test(u.pathname)){forbidden.push(u.pathname);return route.abort();}return route.continue();});
    page.on('pageerror',e=>errors.push(e.message));
+   if(entry){page.on('console',m=>{if(m.type()==='warn'||m.type()==='error')console.log('Entry console:',m.text().replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,220));});page.on('response',res=>{if(res.status()>=400){const u=new URL(res.url());console.log('Entry HTTP failure:',res.status(),u.pathname);}});}
    if(entry)await page.addInitScript(()=>{if(!localStorage.getItem('jozefs-world-block-v4'))localStorage.setItem('jozefs-world-block-v4','legacy sentinel');});
    await page.goto(origin+(entry?'/jozefworld-shared.html#join='+token:'/secure-test.html'),{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
