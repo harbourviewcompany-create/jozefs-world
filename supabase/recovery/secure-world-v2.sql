@@ -63,13 +63,13 @@ begin
 end $$;
 
 create function jw_v2_private.identity() returns jsonb
-language plpgsql stable security definer set search_path='' as $
+language plpgsql stable security definer set search_path='' as $$
 declare d jw_v2_private.devices%rowtype;
 begin
  select * into d from jw_v2_private.devices where uid=auth.uid() and revoked_at is null;
  if not found then raise exception 'Device enrollment required' using errcode='42501'; end if;
  return jsonb_build_object('family_id',d.family_id,'player',d.player);
-end $;
+end $$;
 
 create function jw_v2_private.read_world(p_family uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
@@ -138,7 +138,7 @@ end $$;
 
 -- API wrappers are invoker-only. Definer helpers live outside exposed schemas.
 create function public.jw_v2_enroll(p_token text) returns jsonb language sql security invoker set search_path='' as $$ select jw_v2_private.enroll(p_token) $$;
-create function public.jw_v2_identity() returns jsonb language sql stable security invoker set search_path='' as $ select jw_v2_private.identity() $;
+create function public.jw_v2_identity() returns jsonb language sql stable security invoker set search_path='' as $$ select jw_v2_private.identity() $$;
 create function public.jw_v2_read(p_family uuid) returns jsonb language sql security invoker set search_path='' as $$ select jw_v2_private.read_world(p_family) $$;
 create function public.jw_v2_claim(p_family uuid) returns boolean language sql security invoker set search_path='' as $$ select jw_v2_private.claim(p_family) $$;
 create function public.jw_v2_save(p_family uuid,p_operation uuid,p_revision bigint,p_world jsonb) returns bigint language sql security invoker set search_path='' as $$ select jw_v2_private.save_world(p_family,p_operation,p_revision,p_world) $$;
