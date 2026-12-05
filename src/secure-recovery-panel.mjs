@@ -11,15 +11,15 @@ export function mountSecureRecovery({root,client,session,confirmRestore=message=
  details.append(status,refresh,list,preview,restore,retry,exportButton);root.append(details);
  let busy=false,selection=null,disposed=false;
  const describe=x=>{status.textContent=x;};
- async function act(fn){if(busy||disposed)return;busy=true;restore.disabled=true;refresh.disabled=true;retry.disabled=true;exportButton.disabled=true;try{await fn();}catch(e){describe(e instanceof Error?e.message:'Recovery request failed');}finally{busy=false;if(!disposed){refresh.disabled=false;retry.disabled=false;exportButton.disabled=false;restore.disabled=!selection?.canRestore;}}}
+ async function act(fn){if(busy||disposed)return;busy=true;restore.disabled=true;refresh.disabled=true;retry.disabled=true;exportButton.disabled=true;list.disabled=true;try{await fn();}catch(e){describe(e instanceof Error?e.message:'Recovery request failed');}finally{busy=false;if(!disposed){refresh.disabled=false;retry.disabled=false;exportButton.disabled=false;restore.disabled=!selection?.canRestore;list.disabled=!list.options.length;}}}
  async function select(){
   selection=null;restore.disabled=true;const revision=Number(list.value);if(!Number.isSafeInteger(revision)||revision<1)return;
   const result=await session.inspectHistory(revision);selection=result;
   preview.textContent='Revision '+revision+' · Realm '+(result.summary.realm+1)+' · Mission '+result.summary.mission+(result.canRestore?' · Available for recovery':' · Save progress or become host first');
  }
- refresh.onclick=()=>act(async()=>{selection=null;list.replaceChildren();list.disabled=true;preview.textContent='';const versions=await client.history({limit:20});
+ refresh.onclick=()=>act(async()=>{selection=null;list.replaceChildren();list.disabled=true;preview.textContent='';if(session.status().mode==='host')await session.tick();const versions=await client.history({limit:20});
   for(const v of versions){const option=make('option','Revision '+v.revision+' · '+new Date(v.created_at).toLocaleString());option.value=String(v.revision);list.append(option);}
-  list.disabled=!versions.length;describe(versions.length?'Choose a saved revision to inspect':'No saved revisions yet');if(versions.length)await select();
+  describe(versions.length?'Choose a saved revision to inspect':'No saved revisions yet');if(versions.length)await select();
  });
  list.onchange=()=>act(select);
  restore.onclick=()=>act(async()=>{const selected=selection;if(!selected?.canRestore)return;

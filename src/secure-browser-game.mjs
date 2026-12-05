@@ -17,7 +17,7 @@ export function createSecureBrowserGame({createClient,url,publishableKey,game,co
  const session=createSecureGameSession({client,game,coop,setPlayer,installRelay,onStatus});
  const recovery=recoveryRoot?mountSecureRecovery({root:recoveryRoot,client,session}):null;
  let timer=null,inFlight=null,active=false;
- const run=()=>{if(!active||inFlight)return inFlight;inFlight=session.tick().catch(()=>{}).finally(()=>{inFlight=null;});return inFlight;};
+ const run=()=>{if(!active||inFlight)return inFlight;inFlight=session.tick({background:true}).catch(()=>{}).finally(()=>{inFlight=null;});return inFlight;};
  const wake=()=>{if(!document.hidden)run();};
  const checkpoint=()=>session.checkpoint();
  function startLifecycle(){if(active)return;active=true;timer=setInterval(run,Math.max(1000,Math.min(10000,Number(intervalMs)||5000)));document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);window.addEventListener('pagehide',checkpoint);}

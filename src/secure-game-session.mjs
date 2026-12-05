@@ -47,7 +47,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   }catch(error){freeze('Connection failed; existing progress retained');if(!identity){stopped=true;await client.closeRelay();}throw error;}
   finally{busy=false;}
  }
- async function tick(){
+ async function tick({background=false}={}){
   if(stopped||busy||!identity)return mode;
   busy=true;
   try{
@@ -65,6 +65,8 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
      freeze('Ownership changed; local progress retained');return mode;
     }
     if(client.pending()){freeze('Interrupted save requires reconciliation');return mode;}
+    // Renew ownership even when idle, but avoid writing unbounded duplicate history.
+    if(background&&!hasRecovery())return mode;
     const snapshot=game.getWorld();client.stageDraft?.(snapshot);await client.save(snapshot);
     const project=game.getConstruction?.();if(project?.complete)await client.award('block:build:'+project.project.id);
    }else if(mode==='guest'){
