@@ -59,8 +59,20 @@ try{
  for(let i=0;i<50&&!j.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===nonce);i++)await wait(100);
  assert.ok(j.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===nonce),'real authorized broadcast received');
  console.log('Authorized broadcast acknowledgement and receipt PASS');
- const spoof=randomUUID();const reply=await j.broadcast(topic,{t:'state',nonce:spoof});assert.notEqual(reply.status,'ok','opposite role cannot publish');
- await wait(500);
- assert.ok(!d.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===spoof),'spoof did not reach partner');
+ // Some server builds drop a forbidden broadcast without a reply. A timeout alone
+ // is not proof: prove non-delivery and a subsequent positive control on the same sockets.
+ const ownTopic='realtime:jw-v2:'+family+':Jozef';
+ assert.equal((await j.join(ownTopic)).status,'ok','partner joins own sender channel');
+ assert.equal((await d.join(ownTopic)).status,'ok','partner receiver joins');
+ const spoof=randomUUID();let denial;
+ try{denial=await j.broadcast(topic,{t:'state',nonce:spoof});}
+ catch(error){if(!String(error).includes('broadcast reply timeout on '+topic))throw error;denial={status:'no-ack'};}
+ assert.notEqual(denial.status,'ok','opposite role cannot publish');
+ const control=randomUUID();
+ assert.equal((await j.broadcast(ownTopic,{t:'state',nonce:control})).status,'ok','same sender can publish to own role');
+ for(let i=0;i<50&&!d.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===control);i++)await wait(100);
+ assert.ok(d.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===control),'same receiver received positive control');
+ assert.ok(!d.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===spoof),'forbidden spoof did not reach partner');
+ console.log('Forbidden publish outcome: '+denial.status+'; same-socket positive control PASS');
  console.log('Actual private Realtime join, broadcast and role-specific publish denial PASS');
 }finally{for(const ws of sockets)ws.close();}
