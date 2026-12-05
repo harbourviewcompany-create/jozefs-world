@@ -396,7 +396,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&connected
 window.addEventListener('pagehide',()=>{if(role==='host')try{g.saveHost();}catch(_){}});
 
 if($('coop-code'))$('coop-code').value=FIXED_HOST_ID;
-try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
+if(!secureOnly)try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
 status('Daddy starts the room. Jozef taps the green button. Same game, two phones.');
 
 function relayMessage(m){
