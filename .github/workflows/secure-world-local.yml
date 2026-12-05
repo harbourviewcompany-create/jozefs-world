@@ -4,6 +4,7 @@ on:
     paths:
       - 'supabase/recovery/**'
       - 'src/secure-world-client.mjs'
+      - 'src/secure-world-relay.mjs'
       - 'src/world-reconciliation.mjs'
       - 'tests/integration/secure-world-local.mjs'
       - '.github/workflows/secure-world-local.yml'

@@ -5,6 +5,8 @@ on:
       - 'supabase/recovery/**'
       - 'tests/sql/**'
       - 'src/secure-world-client.mjs'
+      - 'src/secure-world-relay.mjs'
+      - 'tests/secure-world-relay.test.mjs'
       - 'src/world-reconciliation.mjs'
       - 'tests/world-reconciliation.test.mjs'
       - 'tests/secure-world-client.test.mjs'
@@ -48,4 +50,4 @@ jobs:
         with:
           node-version: '22'
       - name: Verify isolated client contract
-        run: node --test tests/secure-world-client.test.mjs tests/world-reconciliation.test.mjs
+        run: node --test tests/secure-world-client.test.mjs tests/world-reconciliation.test.mjs tests/secure-world-relay.test.mjs
