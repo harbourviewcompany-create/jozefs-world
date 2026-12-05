@@ -54,7 +54,7 @@ g.isHost=()=>role==='host'&&connected()&&ready;
 g.isGuest=()=>role==='guest'||(window.JWSharedEntrypoint===true&&role!=='host');
 g.connected=()=>role!=='solo'&&connected()&&ready;
 g.remoteInput=lastInput;
-g.requestCampWork=kind=>{if(role==='guest'&&ready&&['recruit','saw','sticks','cancel'].includes(kind))send({t:'camp-work',kind});};
+g.requestCampWork=kind=>{if(role==='guest'&&ready&&['recruit','saw','sticks','cancel','upgrade','charcoal'].includes(kind))send({t:'camp-work',kind});};
 g.requestDepot=(item,direction)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction))send({t:'depot',item,direction});};
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};

@@ -74,7 +74,8 @@ function refreshSettlement(){
  if(!camp){status.textContent='Complete the Forest Cabin, then establish your settlement.';return;}
  const names={4:'Wood',7:'Planks',8:'Cobblestone',19:'Sticks',25:'Coal',26:'Iron',12:'Glass',59:'Trail food'};
  const supplies=Object.entries(camp.stock).filter(([,n])=>n>0).map(([id,n])=>names[id]+' ×'+n).join(' · ');
- status.textContent='Forest Camp · '+(camp.available?'Nearby':'Return to the intact cabin')+' · '+(supplies||'Depot empty')+' · Transfers in Survival only.';
+ status.textContent=(camp.economy?.tier===2?'Forest Village':'Forest Camp')+' · '+(camp.available?'Nearby':'Return to the intact cabin')+' · '+(supplies||'Depot empty')+' · Transfers in Survival only.';
+ const village=$('bw-village-status');if(village)village.textContent=camp.economy?.tier===2?'Village established · charcoal production unlocked.':'Village goal: complete 3 workshop orders, place a furnace, deposit 12 planks, 8 cobblestone and 4 food. Orders: '+(camp.economy?.completed??0)+'/3.';
  const work=$('bw-camp-work-status');if(work){const e=camp.economy;work.textContent=!camp.workshop?'Place a crafting table inside or beside the intact cabin.':!e?.worker?'Recruit Rowan the carpenter: 4 planks + 3 trail food from depot.':e.order?'Rowan · '+e.order.kind+' · '+(e.order.remaining===0?'Waiting for depot space':e.order.remaining+' active seconds remaining'):'Rowan · Ready for work · '+e.completed+' orders completed';}
 }
 $('bw-camp-found')?.addEventListener('click',()=>{if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete the cabin on the active host before founding camp.');});
@@ -90,6 +91,8 @@ function work(kind){if(isGuest()){g.requestCampWork?.(kind);return;}const player
 $('bw-camp-recruit')?.addEventListener('click',()=>work('recruit'));
 $('bw-camp-saw')?.addEventListener('click',()=>work('saw'));
 $('bw-camp-sticks')?.addEventListener('click',()=>work('sticks'));
+$('bw-village-upgrade')?.addEventListener('click',()=>{if(confirm('Invest 12 planks, 8 cobblestone and 4 food to establish Forest Village?'))work('upgrade');});
+$('bw-village-charcoal')?.addEventListener('click',()=>work('charcoal'));
 $('bw-camp-cancel')?.addEventListener('click',()=>{if(confirm('Cancel the current order and return its reserved materials?'))work('cancel');});
 setInterval(()=>{update();if($('bw-adventure').open){refreshChallenge();refreshSettlement();}},1500);
 })();

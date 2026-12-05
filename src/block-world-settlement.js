@@ -3,9 +3,9 @@
 'use strict';
 const items=[4,7,8,19,25,26,12,59], MAX=999999999;
 const validQty=n=>Number.isSafeInteger(n)&&n>=0&&n<=MAX;
-const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,yield:8,seconds:15},sticks:{title:'Cut sticks',input:7,amount:2,output:19,yield:4,seconds:10}});
-const freshEconomy=()=>({worker:false,order:null,completed:0});
-function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;order={kind:o.kind,remaining:o.remaining};}return {worker:raw.worker,order,completed:raw.completed};}
+const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,yield:8,seconds:15},sticks:{title:'Cut sticks',input:7,amount:2,output:19,yield:4,seconds:10},charcoal:{title:'Make charcoal',input:4,amount:4,output:25,yield:4,seconds:20,tier:2}});
+const freshEconomy=()=>({worker:false,order:null,completed:0,tier:1});
+function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;order={kind:o.kind,remaining:o.remaining};}return {worker:raw.worker,order,completed:raw.completed,tier};}
 function normalize(s,w,h){
  if(s==null)return null;
  if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
@@ -39,13 +39,25 @@ function workshop(s,construction,scene){
  for(let y=s.site.y-5;y<=s.site.y;y++)for(let x=s.site.x-2;x<=s.site.x+8;x++)if(scene.world[y]?.[x]===51)return true;
  return false;
 }
+function furnace(s,construction,scene){
+ if(!workshop(s,construction,scene))return false;
+ for(let y=s.site.y-5;y<=s.site.y;y++)for(let x=s.site.x-2;x<=s.site.x+8;x++)if(scene.world[y]?.[x]===20)return true;
+ return false;
+}
+function upgrade(s){
+ const e=s?.economy;if(!e?.worker||e.tier!==1||e.order||e.completed<3)return null;
+ const cost={7:12,8:8,59:4};
+ if(Object.entries(cost).some(([id,n])=>(s.stock[id]??0)<n))return null;
+ const stock={...s.stock};for(const [id,n] of Object.entries(cost))stock[id]-=n;
+ return {...s,stock,economy:{...e,tier:2}};
+}
 function recruit(s){
  if(!s||!s.economy||s.economy.worker||((s.stock[7]??0)<4)||((s.stock[59]??0)<3))return null;
  return {...s,stock:{...s.stock,7:s.stock[7]-4,59:s.stock[59]-3},economy:{...s.economy,worker:true}};
 }
 function commission(s,kind){
  const r=typeof kind==='string'&&Object.hasOwn(recipes,kind)?recipes[kind]:null;
- if(!s?.economy?.worker||s.economy.order||s.economy.completed>=MAX||!r||(s.stock[r.input]??0)<r.amount)return null;
+ if(!s?.economy?.worker||s.economy.order||s.economy.completed>=MAX||!r||(r.tier??1)>s.economy.tier||(s.stock[r.input]??0)<r.amount)return null;
  return {...s,stock:{...s.stock,[r.input]:s.stock[r.input]-r.amount},economy:{...s.economy,order:{kind,remaining:r.seconds}}};
 }
 function cancel(s){
@@ -62,5 +74,5 @@ function advance(s,seconds,working){
  if(remaining===o.remaining)return null; // Full depot: no duplicate checkpoint or revision.
  return {...s,economy:{...s.economy,order:{kind:o.kind,remaining}}};
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,recruit,commission,cancel,advance,recipes,items:Object.freeze(items)});
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);
