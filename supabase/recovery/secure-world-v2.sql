@@ -92,6 +92,16 @@ begin
  return found;
 end $$;
 
+create function jw_v2_private.release(p_family uuid) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare actor uuid:=auth.uid();
+begin
+ perform 1 from jw_v2_private.devices where uid=actor and family_id=p_family and revoked_at is null for share;
+ if not found then raise exception 'World access denied' using errcode='42501'; end if;
+ update jw_v2_private.worlds set lease_uid=null,lease_until='-infinity' where family_id=p_family and lease_uid=actor;
+ return found;
+end $$;
+
 create function jw_v2_private.valid_world(p_world jsonb) returns boolean
 language plpgsql immutable set search_path='' as $$
 declare w integer; h integer; row_value jsonb; player_value jsonb;
@@ -143,10 +153,12 @@ end $$;
 create function public.jw_v2_enroll(p_token text) returns jsonb language sql security invoker set search_path='' as $$ select jw_v2_private.enroll(p_token) $$;
 create function public.jw_v2_identity() returns jsonb language sql stable security invoker set search_path='' as $$ select jw_v2_private.identity() $$;
 create function public.jw_v2_read(p_family uuid) returns jsonb language sql security invoker set search_path='' as $$ select jw_v2_private.read_world(p_family) $$;
+create function public.jw_v2_release(p_family uuid) returns boolean language sql security invoker set search_path='' as $$ select jw_v2_private.release(p_family) $$;
 create function public.jw_v2_claim(p_family uuid) returns boolean language sql security invoker set search_path='' as $$ select jw_v2_private.claim(p_family) $$;
 create function public.jw_v2_save(p_family uuid,p_operation uuid,p_revision bigint,p_world jsonb) returns bigint language sql security invoker set search_path='' as $$ select jw_v2_private.save_world(p_family,p_operation,p_revision,p_world) $$;
 revoke all on all functions in schema jw_v2_private from public,anon,authenticated;
-revoke all on function public.jw_v2_identity() from public,anon,authenticated;
+revoke all on function public.jw_v2_identity(),public.jw_v2_release(uuid) from public,anon,authenticated;
+grant execute on function jw_v2_private.release(uuid),public.jw_v2_release(uuid) to authenticated;
 grant execute on function jw_v2_private.identity(),public.jw_v2_identity() to authenticated;
 revoke all on function public.jw_v2_enroll(text),public.jw_v2_read(uuid),public.jw_v2_claim(uuid),public.jw_v2_save(uuid,uuid,bigint,jsonb) from public,anon,authenticated;
 grant execute on function jw_v2_private.enroll(text),jw_v2_private.read_world(uuid),jw_v2_private.claim(uuid),jw_v2_private.save_world(uuid,uuid,bigint,jsonb) to authenticated;

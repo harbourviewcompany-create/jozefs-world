@@ -49,6 +49,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   localRevision=data.revision;baseWorld=data.world===null?null:JSON.parse(JSON.stringify(data.world));return {...data,pending:get(journalKey())};
  }
  async function claim(){return (await rpc('jw_v2_claim',{p_family:requireIdentity().family}))===true;}
+ async function release(){if(saveBusy||get(journalKey()))throw Error('Pending save must finish before lease release');return (await rpc('jw_v2_release',{p_family:requireIdentity().family}))===true;}
  async function save(world){
   requireIdentity();if(saveBusy)throw Error('Save already in progress');
   const key=journalKey();let pending=get(key);
@@ -113,5 +114,5 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
    return true;
   },connected:()=>ready&&channels.includes(own),close:closeRelay};
  }
- return {connect,read,claim,save,pending,reconcilePending,progress,award,openRelay,closeRelay};
+ return {connect,read,claim,release,save,pending,reconcilePending,progress,award,openRelay,closeRelay};
 }

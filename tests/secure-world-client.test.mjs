@@ -9,7 +9,7 @@ function fixture({hasSession=false,enrolled=false,failEnrollment=false,failSave=
   rpc:async(name,args)=>{calls.push([name,args]);if(name==='jw_v2_identity')return member?{data:{family_id:family,player}}:{error:{code:'42501'}};
     if(name==='jw_v2_enroll'){member=true;if(failEnrollment)return {error:{code:'NETWORK'}};return {data:{family_id:family,player}};}
     if(name==='jw_v2_read')return {data:{world:null,player,revision:remoteRevision}};
-    if(name==='jw_v2_claim')return {data:true};
+    if(name==='jw_v2_claim'||name==='jw_v2_release')return {data:true};
     if(name==='jw_v2_award')return {data:true};
     if(name==='jw_v2_progress')return {data:{xp:50,stars:5,completed:{'block:build:cabin':{xp:50,stars:5}}}};
     if(name==='jw_v2_save'){if(fail){fail=false;remoteRevision=1;return {error:{code:'NETWORK'}}}remoteRevision=1;return {data:1};}throw Error('Unexpected RPC');},
@@ -50,3 +50,5 @@ test('reconciliation retries idempotently before rebasing and preserves coupled 
 });
 
 test('secure relay delivers chunked full snapshot only after reassembly',async()=>{const f=fixture();await f.api.connect({invitation});const received=[];const relay=await f.api.openRelay(m=>received.push(m));const message={t:'world',w:{tiles:'🌲'.repeat(20000)}};await relay.send(message);const frames=f.calls.filter(c=>c[0]==='relay').map(c=>c[1].payload);assert.ok(frames.length>1);for(const payload of frames.reverse())f.channels[1].handler({payload});for(let i=0;i<100&&!received.length;i++)await new Promise(r=>setTimeout(r,5));assert.deepEqual(received,[message]);});
+
+test('lease release is guarded by the durable save journal',async()=>{const f=fixture({failSave:true});await f.api.connect({invitation});await assert.rejects(f.api.save({tiles:1}));await assert.rejects(f.api.release(),/Pending save/);assert.ok(!f.calls.some(c=>c[0]==='jw_v2_release'));await f.api.save();assert.equal(await f.api.release(),true);});

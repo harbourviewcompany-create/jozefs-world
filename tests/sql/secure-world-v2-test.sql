@@ -45,6 +45,7 @@ do $$ begin
  begin perform public.jw_v2_enroll(repeat('a',64));raise exception 'invite replay accepted';exception when insufficient_privilege then null;end;
  if public.jw_v2_enroll(repeat('b',64))->>'player'<>'Jozef' then raise exception 'wrong player';end if;
  if public.jw_v2_claim('00000000-0000-4000-8000-000000000001') then raise exception 'second device stole lease';end if;
+ if public.jw_v2_release('00000000-0000-4000-8000-000000000001') then raise exception 'second device released other owner';end if;
  if (public.jw_v2_read('00000000-0000-4000-8000-000000000001')->>'revision')::bigint<>1 then raise exception 'shared revision mismatch';end if;
  begin perform public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000023',1,public.test_world());raise exception 'nonowner save allowed';exception when insufficient_privilege then null;end;
 end $$;
@@ -61,6 +62,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011'
 do $$ begin
  if not public.jw_v2_claim('00000000-0000-4000-8000-000000000001') then raise exception 'expired lease cannot transfer';end if;
  if public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000024',1,public.test_world())<>2 then raise exception 'handoff save failed';end if;
+ if not public.jw_v2_release('00000000-0000-4000-8000-000000000001') then raise exception 'owner release failed';end if;
 end $$;
 reset role;
 do $$ begin

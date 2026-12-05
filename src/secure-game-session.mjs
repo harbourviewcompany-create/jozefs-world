@@ -71,7 +71,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
  }
  async function stop(){
   if(busy)throw Error('Session operation in progress');
-  busy=true;try{if(mode==='host')await client.save(game.getWorld());}
+  busy=true;try{if(mode==='host'){await client.save(game.getWorld());await client.release();}}
   finally{stopped=true;installRelay(null);await client.closeRelay();coop.automaticJoin();status('stopped');busy=false;}
  }
  return {start,tick,stop,status:()=>({mode,player:identity?.player??null})};
