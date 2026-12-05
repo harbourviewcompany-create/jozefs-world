@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'supabase/recovery/**'
+      - 'block-world-construction.js'
       - 'src/secure-world-client.mjs'
       - 'src/secure-world-relay.mjs'
       - 'src/world-reconciliation.mjs'

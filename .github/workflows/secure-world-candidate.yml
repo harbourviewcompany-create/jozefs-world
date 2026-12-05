@@ -4,6 +4,7 @@ on:
     paths:
       - 'supabase/recovery/**'
       - 'tests/sql/**'
+      - 'block-world-construction.js'
       - 'src/secure-world-client.mjs'
       - 'src/secure-world-relay.mjs'
       - 'tests/secure-world-relay.test.mjs'

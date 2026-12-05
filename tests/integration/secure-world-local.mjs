@@ -2,6 +2,8 @@
 // Exercises actual Auth/PostgREST and Phoenix Realtime protocol in the disposable CLI stack.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+const C=createRequire(import.meta.url)('../../block-world-construction.js');
 const base=new URL(process.env.API_URL||'http://127.0.0.1:54321');
 if(base.protocol!=='http:'||!['127.0.0.1','localhost'].includes(base.hostname))throw Error('Refusing non-local Supabase URL');
 const key=process.env.ANON_KEY||process.env.PUBLISHABLE_KEY;
@@ -32,6 +34,12 @@ assert.equal((await rpc(jozef,'jw_v2_read',{p_family:family})).revision,1);
 await rpc(jozef,'jw_v2_save',{...args,p_operation:randomUUID(),p_revision:1},false);
 await rpc(daddy,'jw_v2_save',{...args,p_operation:randomUUID()},false);
 const award={p_family:family,p_achievement:'block:build:cabin'};
+await rpc(daddy,'jw_v2_award',award,false);
+const built=structuredClone(world);built.adventureSeed=42;built.realmIndex=0;
+built.constructionProject=C.start('cabin',{world:built.world,surface:built.surface,playerX:40*40,seed:42,realm:0});
+assert.ok(built.constructionProject);
+for(const cell of C.plan(built.constructionProject,built.w,built.h))built.world[cell.y][cell.x]=cell.id;
+assert.equal(await rpc(daddy,'jw_v2_save',{...args,p_operation:randomUUID(),p_revision:1,p_world:built}),2);
 assert.equal(await rpc(daddy,'jw_v2_award',award),true);
 assert.equal(await rpc(jozef,'jw_v2_award',award),false);
 assert.equal((await rpc(jozef,'jw_v2_progress',{p_family:family})).xp,50);
