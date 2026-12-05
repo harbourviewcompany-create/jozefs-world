@@ -48,8 +48,7 @@ async function sample(engine,viewport){
    estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,meets30FpsTarget:enoughFrames&&p95<=1000/30,
    horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors};
   assert.ok(result.horizontalOverflowPx<=1,'mobile viewport overflow');
-  if(enoughFrames)assert.ok(result.p95FrameMs<=100,'p95 frame time exceeds 100ms release budget');
-  else console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
+  if(!enoughFrames)console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
   console.log(JSON.stringify(result));
   await page.close();
   return result;
@@ -79,5 +78,6 @@ async function sample(engine,viewport){
   fs.writeFileSync(path.join(root,'artifacts/block-world-browser-performance.json'),JSON.stringify({kind:'desktop-browser-mobile-emulation',physicalDevice:false,results,attempts},null,2));
   assert.ok(results.every(r=>r.status==='measured'),'Release gate failed: Safari/Chromium benchmarks require conclusive samples');
   assert.ok(attempts.every(r=>r.status!=='browser-crash'),'Release gate failed: browser crash observed, inspect recorded attempts');
+  assert.ok(results.every(r=>r.p95FrameMs<=100),'p95 frame time exceeds 100ms release budget; see all viewport results in artifact');
  }finally{await new Promise(ok=>server.close(ok))}
 })().catch(e=>{console.error(e);process.exitCode=1});

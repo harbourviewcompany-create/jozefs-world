@@ -43,7 +43,9 @@ const artParts=Array.from({length:6},(_,i)=>{
 });
 const artEncoded=artParts.join('');
 if(artEncoded.length%4!==0)throw Error('Truncated art payload');
-const art=zlib.gunzipSync(Buffer.from(artEncoded,'base64'),{maxOutputLength:4*1024*1024}).toString('utf8');
+const archivedArt=zlib.gunzipSync(Buffer.from(artEncoded,'base64'),{maxOutputLength:4*1024*1024}).toString('utf8');
+new vm.Script(archivedArt,{filename:'archived-block-world-art.js'});
+const art=fs.readFileSync(path.join(root,'src/block-world-art-source.js'),'utf8');
 if(art.length<1000||!art.includes('BlockWorldArt'))throw Error('Invalid art source');
 new vm.Script(art,{filename:'block-world-art-engine.js'});
 if(!process.argv.includes('--check'))fs.writeFileSync(path.join(root,'block-world-art-engine.js'),'/* Compiled enhanced art; do not edit generated output. */\n'+art+'\n');

@@ -101,6 +101,8 @@ assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','graphics men
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'balanced','graphics menu selects balanced');
 assert.equal(first.window.BlockWorld2D.renderMetrics().dpr,1,'balanced quality reduces backing-buffer cost');
+const art=first.window.BlockWorldArt;const bgCtx={drawImage(){}};const scenic={w:390,h:844,camX:0,biome:1,time:10,dpr:1,zoom:1};
+art.background(bgCtx,scenic);const paints=art.renderStats().backdropRenders;art.background(bgCtx,scenic);assert.equal(art.renderStats().backdropRenders,paints,'balanced background reuses cached scenery');art.background(bgCtx,{...scenic,time:11});assert.equal(art.renderStats().backdropRenders,paints+1,'cached scene refreshes as world time advances');
 assert.equal(first.storage.get('jozefs-block-visual-quality-v1'),'balanced','graphics preference persists separately from world saves');
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','auto mode restores full effects when performance allows');
