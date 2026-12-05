@@ -78,6 +78,8 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   put(key,replacement);
   return {status:'rebased',revision:await save(),world:plan.world};
  }
+ async function progress(){const i=requireIdentity();const value=await rpc('jw_v2_progress',{p_family:i.family});if(!value||!rev(value.xp)||!rev(value.stars)||typeof value.completed!=='object'||!value.completed)throw Error('Invalid progression response');return value;}
+ async function award(achievement){if(typeof achievement!=='string'||!/^[a-z0-9:_-]{1,80}$/.test(achievement))throw Error('Invalid achievement');const i=requireIdentity();const added=await rpc('jw_v2_award',{p_family:i.family,p_achievement:achievement});if(typeof added!=='boolean')throw Error('Invalid award response');return {added,progress:await progress()};}
  function pending(){return get(journalKey());}
  async function openRelay(onMessage){
   const i=requireIdentity();await closeRelay();
@@ -108,5 +110,5 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
    return true;
   },connected:()=>ready&&channels.includes(own),close:closeRelay};
  }
- return {connect,read,claim,save,pending,reconcilePending,openRelay,closeRelay};
+ return {connect,read,claim,save,pending,reconcilePending,progress,award,openRelay,closeRelay};
 }

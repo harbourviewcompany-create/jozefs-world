@@ -10,6 +10,8 @@ function fixture({hasSession=false,enrolled=false,failEnrollment=false,failSave=
     if(name==='jw_v2_enroll'){member=true;if(failEnrollment)return {error:{code:'NETWORK'}};return {data:{family_id:family,player}};}
     if(name==='jw_v2_read')return {data:{world:null,player,revision:remoteRevision}};
     if(name==='jw_v2_claim')return {data:true};
+    if(name==='jw_v2_award')return {data:true};
+    if(name==='jw_v2_progress')return {data:{xp:50,stars:5,completed:{'block:build:cabin':{xp:50,stars:5}}}};
     if(name==='jw_v2_save'){if(fail){fail=false;remoteRevision=1;return {error:{code:'NETWORK'}}}remoteRevision=1;return {data:1};}throw Error('Unexpected RPC');},
   realtime:{setAuth:async()=>{}},channel:(topic,options)=>{const ch={topic,options,handler:null,on(_kind,_opts,handler){this.handler=handler;return this},subscribe(handler){this.state=handler;handler('SUBSCRIBED');return this},async send(msg){calls.push(['relay',msg]);return 'ok'}};channels.push(ch);return ch},
   removeChannel:async()=>{}};
@@ -27,3 +29,5 @@ test('private relay sends only on own role topic and receives only on other topi
 test('storage failure prevents a save from reaching server',async()=>{const f=fixture();await f.api.connect({invitation});const db=f.db;const storage={getItem:k=>f.store.get(k)??null,setItem(){throw Error('full')},removeItem(){}};const api=createSecureWorldClient({db,storage,randomUUID:()=>op});await api.connect();await assert.rejects(api.save({synthetic:true}),/full/);assert.ok(!f.calls.some(c=>c[0]==='jw_v2_save'));});
 
 test('lost enrollment response recovers server identity without replaying invitation',async()=>{const f=fixture({failEnrollment:true});await assert.rejects(f.api.connect({invitation}));const state=await f.api.connect();assert.equal(state.identity.player,'Daddy');assert.equal(f.calls.filter(c=>c[0]==='jw_v2_enroll').length,1);});
+
+test('shared reward uses enrolled family and server-owned amount',async()=>{const f=fixture();await f.api.connect({invitation});const result=await f.api.award('block:build:cabin');assert.equal(result.progress.xp,50);assert.deepEqual(f.calls.find(c=>c[0]==='jw_v2_award')[1],{p_family:family,p_achievement:'block:build:cabin'});});
