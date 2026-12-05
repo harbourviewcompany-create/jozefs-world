@@ -3,10 +3,14 @@
 'use strict';
 const items=[4,7,8,19,25,26,12,59], MAX=999999999;
 const validQty=n=>Number.isSafeInteger(n)&&n>=0&&n<=MAX;
+const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,yield:8,seconds:15},sticks:{title:'Cut sticks',input:7,amount:2,output:19,yield:4,seconds:10}});
+const freshEconomy=()=>({worker:false,order:null,completed:0});
+function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;order={kind:o.kind,remaining:o.remaining};}return {worker:raw.worker,order,completed:raw.completed};}
 function normalize(s,w,h){
  if(s==null)return null;
  if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
- return {version:1,site:{id:'cabin',x:s.site.x,y:s.site.y,seed:s.site.seed,realm:s.site.realm},stock:{...s.stock}};
+ const state=economy(s.economy);if(state===false)return false;
+ return {version:1,site:{id:'cabin',x:s.site.x,y:s.site.y,seed:s.site.seed,realm:s.site.realm},stock:{...s.stock},economy:state};
 }
 function found(project,w,h){
  if(!project?.complete||project.away||project.project?.id!=='cabin')return null;
@@ -27,5 +31,30 @@ function transfer({settlement,inventory,item,direction}){
  if(!validQty(nextHeld)||!validQty(nextStock))return null;
  return {inventory:{...inventory,[item]:nextHeld},settlement:{...settlement,site:{...settlement.site},stock:{...settlement.stock,[item]:nextStock}}};
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,items:Object.freeze(items)});
+function workshop(s,construction,scene){
+ if(!s||!construction||!scene?.world)return false;
+ const status=construction.assess(s.site,scene);
+ if(!status?.complete||status.away)return false;
+ // A crafting table must actually exist inside or beside the intact cabin.
+ for(let y=s.site.y-5;y<=s.site.y;y++)for(let x=s.site.x-2;x<=s.site.x+8;x++)if(scene.world[y]?.[x]===51)return true;
+ return false;
+}
+function recruit(s){
+ if(!s||!s.economy||s.economy.worker||((s.stock[7]??0)<4)||((s.stock[59]??0)<3))return null;
+ return {...s,stock:{...s.stock,7:s.stock[7]-4,59:s.stock[59]-3},economy:{...s.economy,worker:true}};
+}
+function commission(s,kind){
+ const r=Object.hasOwn(recipes,kind)?recipes[kind]:null;
+ if(!s?.economy?.worker||s.economy.order||s.economy.completed>=MAX||!r||(s.stock[r.input]??0)<r.amount)return null;
+ return {...s,stock:{...s.stock,[r.input]:s.stock[r.input]-r.amount},economy:{...s.economy,order:{kind,remaining:r.seconds}}};
+}
+function advance(s,seconds,working){
+ if(!s?.economy?.order||!working||!Number.isInteger(seconds)||seconds<1||seconds>5)return null;
+ const o=s.economy.order,r=recipes[o.kind],remaining=Math.max(0,o.remaining-seconds);
+ if(remaining===0&&(s.stock[r.output]??0)+r.yield<=MAX&&s.economy.completed<MAX){
+  return {...s,stock:{...s.stock,[r.output]:(s.stock[r.output]??0)+r.yield},economy:{...s.economy,order:null,completed:s.economy.completed+1}};
+ }
+ return {...s,economy:{...s.economy,order:{kind:o.kind,remaining}}};
+}
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,recruit,commission,advance,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);

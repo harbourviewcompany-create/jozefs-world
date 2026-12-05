@@ -242,3 +242,13 @@ assert.equal(camp.depotTransfer(0,7,'deposit'),true);assert.equal(camp.depotTran
 assert.equal(camp.depotTransfer(0,7,'deposit'),true);camp.saveHost();const reloadCamp=boot(campTest.storage).window.BlockWorld2D;assert.equal(reloadCamp.getWorld().settlement.stock[7],1);
 camp.useEdit(plan.cells[0].x,plan.cells[0].y,0);assert.equal(camp.depotTransfer(0,7,'withdraw'),false,'damaged cabin pauses transfers');
 console.log('Actual settlement founding, conserved shared supplies, durable reload and damage guard PASS');
+
+const workshopTest=boot(),workshop=workshopTest.window.BlockWorld2D;const ww=workshop.getWorld();ww.surface.fill(40);ww.world=Array.from({length:110},(_,y)=>Array(280).fill(y>=40?2:0));ww.players[0].x=58*40;ww.players[0].y=38*40;ww.players[0].inventory={4:2,7:4,59:3};ww.creative=false;
+assert.equal(workshop.useWorld(ww),true);assert.equal(workshop.startConstruction('cabin'),true);const wp=workshop.getConstruction();for(const cell of wp.cells)workshop.useEdit(cell.x,cell.y,cell.id);assert.equal(workshop.foundSettlement(),true);
+const placed=workshop.getWorld();placed.players[0].x=(wp.project.x+3)*40;placed.players[0].y=(wp.project.y-1)*40;assert.equal(workshop.useWorld(placed),true);
+for(const [id,n] of [[4,2],[7,4],[59,3]])for(let i=0;i<n;i++)assert.equal(workshop.depotTransfer(0,id,'deposit'),true);
+assert.equal(workshop.campWork(0,'recruit'),false);workshop.useEdit(wp.project.x+3,wp.project.y-1,51);assert.equal(workshop.campWork(0,'recruit'),true);assert.equal(workshop.campWork(0,'saw'),true);assert.equal(workshop.getWorld().settlement.stock[4],0);assert.equal(workshop.campWork(0,'saw'),false);
+workshopTest.advance(600);const mid=workshop.getWorld();assert.ok(mid.settlement.economy.order.remaining<15&&mid.settlement.economy.order.remaining>0);assert.equal(workshop.useWorld(mid),true);
+workshopTest.advance(1200);const finished=workshop.getWorld();assert.equal(finished.settlement.economy.order,null);assert.equal(finished.settlement.stock[7],8);assert.equal(finished.settlement.economy.completed,1);
+workshop.saveHost();const restoredWorkshop=boot(workshopTest.storage).window.BlockWorld2D;assert.equal(restoredWorkshop.getWorld().settlement.economy.completed,1);assert.equal(restoredWorkshop.getWorld().settlement.stock[7],8);
+console.log('Actual settlement workshop recruitment, reserved input, timed production and reload PASS');
