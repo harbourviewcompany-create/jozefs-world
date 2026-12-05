@@ -44,7 +44,12 @@ assert.equal(await rpc(daddy,'jw_v2_award',award),true);
 assert.equal(await rpc(jozef,'jw_v2_award',award),false);
 assert.equal((await rpc(jozef,'jw_v2_progress',{p_family:family})).xp,50);
 await rpc(outsider,'jw_v2_progress',{p_family:family},false);
-console.log('Actual anonymous authentication, enrollment, access denial, transactional saves and shared reward PASS');
+const history=await rpc(daddy,'jw_v2_history_list',{p_family:family,p_before:null,p_limit:10});
+assert.deepEqual(history.map(v=>v.revision),[2,1]);await rpc(outsider,'jw_v2_history_read',{p_family:family,p_revision:1},false);
+const historical=await rpc(daddy,'jw_v2_history_read',{p_family:family,p_revision:1});
+assert.equal(await rpc(daddy,'jw_v2_save',{...args,p_operation:randomUUID(),p_revision:2,p_world:historical}),3);
+assert.deepEqual(await rpc(daddy,'jw_v2_history_read',{p_family:family,p_revision:2}),built);
+console.log('Actual anonymous authentication, enrollment, access denial, transactional saves, shared reward and non-destructive historical recovery PASS');
 const sockets=[];
 async function socket(token){
  const url=new URL('/realtime/v1/websocket',base);url.protocol='ws:';url.searchParams.set('apikey',key);url.searchParams.set('vsn','1.0.0');

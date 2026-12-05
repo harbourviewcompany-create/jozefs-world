@@ -71,3 +71,17 @@ test('a later durable draft survives a lost response and reload without replacin
  const b=make();await b.connect();assert.equal(b.hasRecovery(),true);const result=await b.recoverDraft();
  assert.equal(result.status,'rebased');assert.equal(remote.world[40][10],7);assert.equal(remote.world[40][11],7);assert.equal(remote.players[0].inventory[7],8);assert.equal(revision,3);assert.equal(b.hasRecovery(),false);
 });
+
+test('historical restore creates a new CAS operation and refuses pending progress',async()=>{
+ const f=fixture({hasSession:true,enrolled:true});let revision=5,remote={tiles:'current'};const historical={tiles:'original'},calls=[];const rpc=f.db.rpc;
+ f.db.rpc=async(name,args)=>{
+  if(name==='jw_v2_read')return {data:{world:remote,revision,player:'Daddy'}};
+  if(name==='jw_v2_history_list')return {data:[{revision:4,created_at:'2026-01-01'}]};
+  if(name==='jw_v2_history_read')return {data:historical};
+  if(name==='jw_v2_save'){calls.push(args);assert.equal(args.p_revision,revision);remote=args.p_world;return {data:++revision};}
+  return rpc(name,args);
+ };
+ await f.api.connect();assert.equal((await f.api.history())[0].revision,4);await assert.rejects(f.api.restoreVersion({revision:4,expectedRevision:3}),/revision changed/);
+ const restored=await f.api.restoreVersion({revision:4,expectedRevision:5});assert.equal(restored.revision,6);assert.deepEqual(restored.world,historical);
+ f.api.stageDraft({tiles:'unsaved'});await assert.rejects(f.api.restoreVersion({revision:4,expectedRevision:6}),/pending progress/);assert.equal(calls.length,1);
+});

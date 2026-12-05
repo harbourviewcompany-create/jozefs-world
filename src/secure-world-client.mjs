@@ -118,6 +118,27 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   clearMatchingDraft(d.world);
   return {status:'rebased',revision,world:plan.world};
  }
+ async function history({before=null,limit=20}={}){
+  if(!Number.isInteger(limit)||limit<1||limit>50||(before!==null&&!rev(before)))throw Error('Invalid history cursor');
+  const data=await rpc('jw_v2_history_list',{p_family:requireIdentity().family,p_before:before,p_limit:limit});
+  if(!Array.isArray(data)||data.length>limit||data.some(v=>!rev(v.revision)))throw Error('Invalid history response');return data;
+ }
+ async function previewVersion(revision){
+  if(!rev(revision)||revision===0)throw Error('Invalid history revision');
+  return rpc('jw_v2_history_read',{p_family:requireIdentity().family,p_revision:revision});
+ }
+ async function restoreVersion({revision,expectedRevision}){
+  if(saveBusy||hasRecovery())throw Error('Resolve pending progress before restore');
+  if(!rev(expectedRevision)||expectedRevision!==localRevision)throw Error('Current revision changed; refresh before restore');
+  const snapshot=await previewVersion(revision);
+  // Recheck without adopting a different baseline. CAS prevents any remote edit
+  // between preview and restoration from being silently overwritten.
+  if(saveBusy||hasRecovery()||localRevision!==expectedRevision)throw Error('Current revision changed; refresh before restore');
+  if(!await claim())throw Error('Only the active owner can restore');
+  if(saveBusy||hasRecovery()||localRevision!==expectedRevision)throw Error('Current revision changed; refresh before restore');
+  const restoredRevision=await save(snapshot);
+  return {revision:restoredRevision,world:snapshot};
+ }
  async function progress(){const i=requireIdentity();const value=await rpc('jw_v2_progress',{p_family:i.family});if(!value||!rev(value.xp)||!rev(value.stars)||typeof value.completed!=='object'||!value.completed)throw Error('Invalid progression response');return value;}
  async function award(achievement){if(typeof achievement!=='string'||!/^[a-z0-9:_-]{1,80}$/.test(achievement))throw Error('Invalid achievement');const i=requireIdentity();const added=await rpc('jw_v2_award',{p_family:i.family,p_achievement:achievement});if(typeof added!=='boolean')throw Error('Invalid award response');return {added,progress:await progress()};}
  function pending(){return get(journalKey());}
@@ -150,5 +171,5 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
    return true;
   },connected:()=>ready&&channels.includes(own),close:closeRelay};
  }
- return {connect,read,claim,release,save,pending,reconcilePending,stageDraft,draft,hasRecovery,recoverDraft,progress,award,openRelay,closeRelay};
+ return {connect,read,claim,release,save,pending,reconcilePending,stageDraft,draft,hasRecovery,recoverDraft,history,previewVersion,restoreVersion,progress,award,openRelay,closeRelay};
 }
