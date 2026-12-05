@@ -91,7 +91,7 @@ document.addEventListener('keydown',e=>{if(e.code==='Escape')openMenu(false);});
 const exitLinks=content.querySelectorAll?.('a')||[];
 for(const a of exitLinks)a.addEventListener('click',()=>openMenu(false));
 for(const b of content.querySelectorAll?.('button')||[])if(b!==menu)b.addEventListener('click',()=>{if(b!==worldToggle && b!==qualityButton && !b.closest('details'))openMenu(false);});
-content.addEventListener('toggle',e=>{if(e.target?.tagName!=='DETAILS'||!e.target.open)return;for(const other of content.querySelectorAll('details[open]'))if(other!==e.target)other.open=false;},true);
+content.addEventListener('toggle',e=>{if(e.target?.tagName!=='DETAILS'||!e.target.open)return;for(const other of content.querySelectorAll('details[open]'))if(other!==e.target&&!other.contains(e.target)&&!e.target.contains(other))other.open=false;},true);
 let pointer=null;
 function move(e){
  const rect=pad.getBoundingClientRect(),middle=rect.left+rect.width/2;

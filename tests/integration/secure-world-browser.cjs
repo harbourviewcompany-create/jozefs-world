@@ -61,6 +61,13 @@ const server=http.createServer((req,res)=>{
    if(entry){assert.equal(new URL(page.url()).hash,'');assert.equal(await page.evaluate(()=>localStorage.getItem('jozefs-world-block-v4')),'legacy sentinel');}
    assert.equal(state.identity.player,role);return {page,context,state};
   }
+  if(entry){
+   const outsider=await browser.newContext({serviceWorkers:'block'}),page=await outsider.newPage();let signups=0;
+   await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.pathname==='/auth/v1/signup')signups++;return u.origin===origin||u.origin===api.origin?route.continue():route.abort();});
+   await page.goto(origin+'/jozefworld-shared.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelector('#jw-shared-gate-status')?.textContent.includes('private invitation link'),null,{timeout:20000});
+   assert.equal(signups,0);assert.equal(await page.locator('#jw-shared-gate').isVisible(),true);
+   await outsider.close();console.log('Unenrolled production entrypoint stays locked without creating anonymous users PASS');
+  }
   const daddy=await device((entry?'7':sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
   const jozef=await device((entry?'8':sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
   await Promise.all([daddy.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000}),jozef.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000})]);
@@ -127,6 +134,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
   if(sdk){
+   if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
    const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');
    await recovery.getByRole('button',{name:'Restore selected revision'}).waitFor({state:'visible'});
    const confirm=jozef.page.waitForEvent('dialog');const click=recovery.getByRole('button',{name:'Restore selected revision'}).click();const dialog=await confirm;await dialog.accept();await click;
