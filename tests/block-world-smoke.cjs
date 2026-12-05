@@ -71,6 +71,7 @@ function boot(storage=new Map()){
     console:{warn(){}}
   };
   vm.runInNewContext(art,sandbox,{filename:'block-world-art.js',timeout:10000});
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','block-world-construction.js'),'utf8'),sandbox,{filename:'block-world-construction.js'});
   vm.runInNewContext(testScript,sandbox,{filename:'block-world.html',timeout:10000});
   document.getElementById('toolbar-extra').hidden=true;
   vm.runInNewContext(mobileUi,sandbox,{filename:'block-world-ui.js',timeout:10000});
@@ -198,3 +199,5 @@ second.window.BlockWorldImportRealms(realmData);
 assert.match(second.document.getElementById('bw-mission').innerHTML,/Our Homeworld/,'realm package imported');
 assert.equal(game2.quest().questStage,5);
 console.log('Block World: startup, co-op, biomes, blueprints, local saves, portal travel and realm backup import PASS');
+
+const constructionTest=boot();const api=constructionTest.window.BlockWorld2D;const original=api.getWorld();original.surface.fill(40);original.world=Array.from({length:110},(_,y)=>Array(280).fill(y>=40?1:0));original.players[0].x=58*40;assert.equal(api.useWorld(original),true);assert.equal(api.startConstruction('cabin'),true);const project=api.getConstruction();assert.equal(project.matched,0);for(const cell of project.cells)api.useEdit(cell.x,cell.y,cell.id);assert.equal(api.getConstruction().complete,true);api.saveHost();assert.equal(JSON.parse(constructionTest.storage.get('jozefs-world-block-v4')).constructionProject.id,'cabin');const savedProject=api.getWorld();assert.equal(savedProject.constructionProject.id,'cabin');assert.equal(api.useWorld(savedProject),true);assert.equal(api.getConstruction().complete,true);console.log('Site-bound construction and snapshot persistence PASS');

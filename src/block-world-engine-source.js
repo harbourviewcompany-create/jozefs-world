@@ -12,7 +12,7 @@ const solid=id=>id!==0&&id!==5&&id!==13&&id!==46&&id!==48;
 const blockable=[1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,20,21,22,23,24,32,33,34,35,36,37,38,39,46,47,48,49,50,51,60,61,62];
 const hotItems=[2,3,4,7,8,46,47,51];
 let cssW=0,cssH=0,dpr=1,renderQuality='cinematic',renderedFrames=[],world=[],surface=[],creative=true,active=0,selected=2;
-let focus=null,camX=0,camY=0,clock=0,ticks=0,dirty=false,saveTimer=0;
+let focus=null,camX=0,camY=0,clock=0,ticks=0,dirty=false,saveTimer=0,constructionProject=null;
 let creativeFlight=false,flightDown=false,survivalTimer=0,discoveredBiomes=new Set();
 let treasureClaims={},bossDefeated=false,creativeBrush=1,creativeMaterial=2;
 let guardian=null,combatTick=0,damageNumbers=[];
@@ -138,7 +138,7 @@ function readSave(){
  try{
   const raw=localStorage.getItem(KEY);if(!raw)return false;const s=JSON.parse(raw);
   if(s.version!==4||!Array.isArray(s.world)||s.world.length!==H||s.world.some(row=>!Array.isArray(row)||row.length!==W))return false;
-  world=s.world;surface=new Array(W);for(let x=0;x<W;x++){
+  world=s.world;constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;surface=new Array(W);for(let x=0;x<W;x++){
    let found=38;
    for(let y=0;y<H;y++){const id=world[y][x];if(id===1||id===6||id===16||id===3){found=y;break;}}
    surface[x]=found;
@@ -150,7 +150,7 @@ function readSave(){
 }
 function save(){
  if(!dirty)return;
- try{localStorage.setItem(KEY,JSON.stringify({version:4,world,creative,selected,active,treasureClaims,bossDefeated,guardian,players:players.map(p=>({x:p.x,y:p.y,facing:p.facing,inventory:p.inventory,hunger:p.hunger,weapon:p.weapon,armor:p.armor}))}));dirty=false;$('save').textContent='Saved ✓';setTimeout(()=>$('save').textContent='Save',1100);}
+ try{localStorage.setItem(KEY,JSON.stringify({version:4,world,creative,selected,active,treasureClaims,bossDefeated,guardian,constructionProject,players:players.map(p=>({x:p.x,y:p.y,facing:p.facing,inventory:p.inventory,hunger:p.hunger,weapon:p.weapon,armor:p.armor}))}));dirty=false;$('save').textContent='Saved ✓';setTimeout(()=>$('save').textContent='Save',1100);}
  catch(err){say('Storage full: progress could not be saved',4000);}
 }
 function queueSave(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(save,1700);}
@@ -421,6 +421,8 @@ function draw(){
   ctx.drawImage(texture,Math.round(x*TILE-camX),Math.round(y*TILE-camY),TILE+1,TILE+1);
  }
  drawSportsEntrances();
+ const project=window.JWConstruction?.assess(constructionProject,{world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0});
+ if(project&&!project.away&&!project.complete){ctx.save();ctx.lineWidth=1.5;ctx.setLineDash([4,3]);for(const cell of project.cells){if(cell.actual===cell.id||cell.x<sx||cell.x>=ex||cell.y<sy||cell.y>=ey)continue;ctx.strokeStyle=cell.actual?'#ff8e72':'#85fff2';const px=cell.x*TILE-camX,py=cell.y*TILE-camY;ctx.strokeRect(px+2,py+2,TILE-4,TILE-4);ctx.fillStyle='#d9fff5';ctx.font='bold 8px system-ui';ctx.fillText(names[cell.id],px+2,py+12);}ctx.restore();}
  if(window.BlockWorldArt)window.BlockWorldArt.embellish(ctx,{world,surface,camX,camY,tileSize:TILE,w:viewW,h:viewH,time:clock});
  if(window.BlockWorldArt)players.forEach((q,i)=>window.BlockWorldArt.character(ctx,q,i,{camX,camY,w:viewW,h:viewH,active,time:clock}));
  else players.forEach((q,i)=>{
@@ -1147,7 +1149,7 @@ $('reset').addEventListener('click',()=>{
  if(window.BlockWorld2D?.connected?.()||window.BlockWorld2D?.isGuest?.()){say('Leave co-op before starting a new world');return;}
  if(!confirm('Start a new JozefWorld adventure? This permanently replaces the saved world on this device.'))return;
  try{const previous=localStorage.getItem(KEY),adventure=localStorage.getItem(advSaveKey);if(previous)localStorage.setItem(KEY+'-backup',previous);if(adventure)localStorage.setItem(advSaveKey+'-backup',adventure);window.__bw2dRealm?.backupForReset?.();}catch(_){say('Cannot reset safely: export a backup or free storage first',4000);return;}
- adventureSeed=Math.floor(Math.random()*999999)+1;generate();window.__bw2dRealm?.reset?.();initPlayers();creative=true;treasureClaims={};bossDefeated=false;guardian=null;active=0;selected=2;focus=null;camX=camY=0;queueSave();renderHotbar();say('Fresh new world created');
+ adventureSeed=Math.floor(Math.random()*999999)+1;constructionProject=null;generate();window.__bw2dRealm?.reset?.();initPlayers();creative=true;treasureClaims={};bossDefeated=false;guardian=null;active=0;selected=2;focus=null;camX=camY=0;queueSave();renderHotbar();say('Fresh new world created');
 });
 $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-modal','true');$('crafting').setAttribute('aria-hidden','true');
 
@@ -1163,19 +1165,21 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
   getWorld:()=>({
    w:W,h:H,world:world.map(r=>r.slice()),surface:surface.slice(),
    players:players.map(p=>({x:p.x,y:p.y,vx:p.vx,vy:p.vy,facing:p.facing,ground:p.ground,health:p.health,hunger:p.hunger,weapon:p.weapon,armor:p.armor,action:p.action,actionT:p.actionT||0,inventory:{...p.inventory}})),
-   creative,treasureClaims:{...treasureClaims},bossDefeated,adventureSeed,realmIndex:window.__bw2dRealm?.get()??0,questStage,goals:{...goals},
+   creative,constructionProject:constructionProject?{...constructionProject}:null,treasureClaims:{...treasureClaims},bossDefeated,adventureSeed,realmIndex:window.__bw2dRealm?.get()??0,questStage,goals:{...goals},
    friends:friends.map(c=>({...c})),guardian:guardian?{...guardian}:null,bossDefeated,nightClock,weatherType,
    achievements:achievements.slice(),explored:{...explored},portalUnlocked
   }),
+  startConstruction:id=>{if(API.isGuest()||!window.JWConstruction)return false;const next=window.JWConstruction.start(id,{world,surface,playerX:players[active].x,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0});if(!next)return false;constructionProject=next;queueSave();return true;},
+  getConstruction:()=>window.JWConstruction?.assess(constructionProject,{world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0})||null,
   setMode:next=>chooseGameMode(next),
   getState:()=>({
    players:players.map(p=>({x:p.x,y:p.y,vx:p.vx,vy:p.vy,facing:p.facing,ground:p.ground,health:p.health,hunger:p.hunger,weapon:p.weapon,armor:p.armor,action:p.action,actionT:p.actionT||0,inventory:{...p.inventory}})),
-   creative,realmIndex:window.__bw2dRealm?.get()??0,questStage,goals:{...goals},portalUnlocked,
+   creative,adventureSeed,constructionProject:constructionProject?{...constructionProject}:null,realmIndex:window.__bw2dRealm?.get()??0,questStage,goals:{...goals},portalUnlocked,
    friends:friends.map(c=>({...c})),nightClock,weatherType
   }),
   useWorld:s=>{
    if(!s||s.w!==W||s.h!==H)return false;
-   world=s.world.map(r=>r.slice());surface=s.surface.slice();
+   world=s.world.map(r=>r.slice());surface=s.surface.slice();constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;
    players.forEach((p,i)=>{
     const q=s.players[i];if(!q)return;
     for(const k of ['x','y','vx','vy','facing','health','hunger','weapon','armor','actionT'])if(Number.isFinite(q[k]))p[k]=q[k];
@@ -1204,6 +1208,8 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
     if(q.inventory&&typeof q.inventory==='object')p.inventory={...q.inventory};
    });
    if(typeof s.creative==='boolean')creative=s.creative;
+   if('constructionProject' in s)constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;
+   if(Number.isInteger(s.adventureSeed))adventureSeed=s.adventureSeed;
    if(Array.isArray(s.friends)&&s.friends.length<=40)friends=s.friends.map(c=>({...c}));
    if(Number.isFinite(s.nightClock))nightClock=s.nightClock;
    if(['clear','rain','snow'].includes(s.weatherType))weatherType=s.weatherType;

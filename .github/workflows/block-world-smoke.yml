@@ -15,6 +15,8 @@ on:
       - 'block-world-up-*.txt'
       - 'block-world-art-up-*.txt'
       - 'block-world-adventure.js'
+      - 'block-world-construction.js'
+      - 'tests/block-world-construction.test.cjs'
       - 'scripts/build-2d-engine.cjs'
       - 'src/block-world-engine-source.js'
       - 'src/block-world-art-source.js'
@@ -46,6 +48,8 @@ on:
       - 'block-world-up-*.txt'
       - 'block-world-art-up-*.txt'
       - 'block-world-adventure.js'
+      - 'block-world-construction.js'
+      - 'tests/block-world-construction.test.cjs'
       - 'scripts/build-2d-engine.cjs'
       - 'src/block-world-engine-source.js'
       - 'src/block-world-art-source.js'
@@ -79,7 +83,7 @@ jobs:
         run: node scripts/build-2d-engine.cjs
       - name: Validate Block World
         run: |
-          node --test tests/block-world-cloud*.test.cjs
+          node --test tests/block-world-cloud*.test.cjs tests/block-world-construction.test.cjs
           node tests/block-world-smoke.cjs
           node tests/block-world-coop-smoke.cjs
           node tests/block-world-3d-smoke.cjs
