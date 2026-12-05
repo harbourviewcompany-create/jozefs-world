@@ -272,3 +272,6 @@ assert.equal(typeof secondAttempt.handlers.open,'function','host accepts new han
 assert.equal(isolated.session().role(),'host');
 isolated.session().disconnect();
 console.log('Block World 2D co-op: local keyboard, two-device movement, mining/building, crafting, gifting, reconnect and save isolation PASS');
+
+assert.match(coop,/if\(secureOnly\)\{status\('Secure world ownership is automatic/,'secure mode disables public host creation');
+assert.match(coop,/if\(secureOnly\)\{status\('Secure world joining is automatic/,'secure mode disables public join');

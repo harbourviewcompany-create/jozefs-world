@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSecureGameSession} from '../src/secure-game-session.mjs';
+function fixture({owns=true,world={tiles:1},pending=null,resolution={status:'saved'},player='Jozef'}={}){
+ let live=true,current=world,lease=owns,journal=pending;const events=[],game={role:i=>events.push(['role',i]),useWorld:w=>{current=w;events.push(['world',w]);return true;},getWorld:()=>current??{tiles:0},getConstruction:()=>null};
+ const coop={automaticHost:()=>events.push(['host']),automaticJoin:()=>events.push(['guest']),relayOnline:()=>events.push(['online']),relayMessage:m=>events.push(['message',m])};
+ const client={connect:async()=>({identity:{player},world:current,pending:journal}),openRelay:async cb=>({connected:()=>live,send:async()=>true}),claim:async()=>lease,read:async()=>({world:current}),pending:()=>journal,save:async w=>{events.push(['save',w]);journal=w;if(!lease)throw Error('lease lost');journal=null;return 1;},reconcilePending:async()=>{events.push(['reconcile']);if(resolution.status!=='conflict')journal=null;return resolution;},award:async id=>events.push(['award',id]),closeRelay:async()=>{}};
+ const api=createSecureGameSession({client,game,coop,setPlayer:p=>events.push(['player',p]),installRelay:r=>events.push(['relay',!!r])});
+ return {api,events,client,game,lease:v=>lease=v,journal:()=>journal};
+}
+test('first player claims world and second remains guest until lease transfers',async()=>{const f=fixture({owns:false});assert.equal((await f.api.start()).mode,'guest');assert.ok(f.events.some(e=>e[0]==='role'&&e[1]===1));assert.equal(f.events.filter(e=>e[0]==='save').length,0);f.lease(true);assert.equal(await f.api.tick(),'host');assert.ok(f.events.some(e=>e[0]==='host'));});
+test('lost lease preserves pending local world and never loads conflicting remote state',async()=>{const f=fixture();await f.api.start();f.lease(false);assert.equal(await f.api.tick(),'held');assert.ok(f.journal());const applied=f.events.filter(e=>e[0]==='world').length;await f.api.tick();assert.equal(f.events.filter(e=>e[0]==='world').length,applied);});
+test('unresolved journal prevents automatic guest replacement',async()=>{const f=fixture({pending:{tiles:9},resolution:{status:'conflict'}});assert.equal((await f.api.start()).mode,'held');assert.equal(f.events.filter(e=>e[0]==='world').length,0);assert.deepEqual(f.journal(),{tiles:9});});
+test('new empty shared world is initialized by owner only and later saves reward verified project',async()=>{const f=fixture({world:null});assert.equal((await f.api.start()).mode,'host');assert.equal(f.events.filter(e=>e[0]==='save').length,1);f.game.getConstruction=()=>({complete:true,project:{id:'cabin'}});await f.api.tick();assert.ok(f.events.some(e=>e[0]==='award'&&e[1]==='block:build:cabin'));});

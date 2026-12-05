@@ -5,6 +5,7 @@
 'use strict';
 const g=window.BlockWorld2D,$=id=>document.getElementById(id);
 if(!g||!$('coop-panel'))return;
+const secureOnly=window.JWSecureOnly===true;
 
 /* Fixed family room — only Daddy & Jozef. No invite link required. */
 const FIXED_HOST_ID='jw2d-dadd1e70cef2a7e0b10c4a9d3e5f6781';
@@ -20,8 +21,8 @@ let hostId=FIXED_HOST_ID;
 let invitedHost=FIXED_HOST_ID;
 try{
   const m=location.hash.match(/(?:^#|&)coop=(jw2d-[a-f0-9]{32})(?:&|$)/i);
-  if(m){localStorage.setItem(FAMILY_ROLE_KEY,'Jozef');}
-  localStorage.setItem(FAMILY_GUEST_KEY,FIXED_HOST_ID);
+  if(!secureOnly&&m){localStorage.setItem(FAMILY_ROLE_KEY,'Jozef');}
+  if(!secureOnly)localStorage.setItem(FAMILY_GUEST_KEY,FIXED_HOST_ID);
 }catch(_){}
 const TAB_KEY='jozefs-block-2d-guest-v2',RESUME_KEY='jozefs-block-2d-guest-resume-v1';
 const MAX_TILE=62;
@@ -217,11 +218,12 @@ function leave(opts={}){
  if($('partner-tools'))$('partner-tools').hidden=true;
  loader(false);
  status(opts.reason||'Solo play');
- if(wasGuest&&!opts.skipReload)location.reload();
+ if(wasGuest&&!opts.skipReload&&!secureOnly)location.reload();
  else if(!wasGuest)g.role(myIndex());
 }
 
 function startHost(){
+ if(secureOnly){status('Secure world ownership is automatic.');return;}
  hostId=savedHostId();invitedHost=FIXED_HOST_ID;
  try{localStorage.setItem(FAMILY_ROLE_KEY,'Daddy');}catch(_){}
  if(!window.Peer&&!window.BlockWorldRelay?.connected?.()){status('Not ready yet. Refresh the page.');return;}
@@ -289,6 +291,7 @@ function scheduleGuestRetry(){
 }
 
 function join(isRetry){
+ if(secureOnly){status('Secure world joining is automatic.');return;}
  invitedHost=FIXED_HOST_ID;
  try{localStorage.setItem(FAMILY_ROLE_KEY,'Jozef');localStorage.setItem(FAMILY_GUEST_KEY,FIXED_HOST_ID);}catch(_){}
  if(!window.Peer&&!window.BlockWorldRelay?.connected?.()){status('Not ready yet. Refresh the page.');return;}
@@ -417,5 +420,5 @@ window.BlockWorldCoop=Object.freeze({
  disconnect:()=>leave({reason:'Stopped'}),requestMode:mode=>{if(['creative','survival'].includes(mode))send({t:'mode-request',mode});},code:()=>hostId||invitedHost,relayMessage,relayOnline,automaticHost,automaticJoin
 });
 // Resume only an explicitly joined guest tab, never authorize access by this marker.
-try{if(localStorage.getItem(FAMILY_ROLE_KEY)==='Jozef'&&sessionStorage.getItem(RESUME_KEY)==='1')join(true);}catch(_){}
+try{if(!secureOnly&&localStorage.getItem(FAMILY_ROLE_KEY)==='Jozef'&&sessionStorage.getItem(RESUME_KEY)==='1')join(true);}catch(_){}
 })();
