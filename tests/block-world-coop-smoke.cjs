@@ -12,7 +12,7 @@ assert.ok(coop.length>9000,'Full multiplayer engine required; reject a fake over
 for(const id of ['coop-host','coop-join','coop-disconnect','coop-share','coop-live'])assert.match(html,new RegExp('id="'+id+'"'));
 assert.doesNotMatch(html,/setStatus\('Starting host…'\)/,'Legacy duplicate PeerJS handlers must not return');
 new vm.Script(core);new vm.Script(coop);
-const peers=new Map(),tasks=[];
+const peers=new Map(),tasks=[];let randomSerial=0;
 class Channel {
  constructor(){this.handlers={};this.open=false;this.partner=null;}
  on(n,fn){this.handlers[n]=fn;}
@@ -34,7 +34,7 @@ class FakePeer {
 }
 function flush(){while(tasks.length)tasks.shift()();}
 function boot(store=new Map(),tabStore=new Map()){
- const els=new Map(),events=new Map(),clock={now:0,cb:null},trace=[];
+ const els=new Map(),events=new Map(),clock={now:0,cb:null},trace=[],intervals=new Map();let timerId=0;
  const ctx=new Proxy({},{get(_,k){return k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{}},set(){return true}});
  function element(initial=''){
   let id=initial;const cls=new Set();
@@ -51,7 +51,7 @@ function boot(store=new Map(),tabStore=new Map()){
   Object.defineProperty(el,'id',{get:()=>id,set(v){id=v;els.set(v,el)}});
   if(initial)els.set(initial,el);return el;
  }
- const window={innerWidth:390,innerHeight:844,devicePixelRatio:2,Peer:FakePeer,crypto:{getRandomValues:a=>{for(let i=0;i<a.length;i++)a[i]=i+71;return a}},
+ const window={innerWidth:390,innerHeight:844,devicePixelRatio:2,Peer:FakePeer,crypto:{getRandomValues:a=>{const seed=++randomSerial;for(let i=0;i<a.length;i++)a[i]=(i+71+seed)%256;return a}},
    addEventListener(k,fn){(events.get(k)||events.set(k,[]).get(k)).push(fn);}};
  const location={hash:'',pathname:'/jozefs-world/block-world.html',search:'',href:'https://example.com/jozefs-world/block-world.html',reload(){trace.push('reload')}};
  const sandbox={
@@ -63,7 +63,7 @@ function boot(store=new Map(),tabStore=new Map()){
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)},
   sessionStorage:{getItem:k=>tabStore.get(k)||null,setItem:(k,v)=>tabStore.set(k,String(v)),removeItem:k=>tabStore.delete(k)},
   navigator:{getGamepads:()=>[]},location,history:{replaceState(){}},confirm:()=>false,
-  URL,Blob:class{},setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},
+  URL,Blob:class{},setTimeout:()=>1,clearTimeout(){},setInterval:(fn,ms)=>{const id=++timerId;intervals.set(id,{fn,ms,next:clock.now+ms});return id;},clearInterval:id=>intervals.delete(id),
   console:{warn:msg=>trace.push(String(msg)),error:msg=>trace.push(String(msg))}
  };
  vm.runInNewContext(core,sandbox,{timeout:10000});
@@ -75,7 +75,7 @@ function boot(store=new Map(),tabStore=new Map()){
   if(type==='click')el.onclick?.();
  }
  function advance(n=1){
-  for(let i=0;i<n;i++){clock.now+=17;assert.ok(clock.cb);clock.cb(clock.now);}
+  for(let i=0;i<n;i++){clock.now+=17;assert.ok(clock.cb);clock.cb(clock.now);for(const t of intervals.values())if(clock.now>=t.next){t.next=clock.now+t.ms;t.fn();}}
  }
  function key(code,pressed){
   for(const fn of events.get(pressed?'keydown':'keyup')||[])fn({code,repeat:false,preventDefault(){}});
@@ -123,7 +123,7 @@ host.click('save');guest.click('save');
 const ownSave=guest.store.get('jozefs-world-block-v4');
 host.session().host();flush();
 const invite=host.session().code();
-assert.match(invite,/^[a-f0-9]{32}$/);
+assert.match(invite,/^jw2d-[a-f0-9]{32}$/); // Legacy routing ID, not an authorization secret.
 guest.doc.getElementById('coop-code').value=invite;
 guest.session().join();flush();
 assert.equal(host.session().role(),'host');
@@ -203,7 +203,7 @@ assert.ok(afterSecond<beforeSecond-25,'Jozef can double-jump in host physics: '+
 assert.equal(host.game().craftFor(1,999),false,'invalid multiplayer recipe rejected');
 // An unsolicited second peer cannot displace an active private session.
 const intruder=new Channel();
-const liveHostPeer=peers.get('jw2d-'+invite);
+const liveHostPeer=peers.get(invite);
 liveHostPeer.handlers.connection?.(intruder);
 assert.equal(host.session().connected(),true,'active host session survives intruder connection');
 assert.equal(intruder.open,false,'unsolicited connection cannot become active');
@@ -246,21 +246,22 @@ assert.equal(JSON.parse(host.store.get('jozefs-world-block-v4')).world[tileY][ti
 assert.ok(host.game().getWorld().players[0].x>0,'Daddy remains independently present');
 // A tab refresh reconstructs the guest VM with its own storage, but no new invite.
 FakePeer.links.at(-1).guest.close();
-const book=JSON.parse(guest.tabStore.get('jozefs-block-2d-guest-tab-v1'));
-assert.equal(book.active,true,'the approved guest is bookmarked only in this tab');
-const samePeer=book.peerId;
+const book=JSON.parse(guest.tabStore.get('jozefs-block-2d-guest-v2'));
+assert.equal(guest.tabStore.get('jozefs-block-2d-guest-resume-v1'),'1','explicit guest intent is retained in this tab');
+const oldPeer=book.id;
 const refreshed=boot(guest.store,guest.tabStore);
 flush();
 assert.ok(refreshed.session().connected()&&host.session().connected(),'hard-refreshed guest rejoins without fresh invitation');
-assert.equal(JSON.parse(refreshed.tabStore.get('jozefs-block-2d-guest-tab-v1')).peerId,samePeer,'stable approved guest identity');
+assert.notEqual(JSON.parse(refreshed.tabStore.get('jozefs-block-2d-guest-v2')).id,oldPeer,'fresh peer identity avoids stale broker collisions');
 assert.equal(refreshed.game().getWorld().players.length,2,'host world synchronized after refresh');
 refreshed.session().disconnect();
 assert.ok(refreshed.trace.includes('reload'),'guest disconnect restores own solo world');
 // Independent connection handshake regression.
+host.session().disconnect();
 const isolated=boot();
 isolated.advance(3);
 isolated.session().host();flush();
-const isolatedPeer=peers.get('jw2d-'+isolated.session().code());
+const isolatedPeer=peers.get(isolated.session().code());
 const firstAttempt=new Channel();
 isolatedPeer.handlers.connection(firstAttempt);
 assert.equal(typeof firstAttempt.handlers.open,'function');
