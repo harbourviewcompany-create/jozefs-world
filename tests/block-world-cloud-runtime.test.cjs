@@ -1,0 +1,40 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'..','block-world-cloud.js'),'utf8').replace(/^import .*;$/m,'');
+function fixture({role=null,failLoads=0}={}){
+ const world={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),players:[{},{}]};
+ const store=new Map(role?[['jw2d-family-role-v4',role]]:[]),events={},timers=[];
+ const status={textContent:''},live={textContent:'',classList:{remove(){}}};
+ let hosts=0,loads=0,subscription;
+ const game={getWorld:()=>structuredClone(world),useWorld:()=>true,saveHost(){}};
+ const channel={on(){return this;},subscribe(fn){subscription=fn;return this;}};
+ const db={channel:()=>channel,rpc:async()=>({data:true,error:null}),from:()=>({select:()=>({eq:()=>({single:async()=>{loads++;return loads<=failLoads?{error:new Error('network')}:{data:{world,revision:1},error:null};}})})})};
+ const window={JW_FAMILY_CLOUD:{url:'test',publishableKey:'test'},BlockWorld2D:game,BlockWorldCoop:{automaticHost(){hosts++;}},addEventListener:(name,fn)=>{events[name]=fn;}};
+ vm.runInNewContext(source,{window,document:{hidden:false,getElementById:id=>id==='coop-live'?live:status,addEventListener(){}},createClient:()=>db,localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},structuredClone,Date,Map,JSON,Array,Number,clearTimeout(){},setTimeout(){return 1;},setInterval:(fn,ms)=>{timers.push({fn,ms});}});
+ return {window,game,store,events,live,subscribe:state=>subscription(state),session:()=>timers.find(t=>t.ms===10000).fn(),hosts:()=>hosts,loads:()=>loads};
+}
+test('first player selection stores offline data in the selected role cache, never null',async()=>{
+ const f=fixture();
+ f.game.onBlockChanged();
+ assert.equal(f.store.has('jw-block-open-offline-null'),false);
+ f.events['blockworld-player-selected']({detail:{player:'Jozef'}});
+ f.game.onBlockChanged();
+ assert.ok(f.store.has('jw-block-open-offline-Jozef'));
+ assert.equal(f.store.has('jw-block-open-offline-null'),false);
+});
+test('failed initial host load retries rather than starting with an unrestored world',async()=>{
+ const f=fixture({role:'Daddy',failLoads:1});
+ await f.subscribe('SUBSCRIBED');
+ assert.equal(f.hosts(),0);
+ assert.equal(f.window.BlockWorldCloud.status().owner,false);
+ await f.session();
+ assert.equal(f.loads(),2);
+ assert.equal(f.hosts(),1);
+ assert.equal(f.window.BlockWorldCloud.status().owner,true);
+});
+test('failed live subscription explicitly reports offline reconnecting',async()=>{
+ const f=fixture({role:'Daddy'});
+ await f.subscribe('CHANNEL_ERROR');
+ assert.match(f.live.textContent,/OFFLINE · RECONNECTING/);
+ assert.equal(f.window.BlockWorldCloud.status().connected,false);
+});
