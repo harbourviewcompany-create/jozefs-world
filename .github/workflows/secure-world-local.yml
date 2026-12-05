@@ -9,6 +9,7 @@ on:
       - 'src/world-reconciliation.mjs'
       - 'tests/integration/**'
       - 'src/secure-game-session.mjs'
+      - 'src/secure-browser-game.mjs'
       - 'src/block-world-engine-source.js'
       - 'src/block-world-art-source.js'
       - 'block-world-coop.js'
@@ -57,12 +58,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-progression.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-history.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          insert into jw_v2_private.worlds(family_id) values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
+          insert into jw_v2_private.worlds(family_id) values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002'),('00000000-0000-4000-8000-000000000003');
           insert into jw_v2_private.invites(token_hash,family_id,player,expires_at) values
            (sha256(convert_to(repeat('a',64),'UTF8')),'00000000-0000-4000-8000-000000000001','Daddy',now()+interval '1 hour'),
            (sha256(convert_to(repeat('b',64),'UTF8')),'00000000-0000-4000-8000-000000000001','Jozef',now()+interval '1 hour'),
            (sha256(convert_to(repeat('c',64),'UTF8')),'00000000-0000-4000-8000-000000000002','Daddy',now()+interval '1 hour'),
-           (sha256(convert_to(repeat('d',64),'UTF8')),'00000000-0000-4000-8000-000000000002','Jozef',now()+interval '1 hour');
+           (sha256(convert_to(repeat('d',64),'UTF8')),'00000000-0000-4000-8000-000000000002','Jozef',now()+interval '1 hour'),
+           (sha256(convert_to(repeat('e',64),'UTF8')),'00000000-0000-4000-8000-000000000003','Daddy',now()+interval '1 hour'),
+           (sha256(convert_to(repeat('f',64),'UTF8')),'00000000-0000-4000-8000-000000000003','Jozef',now()+interval '1 hour');
           notify pgrst, 'reload schema';
           SQL
       - name: Real Auth, Data API and private Realtime protocol tests
@@ -86,6 +89,25 @@ jobs:
           source "$RUNNER_TEMP/jw-local.env"
           set +a
           node tests/integration/secure-world-browser.cjs
+      - name: Prepare exact official browser SDK package (no install scripts or transitive dependencies)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jw-sdk"
+          cd "$RUNNER_TEMP/jw-sdk"
+          npm pack @supabase/supabase-js@2.118.0 --ignore-scripts --json > pack.json
+          node -e 'const p=require("./pack.json")[0];if(p.version!=="2.118.0"||!p.integrity)process.exit(1);console.log("SDK package integrity:",p.integrity)'
+          tar -xzf supabase-supabase-js-2.118.0.tgz package/dist/umd/supabase.js
+          test -s package/dist/umd/supabase.js
+          sha256sum package/dist/umd/supabase.js
+      - name: Verify official SDK against real game and local services
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/jw-local.env"
+          set +a
+          JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs
       - name: Destroy disposable stack
         if: always()
         shell: bash

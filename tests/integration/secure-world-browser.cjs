@@ -4,11 +4,15 @@ const {chromium}=require('../../prime/node_modules/playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const root=path.resolve(__dirname,'../..'),api=new URL(process.env.API_URL||'http://127.0.0.1:54321'),key=process.env.ANON_KEY||process.env.PUBLISHABLE_KEY;
 if(api.protocol!=='http:'||!['127.0.0.1','localhost'].includes(api.hostname)||!key)throw Error('Local test endpoint required');
+const sdk=process.env.JW_SDK_TEST==='1';
+const sdkFile=process.env.JW_SDK_FILE;
+if(sdk&&(!sdkFile||!fs.existsSync(sdkFile)))throw Error('Pinned SDK bundle required');
 const original=fs.readFileSync(path.join(root,'block-world.html'),'utf8');
 // Remove all production initialization, legacy network scripts, role picker and service worker scripts.
 // Keep the real game markup/styles and load only the candidate game engines.
 const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace('</body>',[
  '<script>window.JWSecureOnly=true;</script>',
+ ...(sdk?['<script src="/secure-sdk.js"></script>']:[]),
  '<script src="/block-world-art-engine.js"></script>',
  '<script src="/block-world-construction.js"></script>',
  '<script src="/block-world-engine.js"></script>',
@@ -18,6 +22,7 @@ const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
+ if(pathname==='/secure-sdk.js'&&sdk){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(fs.readFileSync(sdkFile));}
  if(pathname==='/secure-test.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(harness);}
  const file=path.resolve(root,'.'+pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
  fs.readFile(file,(err,data)=>{res.writeHead(err?404:200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(err?'not found':data);});
@@ -27,7 +32,8 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch();const errors=[],forbidden=[];
  try{
   async function bootstrap(page,token){
-   return page.evaluate(async({url,key,token})=>{
+   return page.evaluate(async({url,key,token,sdk})=>{
+    if(sdk){const {createSecureBrowserGame}=await import('/src/secure-browser-game.mjs');const instance=createSecureBrowserGame({createClient:window.supabase?.createClient,url,publishableKey:key,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-sdk-test',setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});window.__secureTest=instance;return instance.session.start({invitation:token});}
     const [{createLocalProtocolClient},{createSecureWorldClient},{createSecureGameSession}]=await Promise.all([
      import('/tests/integration/local-protocol-client.mjs'),import('/src/secure-world-client.mjs'),import('/src/secure-game-session.mjs')]);
     const db=createLocalProtocolClient({url,key}),client=createSecureWorldClient({db,storage:localStorage,namespace:'jw-browser-test'});
@@ -35,7 +41,7 @@ const server=http.createServer((req,res)=>{
      setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},
      onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});
     window.__secureTest={client,session};return session.start({invitation:token});
-   },{url:api.origin,key,token});
+   },{url:api.origin,key,token,sdk});
   }
   async function device(token,role){
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});
@@ -47,8 +53,8 @@ const server=http.createServer((req,res)=>{
    const state=await bootstrap(page,token);
    assert.equal(state.identity.player,role);return {page,context,state};
   }
-  const daddy=await device('c'.repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
-  const jozef=await device('d'.repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
+  const daddy=await device((sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
+  const jozef=await device((sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
   await Promise.all([daddy.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000}),jozef.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000})]);
   // The legacy host control must not override an enrolled guest role or start a public peer.
   await jozef.page.evaluate(()=>BlockWorldCoop.host());
@@ -73,6 +79,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
   // Force a server-committed save with a lost response and a later local edit.
   // The browser must recover both from storage after a reload.
+  let later=a;
+  if(!sdk){
   let committed,allowAbort;
   const commitObserved=new Promise(resolve=>{committed=resolve;});
   const abortGate=new Promise(resolve=>{allowAbort=resolve;});
@@ -84,7 +92,7 @@ const server=http.createServer((req,res)=>{
   const saving=daddy.page.evaluate(()=>__secureTest.session.tick());
   const ok=await Promise.race([commitObserved,new Promise((_,reject)=>setTimeout(()=>reject(Error('Save interception timeout')),15000))]);
   assert.equal(ok,true,'first save reached server');
-  const later=await pick(daddy.page,0);
+  later=await pick(daddy.page,0);
   await daddy.page.evaluate(p=>BlockWorld2D.action(0,'place',p,8),later);
   await daddy.page.waitForFunction(p=>__secureTest.client.draft()?.world.world[p.y][p.x]===8,later,{timeout:15000});
   allowAbort();assert.equal(await saving,'held');
@@ -96,14 +104,23 @@ const server=http.createServer((req,res)=>{
   await jozef.page.waitForFunction(p=>BlockWorld2D.getWorld().world[p.y][p.x]===8,later,{timeout:45000});
   assert.equal(await daddy.page.evaluate(()=>__secureTest.client.hasRecovery()),false);
   console.log('Actual browser lost-response, subsequent edit and reload recovery PASS');
+  }else{
+   // Official SDK persists the enrolled session across hard reload without the invitation.
+   await daddy.page.reload({waitUntil:'domcontentloaded'});
+   await daddy.page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
+   const resumed=await bootstrap(daddy.page,null);assert.equal(resumed.identity.player,'Daddy');assert.equal(resumed.mode,'host');
+   await daddy.page.waitForFunction(a=>BlockWorld2D.getWorld().world[a.y][a.x]===7,a,{timeout:15000});
+   await daddy.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
+   console.log('Official SDK persisted authentication and shared-world reload PASS');
+  }
   await daddy.page.evaluate(()=>__secureTest.session.stop());
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
-  assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);assert.equal(saved.world.world[later.y][later.x],8);
+  assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
   await jozef.page.evaluate(()=>__secureTest.session.stop());
   assert.deepEqual(forbidden,[],'legacy network must not be requested');assert.deepEqual(errors,[],'browser exceptions');
-  console.log('Secure real-engine two-browser test: enrollment, chunked world, both players build, durable save, graceful host handoff PASS');
+  console.log((sdk?'Official SDK':'Local protocol')+' secure real-engine two-browser test: enrollment, chunked world, both players build, durable save, graceful host handoff PASS');
   await daddy.context.close();await jozef.context.close();
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1});
