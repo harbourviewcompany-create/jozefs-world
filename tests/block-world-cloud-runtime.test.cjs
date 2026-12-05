@@ -1,12 +1,12 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'..','block-world-cloud.js'),'utf8').replace(/^import .*;$/m,'');
-function fixture({role=null,failLoads=0,remote=null,rejectWorld=false}={}){
- const world={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[{x:40,y:40,health:100,facing:1,inventory:{}},{x:80,y:40,health:100,facing:1,inventory:{}}]};
- const store=new Map(role?[['jw2d-family-role-v4',role]]:[]),events={},timers=[];
+function fixture({role=null,failLoads=0,remote=null,rejectWorld=false,initialStore=null}={}){
+ let world={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[{x:40,y:40,health:100,facing:1,inventory:{}},{x:80,y:40,health:100,facing:1,inventory:{}}]};
+ const store=initialStore||new Map(role?[['jw2d-family-role-v4',role]]:[]),events={},timers=[];
  const status={textContent:''},live={textContent:'',classList:{remove(){}}};
  let hosts=0,loads=0,applied=0,subscription;
- const game={getWorld:()=>structuredClone(world),useWorld:()=>{applied++;return !rejectWorld;},saveHost(){}};
+ const game={getWorld:()=>structuredClone(world),useWorld:w=>{applied++;if(rejectWorld)return false;world=structuredClone(w);return true;},saveHost(){}};
  const channel={on(){return this;},subscribe(fn){subscription=fn;return this;}};
  const db={channel:()=>channel,rpc:async()=>({data:true,error:null}),from:()=>({select:()=>({eq:()=>({single:async()=>{loads++;return loads<=failLoads?{error:new Error('network')}:{data:remote??{world,revision:1},error:null};}})})})};
  const window={JW_FAMILY_CLOUD:{url:'test',publishableKey:'test'},BlockWorld2D:game,BlockWorldCoop:{automaticHost(){hosts++;}},addEventListener:(name,fn)=>{events[name]=fn;}};
@@ -60,4 +60,22 @@ test('engine rejection cannot be reported as a successful host restore',async()=
  assert.equal(f.hosts(),0);
  assert.equal(f.window.BlockWorldCloud.status().owner,false);
  assert.match(f.status.textContent,/Restore failed/);
+});
+
+test('pending offline block edits survive reload and a newer remote revision',async()=>{
+ const first=fixture({role:'Daddy'});
+ await first.subscribe('SUBSCRIBED');
+ await first.subscribe('CHANNEL_ERROR');
+ const changed=first.game.getWorld();
+ changed.world[40][12]=7;changed.players[0].inventory[7]=11;
+ first.game.useWorld(changed);first.game.onBlockChanged();
+ assert.equal(JSON.parse(first.store.get('jw-block-open-offline-Daddy')).pending,true);
+ const remote=structuredClone(changed);remote.world[40][12]=3;remote.players[0].inventory[7]=2;
+ const reopened=fixture({role:'Daddy',initialStore:first.store,remote:{world:remote,revision:2}});
+ await reopened.subscribe('SUBSCRIBED');
+ assert.equal(reopened.window.BlockWorldCloud.status().conflict,true);
+ assert.equal(reopened.window.BlockWorldCloud.status().owner,false);
+ assert.equal(reopened.game.getWorld().world[40][12],7);
+ assert.equal(reopened.game.getWorld().players[0].inventory[7],11);
+ assert.match(reopened.status.textContent,/Save conflict/);
 });
