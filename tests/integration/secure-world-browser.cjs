@@ -130,11 +130,47 @@ const server=http.createServer((req,res)=>{
    await daddy.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
    console.log((entry?'Production entrypoint':'Official SDK')+' persisted authentication and shared-world reload PASS');
   }
+  if(entry){
+   // Synthetic fixture establishes a known camp site. Transfers and production
+   // then use the actual guest request / host simulation path.
+   await daddy.page.evaluate(()=>{
+    const g=BlockWorld2D,w=g.getWorld(),site={id:'cabin',x:151,y:39,seed:w.adventureSeed,realm:w.realmIndex};
+    for(let x=145;x<166;x++){w.surface[x]=40;for(let y=30;y<40;y++)w.world[y][x]=0;w.world[40][x]=2;}
+    for(const cell of JWConstruction.plan(site,w.w,w.h))w.world[cell.y][cell.x]=cell.id;
+    w.world[38][154]=51;w.constructionProject=site;w.settlement=null;w.creative=false;
+    w.players[0].x=152*40;w.players[0].y=39*40-46;w.players[0].inventory={7:4,59:3};
+    w.players[1].x=156*40;w.players[1].y=39*40-46;w.players[1].inventory={4:2};
+    if(!g.useWorld(w)||!g.foundSettlement())throw Error('Synthetic camp fixture failed');
+    for(const [id,n] of [[7,4],[59,3]])for(let i=0;i<n;i++)if(!g.depotTransfer(0,id,'deposit'))throw Error('Camp funding failed');
+    BlockWorldCoop.relayOnline();
+   });
+   await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getSettlement()?.workshop,null,{timeout:20000});
+   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[4]===1);
+   await jozef.page.waitForTimeout(250);
+   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[4]===2);
+   await jozef.page.waitForTimeout(250);
+   await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('recruit'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.worker===true);
+   await jozef.page.waitForTimeout(250);
+   await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('saw'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.order?.kind==='saw');
+   assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===1,null,{timeout:30000});
+   await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===8,null,{timeout:20000});
+   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(7,'withdraw'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===7);
+   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getWorld().players[1].inventory[7]),1);
+   assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
+   console.log('Actual shared entrypoint guest depot, workshop recruitment, timed order and withdrawal PASS');
+  }
   if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
   else {await daddy.page.evaluate(()=>__secureTest.session.stop());assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');}
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
+  if(entry){assert.equal(saved.world.settlement.economy.completed,1);assert.equal(saved.world.settlement.stock[7],7);assert.equal(saved.world.players[1].inventory[7],1);console.log('Workshop progress survives ownership transfer PASS');}
   if(sdk){
    if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
    const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');
