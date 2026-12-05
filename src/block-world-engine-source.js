@@ -11,7 +11,7 @@ const colors=['#000','#6ab553','#936039','#7c8994','#805231','#43834c','#e3c77d'
 const solid=id=>id!==0&&id!==5&&id!==13&&id!==46&&id!==48;
 const blockable=[1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,20,21,22,23,24,32,33,34,35,36,37,38,39,46,47,48,49,50,51,60,61,62];
 const hotItems=[2,3,4,7,8,46,47,51];
-let cssW=0,cssH=0,dpr=1,world=[],surface=[],creative=true,active=0,selected=2;
+let cssW=0,cssH=0,dpr=1,renderQuality='cinematic',renderedFrames=[],world=[],surface=[],creative=true,active=0,selected=2;
 let focus=null,camX=0,camY=0,clock=0,ticks=0,dirty=false,saveTimer=0;
 let creativeFlight=false,flightDown=false,survivalTimer=0,discoveredBiomes=new Set();
 let treasureClaims={},bossDefeated=false,creativeBrush=1,creativeMaterial=2;
@@ -60,8 +60,9 @@ const recipes=[
  {name:'Treasure Display',needs:{17:1,7:3},makes:{12:2}}
 ];
 function resize(){
- cssW=window.innerWidth||800;cssH=window.innerHeight||600;dpr=Math.min(window.devicePixelRatio||1,2);
- canvas.width=Math.floor(cssW*dpr);canvas.height=Math.floor(cssH*dpr);
+ cssW=window.innerWidth||800;cssH=window.innerHeight||600;dpr=Math.min(window.devicePixelRatio||1,renderQuality==='balanced'?1.25:2);
+ const width=Math.floor(cssW*dpr),height=Math.floor(cssH*dpr);
+ if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false;
 }
 resize();addEventListener('resize',resize);
@@ -442,7 +443,7 @@ function frame(now){
  let n=0;while(acc>=1/60&&n<4){if(!window.BlockWorld2D?.isGuest?.())update(1/60);acc-=1/60;n++;}
  if(window.BlockWorld2D?.isGuest?.())for(const hero of players)hero.actionT=Math.max(0,(hero.actionT||0)-dt);
  const sportsNear=nearbySportsEntrance(),sportsBtn=$('jw-enter-sports');if(sportsBtn){sportsBtn.hidden=!sportsNear;if(sportsNear)sportsBtn.textContent='ENTER '+sportsNear.name;}
- draw();window.BlockWorld2D?.onFrame?.(now);window.BlockWorldVisuals?.onFrame?.(now);requestAnimationFrame(frame);
+ draw();renderedFrames.push(performance.now());if(renderedFrames.length>420)renderedFrames.shift();window.BlockWorld2D?.onFrame?.(now);window.BlockWorldVisuals?.onFrame?.(now);requestAnimationFrame(frame);
 }
 function bindButton(id,key,once){
  const el=$('btn-'+id);el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',id==='switch'?'Switch active player':id);
@@ -711,7 +712,7 @@ update=function(dt){
 const baseDraw=draw;
 draw=function(){
  baseDraw();combatDraw();ctx.save();
- for(const c of friends){if(window.BlockWorldArt){window.BlockWorldArt.creature(ctx,c,{camX,camY,w:cssW/cameraZoom,h:cssH/cameraZoom});continue;}const x=c.x-camX,y=c.y-camY+Math.sin(c.phase)*2;if(x<0||x>cssW||y<0||y>cssH)continue;
+ for(const c of friends){const x=c.x-camX,y=c.y-camY+Math.sin(c.phase)*2;if(x< -64||x>cssW/cameraZoom+64||y< -64||y>cssH/cameraZoom+64)continue;if(window.BlockWorldArt){window.BlockWorldArt.creature(ctx,c,{camX,camY,w:cssW/cameraZoom,h:cssH/cameraZoom});continue;}
    ctx.fillStyle=['#a4db87','#e4bd84','#86d9cf','#b2a1ed'][c.c];ctx.fillRect(x,y+4,18,11);ctx.fillRect(x+3,y,12,6);
    ctx.fillStyle='#203442';ctx.fillRect(x+5,y+5,2,2);ctx.fillRect(x+12,y+5,2,2);}
  if(!window.BlockWorldArt)players.forEach((p,i)=>{const x=Math.round(p.renderX-camX),y=Math.round(p.renderY-camY),step=Math.sin(p.walk)*Math.min(3,Math.abs(p.vx)/40);
@@ -1156,6 +1157,9 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
   remoteInput:{left:false,right:false,jump:false},
   isHost:()=>false,isGuest:()=>false,connected:()=>false,
   onBlockChanged:null,onFrame:null,requestAction:null,
+  setRenderQuality:level=>{if(!['cinematic','balanced'].includes(level)||level===renderQuality)return;renderQuality=level;resize();},
+  renderMetrics:()=>({frames:renderedFrames.slice(),dpr,quality:renderQuality}),
+  resetRenderMetrics:()=>{renderedFrames=[];},
   getWorld:()=>({
    w:W,h:H,world:world.map(r=>r.slice()),surface:surface.slice(),
    players:players.map(p=>({x:p.x,y:p.y,vx:p.vx,vy:p.vy,facing:p.facing,ground:p.ground,health:p.health,hunger:p.hunger,weapon:p.weapon,armor:p.armor,action:p.action,actionT:p.actionT||0,inventory:{...p.inventory}})),

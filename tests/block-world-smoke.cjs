@@ -100,9 +100,12 @@ first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','graphics menu selects cinematic');
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'balanced','graphics menu selects balanced');
+assert.equal(first.window.BlockWorld2D.renderMetrics().dpr,1.25,'balanced quality reduces backing-buffer cost');
 assert.equal(first.storage.get('jozefs-block-visual-quality-v1'),'balanced','graphics preference persists separately from world saves');
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','auto mode restores full effects when performance allows');
+assert.equal(first.window.BlockWorld2D.renderMetrics().dpr,2,'cinematic quality preserves high-resolution output');
+first.window.BlockWorld2D.resetRenderMetrics();first.advance(3);assert.equal(first.window.BlockWorld2D.renderMetrics().frames.length,3,'performance probes count completed rendered game frames');
 
 assert.equal(typeof first.window.BlockWorldArt.caveBackdrop,'function','caves render with a dark background instead of blue sky');
 assert.ok(first.window.BlockWorldVisuals,'mobile controls initialized');

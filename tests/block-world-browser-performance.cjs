@@ -21,14 +21,16 @@ async function sample(engine,viewport){
   await page.addInitScript(()=>{window.__frames=[];localStorage.setItem('jw2d-family-role-v4','Daddy');localStorage.setItem('jw-player-role','daddy');});
   const start=Date.now();
   await page.goto('http://127.0.0.1:'+server.address().port+'/block-world.html',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.BlockWorld2D?.getWorld,null,{timeout:20000});
-  await page.evaluate(()=>{window.__frames=[];let previous=0;const probe=t=>{if(previous&&t>previous)window.__frames.push(t);previous=t;requestAnimationFrame(probe);};requestAnimationFrame(probe);});
+  await page.waitForFunction(()=>!!window.BlockWorld2D?.renderMetrics,null,{timeout:20000});
   await page.bringToFront();
+  const startupMs=Date.now()-start;
+  await page.waitForTimeout(2500); // allow the automatic quality profile to settle
+  await page.evaluate(()=>window.BlockWorld2D.resetRenderMetrics());
   await page.waitForTimeout(4500);
   const data=await page.evaluate(()=>{
-   const t=window.__frames;
-   const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0&&v<1000).sort((a,b)=>a-b);
-   return {deltas,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
+   const metrics=window.BlockWorld2D.renderMetrics();const t=metrics.frames;
+   const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0).sort((a,b)=>a-b);
+   return {deltas,quality:metrics.quality,dpr:metrics.dpr,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
     heapBytes:performance.memory?.usedJSHeapSize??null,
     canvasCount:document.querySelectorAll('canvas').length,visibility:document.visibilityState,health:document.getElementById('health')?.textContent};
   });
@@ -38,10 +40,10 @@ async function sample(engine,viewport){
   assert.deepEqual(errors,[],'browser script exceptions');
   const enoughFrames=data.deltas.length>=30;
   const p50=enoughFrames?percentile(data.deltas,.5):null,p95=enoughFrames?percentile(data.deltas,.95):null;
-  const result={engine:engine.name(),viewport,loadMs:Date.now()-start,
+  const result={engine:engine.name(),viewport,loadMs:startupMs,quality:data.quality,renderDpr:data.dpr,
    frameSamples:data.deltas.length,medianFrameMs:p50===null?null:+p50.toFixed(2),
    p95FrameMs:p95===null?null:+p95.toFixed(2),estimatedMedianFps:p50===null?null:+(1000/p50).toFixed(1),
-   estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,
+   estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,meets30FpsTarget:enoughFrames&&p95<=1000/30,
    horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors};
   assert.ok(result.horizontalOverflowPx<=1,'mobile viewport overflow');
   if(enoughFrames)assert.ok(result.p95FrameMs<=100,'p95 frame time exceeds 100ms release budget');
