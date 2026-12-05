@@ -15,12 +15,13 @@ const percentile=(values,p)=>values[Math.min(values.length-1,Math.floor((values.
 async function sample(engine,viewport){
  const browser=await engine.launch();
  try{
-  const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
+  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:'+server.address().port?route.continue():route.abort());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>{window.__frames=[];});
+  await page.addInitScript(()=>{window.__frames=[];localStorage.setItem('jw2d-family-role-v4','Daddy');localStorage.setItem('jw-player-role','daddy');});
   const start=Date.now();
   await page.goto('http://127.0.0.1:'+server.address().port+'/block-world.html',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.BlockWorld2D,{timeout:20000});
+  await page.waitForFunction(()=>!!window.BlockWorld2D?.getWorld,null,{timeout:20000});
   await page.evaluate(()=>{window.__frames=[];let previous=0;const probe=t=>{if(previous&&t>previous)window.__frames.push(t);previous=t;requestAnimationFrame(probe);};requestAnimationFrame(probe);});
   await page.waitForTimeout(4500);
   const data=await page.evaluate(()=>{

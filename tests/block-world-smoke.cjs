@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','block-world.html'),'utf8');
-const js=fs.readFileSync(require('node:path').join(__dirname,'..','block-world.js'),'utf8');
+const js=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-engine.js'),'utf8');
 const art=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-art-forest.js'),'utf8');
 const mobileUi=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-ui.js'),'utf8');
 assert.match(html,/src="\.\/block-world-engine\.js(?:\?v=[A-Za-z0-9._-]+)?"/,'HTML loads the extracted gameplay module');
@@ -59,7 +59,9 @@ function boot(storage=new Map()){
   const testScript=js.replace(/requestAnimationFrame\(frame\);\s*\}\)\(\);/,
     'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,quest:()=>({questStage,goals}),blueprint:buildBlueprint,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
   const sandbox={
-    window,document,localStorage,
+    window,document,localStorage,navigator:{getGamepads:()=>[]},structuredClone,
+    location:{href:'http://localhost/block-world.html'},
+    setInterval(){return 1;},clearInterval(){},
     performance:{now:()=>clock.now},
     requestAnimationFrame(fn){clock.frame=fn;},
     addEventListener,confirm:()=>false,
@@ -131,9 +133,9 @@ assert.ok(first.window.BlockWorldArt.background,'biome-aware background present'
 first.window.BlockWorldArt.character(first.document.getElementById('game').getContext(),sprite,0,{camX:0,camY:0,w:390,h:844,active:0,time:2});
 
 
-assert.equal(game.world().length,72);
-assert.equal(game.world()[0].length,180);
-assert.equal(game.surface().length,180);
+assert.equal(game.world().length,110);
+assert.equal(game.world()[0].length,280);
+assert.equal(game.surface().length,280);
 assert.ok(game.players.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.y>=0),'finite player coordinates');
 
 assert.ok(game.cameraZoom()>=1.2,'new mobile worlds use a closer readable hero camera');
@@ -162,8 +164,8 @@ for(let y=Math.max(0,base-8);y<=base;y++)for(let x=cx;x<cx+9;x++)if(game.world()
 game.blueprint('home');
 assert.ok(game.quest().goals.build>0,'blueprint places physical tiles');
 first.click('save');
-const save=JSON.parse(first.storage.get('jozefs-world-block-v3'));
-assert.equal(save.world.length,72);
+const save=JSON.parse(first.storage.get('jozefs-world-block-v4'));
+assert.equal(save.world.length,110);
 assert.equal(save.players.length,2);
 assert.ok(first.storage.get('jozef-block-adventure-v4'),'quest progress persisted');
 const second=boot(first.storage);
