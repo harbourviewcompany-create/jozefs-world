@@ -40,11 +40,11 @@ console.log('Actual anonymous authentication, enrollment, access denial, transac
 const sockets=[];
 async function socket(token){
  const url=new URL('/realtime/v1/websocket',base);url.protocol='ws:';url.searchParams.set('apikey',key);url.searchParams.set('vsn','1.0.0');
- const ws=new WebSocket(url);sockets.push(ws);const replies=new Map(),events=[];let ref=0;
+ const ws=new WebSocket(url);sockets.push(ws);const replies=new Map(),events=[],joins=new Map();let ref=0;
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.event==='phx_reply'&&replies.has(m.ref)){replies.get(m.ref)(m.payload);replies.delete(m.ref);}else events.push(m);});
  await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('WebSocket open timeout')),10000);ws.addEventListener('open',()=>{clearTimeout(t);resolve();},{once:true});ws.addEventListener('error',()=>{clearTimeout(t);reject(Error('WebSocket connect error'));},{once:true});});
- function send(topic,event,payload){const id=String(++ref);return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{replies.delete(id);reject(Error(event+' reply timeout'));},10000);replies.set(id,p=>{clearTimeout(timer);resolve(p);});ws.send(JSON.stringify({topic,event,payload,ref:id}));});}
- return {join:topic=>send(topic,'phx_join',{config:{private:true,broadcast:{ack:true,self:false},presence:{key:''},postgres_changes:[]},access_token:token}),broadcast:(topic,payload)=>send(topic,'broadcast',{type:'broadcast',event:'game',payload}),events};
+ function send(topic,event,payload){const id=String(++ref);if(event==='phx_join')joins.set(topic,id);return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{replies.delete(id);reject(Error(event+' reply timeout on '+topic));},10000);replies.set(id,p=>{clearTimeout(timer);resolve(p);});ws.send(JSON.stringify({topic,event,payload,ref:id,join_ref:joins.get(topic)}));});}
+ return {join:topic=>send(topic,'phx_join',{config:{private:true,broadcast:{ack:true,self:false},presence:{enabled:false,key:''},postgres_changes:[]},access_token:token}),broadcast:(topic,payload)=>send(topic,'broadcast',{type:'broadcast',event:'game',payload}),events};
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const topic='realtime:jw-v2:'+family+':Daddy';
@@ -53,10 +53,12 @@ try{
  assert.equal((await d.join(topic)).status,'ok','authorized sender joins');
  assert.equal((await j.join(topic)).status,'ok','authorized partner receives');
  const denied=await o.join(topic);assert.notEqual(denied.status,'ok','outsider private subscription must fail');
+ console.log('Private join and outsider denial PASS');
  const nonce=randomUUID();
  assert.equal((await d.broadcast(topic,{t:'state',nonce})).status,'ok','authorized role publishes');
  for(let i=0;i<50&&!j.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===nonce);i++)await wait(100);
  assert.ok(j.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===nonce),'real authorized broadcast received');
+ console.log('Authorized broadcast acknowledgement and receipt PASS');
  const spoof=randomUUID();const reply=await j.broadcast(topic,{t:'state',nonce:spoof});assert.notEqual(reply.status,'ok','opposite role cannot publish');
  await wait(500);
  assert.ok(!d.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===spoof),'spoof did not reach partner');

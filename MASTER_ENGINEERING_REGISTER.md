@@ -50,3 +50,6 @@ HOLD. Recovery candidate prior to this documentation commit: cd0691439a8dfaaddf8
 - No local Docker or Supabase CLI available in the chat runtime. Local service integration is delegated to a disposable runner and must be checked before certifying.
 - No claim that the 2D and 3D worlds, sports, video chat or entire HQ are complete or superior to commercial games.
 - Archive and audit every candidate by exact SHA. Do not repeat completed investigations. Update this file with new evidence and the Gameplay Improvement Page with release and playtest status.
+
+### Local integration result
+Run 47561981704 successfully started and destroyed the real disposable stack, applied all three isolated schemas, and passed actual anonymous authentication, enrollment/access denial, transactional saves and shared rewards. The Realtime stage timed out on a broadcast reply. Added required Phoenix join_ref and more granular positive/negative diagnostic logging; exact retry pending. Do not classify Realtime as verified.
