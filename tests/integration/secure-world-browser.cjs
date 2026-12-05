@@ -1,0 +1,81 @@
+/* Real browser engine + secure candidate + real local services. No production URLs. */
+'use strict';
+const {chromium}=require('../../prime/node_modules/playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
+const root=path.resolve(__dirname,'../..'),api=new URL(process.env.API_URL||'http://127.0.0.1:54321'),key=process.env.ANON_KEY||process.env.PUBLISHABLE_KEY;
+if(api.protocol!=='http:'||!['127.0.0.1','localhost'].includes(api.hostname)||!key)throw Error('Local test endpoint required');
+const original=fs.readFileSync(path.join(root,'block-world.html'),'utf8');
+// Remove all production initialization, legacy network scripts, role picker and service worker scripts.
+// Keep the real game markup/styles and load only the candidate game engines.
+const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace('</body>',[
+ '<script>window.JWSecureOnly=true;</script>',
+ '<script src="/block-world-art-engine.js"></script>',
+ '<script src="/block-world-construction.js"></script>',
+ '<script src="/block-world-engine.js"></script>',
+ '<script src="/block-world-coop.js"></script>',
+ '<script src="/block-world-ui.js"></script>',
+ '</body>'].join('\n'));
+const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
+const server=http.createServer((req,res)=>{
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ if(pathname==='/secure-test.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(harness);}
+ const file=path.resolve(root,'.'+pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
+ fs.readFile(file,(err,data)=>{res.writeHead(err?404:200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(err?'not found':data);});
+});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ const browser=await chromium.launch();const errors=[],forbidden=[];
+ try{
+  async function device(token,role){
+   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});
+   const page=await context.newPage();
+   await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==origin&&u.origin!==api.origin)return route.abort();if(/peerjs|block-world-cloud\.js|family-cloud-config|block_world_open/.test(u.pathname)){forbidden.push(u.pathname);return route.abort();}return route.continue();});
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(origin+'/secure-test.html',{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
+   const state=await page.evaluate(async({url,key,token})=>{
+    const [{createLocalProtocolClient},{createSecureWorldClient},{createSecureGameSession}]=await Promise.all([
+     import('/tests/integration/local-protocol-client.mjs'),import('/src/secure-world-client.mjs'),import('/src/secure-game-session.mjs')]);
+    const db=createLocalProtocolClient({url,key}),client=createSecureWorldClient({db,storage:localStorage,namespace:'jw-browser-test'});
+    const session=createSecureGameSession({client,game:window.BlockWorld2D,coop:window.BlockWorldCoop,
+     setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},
+     onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});
+    window.__secureTest={client,session};return session.start({invitation:token});
+   },{url:api.origin,key,token});
+   assert.equal(state.identity.player,role);return {page,context,state};
+  }
+  const daddy=await device('c'.repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
+  const jozef=await device('d'.repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
+  await Promise.all([daddy.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000}),jozef.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000})]);
+  // The legacy host control must not override an enrolled guest role or start a public peer.
+  await jozef.page.evaluate(()=>BlockWorldCoop.host());
+  assert.equal(await jozef.page.evaluate(()=>BlockWorldCoop.role()),'guest');
+  const pick=async(page,player)=>page.evaluate(index=>{
+   const w=BlockWorld2D.getWorld(),p=w.players[index],cx=Math.floor(p.x/40),cy=Math.floor(p.y/40);
+   for(const dy of [-1,-2,0,1])for(const dx of [2,-2,3,-3,1,-1]){
+    const x=cx+dx,y=cy+dy;if(w.world[y]?.[x]!==0)continue;
+    if(w.players.some(q=>x*40<q.x+30&&x*40+40>q.x&&y*40<q.y+45&&y*40+40>q.y))continue;
+    return {x,y};
+   }
+   throw Error('No reachable empty test cell');
+  },player);
+  const a=await pick(daddy.page,0);
+  await daddy.page.evaluate(a=>BlockWorld2D.action(0,'place',a,7),a);
+  await daddy.page.waitForFunction(a=>BlockWorld2D.getWorld().world[a.y][a.x]===7,a,{timeout:15000});
+  await jozef.page.waitForFunction(a=>BlockWorld2D.getWorld().world[a.y][a.x]===7,a,{timeout:15000});
+  const b=await pick(jozef.page,1);
+  await jozef.page.evaluate(b=>BlockWorld2D.requestAction('place',b,4),b);
+  await daddy.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
+  await jozef.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
+  assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
+  await daddy.page.evaluate(()=>__secureTest.session.stop());
+  assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');
+  const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
+  assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);
+  assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
+  await jozef.page.evaluate(()=>__secureTest.session.stop());
+  assert.deepEqual(forbidden,[],'legacy network must not be requested');assert.deepEqual(errors,[],'browser exceptions');
+  console.log('Secure real-engine two-browser test: enrollment, chunked world, both players build, durable save, graceful host handoff PASS');
+  await daddy.context.close();await jozef.context.close();
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e);process.exitCode=1});
