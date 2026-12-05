@@ -209,3 +209,12 @@ ai.world()[38][60]=3;const before=ai.quest().goals.build;assert.equal(aapi.actio
 aapi.setMode('creative');ai.undo();assert.equal(ai.world()[38][61],0);assert.equal(ai.players[0].inventory[7],4,'refund paid survival material even after switching mode');
 assert.equal(aapi.action(0,'place',{x:170,y:20},7),false,'unreachable action reports failure');
 console.log('Actual mine/place target, mission credit and undo accounting PASS');
+
+const realmSource=boot(),realmApi=realmSource.window.BlockWorld2D;
+realmSource.window.__inspect.visitPortal();const multi=realmApi.getWorld();
+assert.equal(multi.realmIndex,1);assert.ok(multi.realmArchive.realms['0'],'previous realm included in full snapshot');
+const otherDevice=boot(new Map([['jw2d-family-role-v4','Jozef']]));const otherApi=otherDevice.window.BlockWorld2D;
+assert.equal(otherApi.useWorld(multi),true);assert.equal(JSON.stringify(otherApi.getWorld().realmArchive),JSON.stringify(multi.realmArchive),'inactive realms survive full snapshot handoff');
+const bad=JSON.parse(JSON.stringify(multi));bad.realmArchive.realms['0'].world[0][0]=900;
+const unchanged=JSON.stringify(otherApi.getWorld());assert.equal(otherApi.useWorld(bad),false);assert.equal(JSON.stringify(otherApi.getWorld()),unchanged,'malformed archive rejected before active world replacement');
+console.log('Multi-realm archive transfer and malformed snapshot rejection PASS');

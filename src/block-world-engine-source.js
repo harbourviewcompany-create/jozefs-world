@@ -913,7 +913,7 @@ createAdventureUi();
  const realmKey='jozef-block-realms-v1';
  const names=['Our Homeworld','Frost Moon','Crystal Underworld','Sky Islands'];
  let realmIndex=0,realmBaseSeed=adventureSeed,realms={};
-  window.__bw2dRealm=Object.freeze({get:()=>realmIndex,setGuest:i=>{if(Number.isInteger(i)&&i>=0&&i<=3)realmIndex=i;},backupForReset:()=>{const old=localStorage.getItem(realmKey);if(old)localStorage.setItem(realmKey+'-backup',old);},reset:()=>{realmIndex=0;realmBaseSeed=adventureSeed;realms={};questHud();}});
+  window.__bw2dRealm=Object.freeze({get:()=>realmIndex,exportArchive,acceptArchive,setGuest:i=>{if(Number.isInteger(i)&&i>=0&&i<=3)realmIndex=i;},backupForReset:()=>{const old=localStorage.getItem(realmKey);if(old)localStorage.setItem(realmKey+'-backup',old);},reset:()=>{realmIndex=0;realmBaseSeed=adventureSeed;realms={};questHud();}});
  function captureRealm(){
   realms[realmIndex]={
    seed:adventureSeed,world:world.map(row=>row.slice()),surface:surface.slice(),
@@ -922,8 +922,24 @@ createAdventureUi();
  }
  function validRealm(v){
   return v&&Array.isArray(v.world)&&v.world.length===H&&
-   v.world.every(row=>Array.isArray(row)&&row.length===W)&&
-   Array.isArray(v.surface)&&v.surface.length===W;
+   v.world.every(row=>Array.isArray(row)&&row.length===W&&row.every(n=>Number.isInteger(n)&&n>=0&&n<=62))&&
+   Array.isArray(v.surface)&&v.surface.length===W&&v.surface.every(y=>Number.isInteger(y)&&y>=0&&y<H);
+ }
+ function validArchivedRealm(v){
+  return validRealm(v)&&Number.isInteger(v.seed)&&v.seed>=1&&v.seed<=999999&&Array.isArray(v.players)&&v.players.length===2&&v.players.every(p=>p&&Number.isFinite(p.x)&&p.x>=0&&p.x<W*TILE&&Number.isFinite(p.y)&&p.y>=0&&p.y<H*TILE);
+ }
+ function exportArchive(){
+  const other={};for(const [id,v] of Object.entries(realms))if(Number(id)!==realmIndex&&validArchivedRealm(v))other[id]=structuredClone(v);
+  return {version:1,baseSeed:realmBaseSeed,realms:other};
+ }
+ function acceptArchive(archive,index){
+  if(archive===undefined)return true; // Legacy snapshots have no archive; preserve local realm records for migration review.
+  if(!Number.isInteger(index)||index<0||index>3||!archive||archive.version!==1||!Number.isInteger(archive.baseSeed)||archive.baseSeed<1||archive.baseSeed>999999||!archive.realms||typeof archive.realms!=='object'||Array.isArray(archive.realms))return false;
+  const next={};for(const [id,v] of Object.entries(archive.realms)){
+   if(!['0','1','2','3'].includes(id)||Number(id)===index||!validArchivedRealm(v))return false;
+   next[id]=structuredClone(v);
+  }
+  realms=next;realmBaseSeed=archive.baseSeed;realmIndex=index;return true;
  }
  function tintRealm(index){
   if(index===0)return;
@@ -951,6 +967,7 @@ createAdventureUi();
   }
  }
  function enterRealm(index){
+  if(window.BlockWorld2D?.isGuest?.()){say('The active host chooses the shared realm');return;}
   if(index<0||index>=names.length||(!portalUnlocked&&index>0)){say('Unlock the World Portal first');return;}
   captureRealm();
   const keep={stage:questStage,goals:Object.assign({},goals),achievements:achievements.slice(),
@@ -1166,7 +1183,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
   getWorld:()=>({
    w:W,h:H,world:world.map(r=>r.slice()),surface:surface.slice(),
    players:players.map(p=>({x:p.x,y:p.y,vx:p.vx,vy:p.vy,facing:p.facing,ground:p.ground,health:p.health,hunger:p.hunger,weapon:p.weapon,armor:p.armor,action:p.action,actionT:p.actionT||0,inventory:{...p.inventory}})),
-   creative,constructionProject:constructionProject?{...constructionProject}:null,treasureClaims:{...treasureClaims},bossDefeated,adventureSeed,realmIndex:window.__bw2dRealm?.get()??0,questStage,goals:{...goals},
+   creative,realmArchive:window.__bw2dRealm?.exportArchive(),constructionProject:constructionProject?{...constructionProject}:null,treasureClaims:{...treasureClaims},bossDefeated,adventureSeed,realmIndex:window.__bw2dRealm?.get()??0,questStage,goals:{...goals},
    friends:friends.map(c=>({...c})),guardian:guardian?{...guardian}:null,bossDefeated,nightClock,weatherType,
    achievements:achievements.slice(),explored:{...explored},portalUnlocked
   }),
@@ -1179,8 +1196,9 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    friends:friends.map(c=>({...c})),nightClock,weatherType
   }),
   useWorld:s=>{
-   if(!s||s.w!==W||s.h!==H)return false;
-   world=s.world.map(r=>r.slice());surface=s.surface.slice();constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;
+   if(!s||s.w!==W||s.h!==H||!Array.isArray(s.world)||s.world.length!==H||!s.world.every(row=>Array.isArray(row)&&row.length===W&&row.every(n=>Number.isInteger(n)&&n>=0&&n<=62))||!Array.isArray(s.surface)||s.surface.length!==W||!s.surface.every(y=>Number.isInteger(y)&&y>=0&&y<H)||!Array.isArray(s.players)||s.players.length!==2)return false;
+   if(window.__bw2dRealm?.acceptArchive(s.realmArchive,s.realmIndex)===false)return false;
+   changedBlocks=[];world=s.world.map(r=>r.slice());surface=s.surface.slice();constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;
    players.forEach((p,i)=>{
     const q=s.players[i];if(!q)return;
     for(const k of ['x','y','vx','vy','facing','health','hunger','weapon','armor','actionT'])if(Number.isFinite(q[k]))p[k]=q[k];
@@ -1200,7 +1218,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
   },
   useState:s=>{
    if(!s||!Array.isArray(s.players)||s.players.length!==2)return;
-   const oldInventory=JSON.stringify(players[1].inventory),oldCreative=creative;
+   const oldInventory=JSON.stringify(players[localRoleIndex()].inventory),oldCreative=creative;
    players.forEach((p,i)=>{
     const q=s.players[i];if(!q)return;
     for(const k of ['x','y','vx','vy','facing','health','hunger','weapon','armor','actionT'])if(Number.isFinite(q[k]))p[k]=q[k];
@@ -1217,7 +1235,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    if(Number.isInteger(s.questStage))questStage=s.questStage;
    if(s.goals&&typeof s.goals==='object')goals={...s.goals};
    portalUnlocked=!!s.portalUnlocked;
-   if(oldInventory!==JSON.stringify(players[1].inventory)||oldCreative!==creative){renderHotbar();if(craftingOpen)renderCrafting();}
+   if(oldInventory!==JSON.stringify(players[localRoleIndex()].inventory)||oldCreative!==creative){renderHotbar();if(craftingOpen)renderCrafting();}
    questHud();
   },
   useEdit:(x,y,id)=>{if(Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y<H&&get(x,y)!==14&&Number.isInteger(id)&&id>=0&&id<=62)world[y][x]=id;},

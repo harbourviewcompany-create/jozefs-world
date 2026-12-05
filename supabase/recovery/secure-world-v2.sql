@@ -104,7 +104,7 @@ end $$;
 
 create function jw_v2_private.valid_world(p_world jsonb) returns boolean
 language plpgsql immutable set search_path='' as $$
-declare w integer; h integer; row_value jsonb; player_value jsonb;
+declare w integer; h integer; row_value jsonb; player_value jsonb; archive jsonb; realm record; realm_player jsonb;
 begin
  if p_world is null or jsonb_typeof(p_world)<>'object' or octet_length(p_world::text)>1500000 then return false; end if;
  if coalesce(p_world->>'w','') not in ('180','280') or coalesce(p_world->>'h','') not in ('72','110') then return false; end if;
@@ -124,6 +124,21 @@ begin
   if exists(select 1 from jsonb_each(player_value->'inventory') as t(k,v) where k !~ '^([1-9]|[1-5][0-9]|6[0-2])$' or jsonb_typeof(v)<>'number' or v::text !~ '^[0-9]{1,9}$') then return false; end if;
   if player_value ? 'health' and (jsonb_typeof(player_value->'health') is distinct from 'number' or case when jsonb_typeof(player_value->'health')='number' then (player_value->>'health')::numeric not between 0 and 100 else true end) then return false; end if;
  end loop;
+ if p_world ? 'realmArchive' then
+  archive:=p_world->'realmArchive';
+  if jsonb_typeof(archive) is distinct from 'object' or archive->>'version' is distinct from '1' or coalesce(archive->>'baseSeed','') !~ '^[1-9][0-9]{0,5}$' or jsonb_typeof(archive->'realms') is distinct from 'object' or coalesce(p_world->>'realmIndex','') not in ('0','1','2','3') then return false; end if;
+  for realm in select key,value from jsonb_each(archive->'realms') loop
+   if realm.key not in ('0','1','2','3') or realm.key=p_world->>'realmIndex' or jsonb_typeof(realm.value) is distinct from 'object' or coalesce(realm.value->>'seed','') !~ '^[1-9][0-9]{0,5}$' then return false; end if;
+   if jsonb_typeof(realm.value->'players') is distinct from 'array' then return false; end if;
+   if jsonb_array_length(realm.value->'players')<>2 then return false; end if;
+   for realm_player in select value from jsonb_array_elements(realm.value->'players') loop
+    if jsonb_typeof(realm_player->'x') is distinct from 'number' or jsonb_typeof(realm_player->'y') is distinct from 'number' then return false; end if;
+   end loop;
+   -- Reuse the exact bounded world validator with the archive's terrain and position-only players.
+   if not jw_v2_private.valid_world(jsonb_build_object('w',w,'h',h,'world',realm.value->'world','surface',realm.value->'surface','players',
+      (select jsonb_agg(jsonb_build_object('x',v->'x','y',v->'y','inventory','{}'::jsonb)) from jsonb_array_elements(realm.value->'players') as t(v)))) then return false; end if;
+  end loop;
+ end if;
  return true;
 end $$;
 

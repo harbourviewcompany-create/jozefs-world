@@ -70,3 +70,12 @@ do $$ begin
  if (select count(*) from jw_v2_private.operations)<>2 then raise exception 'operation mismatch';end if;
 end $$;
 select 'secure world authorization, revision, replay, handoff and history PASS' as result;
+
+-- Full archive validation, independent of existing revision fixture.
+do $$ declare w jsonb:=public.test_world(); a jsonb;begin
+ a:=jsonb_build_object('seed',42,'world',w->'world','surface',w->'surface','players','[{"x":40,"y":40},{"x":80,"y":40}]'::jsonb);
+ w:=w||jsonb_build_object('realmIndex',1,'realmArchive',jsonb_build_object('version',1,'baseSeed',42,'realms',jsonb_build_object('0',a)));
+ if not jw_v2_private.valid_world(w) then raise exception 'valid realm archive rejected';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{realmArchive,realms,0,world,0,0}','99')) then raise exception 'invalid archived tile accepted';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{realmIndex}','0')) then raise exception 'active realm duplicated';end if;
+end $$;
