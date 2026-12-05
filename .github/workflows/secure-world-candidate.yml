@@ -37,7 +37,9 @@ jobs:
       - name: Install isolated database client
         run: sudo apt-get update -q && sudo apt-get install -y postgresql-client
       - name: Test authorization and transactional saves with synthetic records
-        run: psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-test.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-test.sql
+          psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-realtime-test.sql
 
       - uses: actions/setup-node@v4
         with:
