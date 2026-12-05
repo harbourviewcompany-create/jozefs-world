@@ -219,3 +219,12 @@ assert.equal(otherApi.useWorld(multi),true);assert.equal(JSON.stringify(otherApi
 const bad=JSON.parse(JSON.stringify(multi));bad.realmArchive.realms['0'].world[0][0]=900;
 const unchanged=JSON.stringify(otherApi.getWorld());assert.equal(otherApi.useWorld(bad),false);assert.equal(JSON.stringify(otherApi.getWorld()),unchanged,'malformed archive rejected before active world replacement');
 console.log('Multi-realm archive transfer and malformed snapshot rejection PASS');
+
+const economy=boot(),eco=economy.window.BlockWorld2D;const ew=eco.getWorld();
+ew.surface.fill(40);ew.world=Array.from({length:110},(_,y)=>Array(280).fill(y>=40?2:0));ew.players[0].x=58*40;ew.players[0].y=38*40;ew.players[1].x=80*40;ew.players[1].y=38*40;ew.players[0].inventory={11:2,25:2,7:5,19:2,59:1};ew.players[0].hunger=50;ew.players[0].health=75;ew.creative=false;
+assert.equal(eco.useWorld(ew),true);assert.equal(eco.craftFor(0,18),false,'smelting requires a furnace');assert.equal(eco.getWorld().players[0].inventory[11],2);
+eco.useEdit(60,38,20);assert.equal(eco.craftFor(0,18),true);assert.equal(eco.getWorld().players[0].inventory[26],1);assert.equal(eco.getWorld().players[0].inventory[25],1);
+assert.equal(eco.craftFor(0,10),false,'equipment requires a table');eco.useEdit(59,38,51);assert.equal(eco.craftFor(0,10),true);assert.equal(eco.getWorld().players[0].inventory[52],1);
+assert.equal(eco.craftFor(0,17),true);assert.equal(eco.getWorld().players[0].hunger,80);assert.equal(eco.getWorld().players[0].health,83);assert.equal(eco.craftFor(0,17),false,'food is consumed once');
+const discovery=eco.getWorld();discovery.players[1].x=120*40;assert.equal(eco.useWorld(discovery),true);economy.advance(3);assert.equal(eco.getWorld().explored[2],1,'either player can discover a biome');
+console.log('Survival workstation, material transaction, food and cooperative exploration PASS');

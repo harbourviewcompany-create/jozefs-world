@@ -7,7 +7,7 @@ const canvas=$('game'),ctx=canvas.getContext('2d',{alpha:false});
 if(!ctx){$('health').textContent='This browser needs Canvas 2D';return;}
 const TILE=40,W=280,H=110,KEY='jozefs-world-block-v4';
 const localRoleIndex=()=>localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;
-const names=['Air','Grass','Dirt','Stone','Wood','Leaves','Sand','Planks','Cobblestone','Gravel','Coal Ore','Iron Ore','Glass','Water','Bedrock','Clay','Snow','Gold Ore','Diamond Ore','Stick','Furnace','Copper Ore','Emerald Ore','Lapis Ore','Redstone Ore','Coal','Iron Ingot','Gold Ingot','Copper Ingot','Emerald','Lapis','Redstone','Tin Ore','Silver Ore','Ruby Ore','Sapphire Ore','Amethyst Ore','Crystal Ore','Deepslate','Obsidian','Tin Ingot','Silver Ingot','Ruby','Sapphire','Amethyst','Crystal','Torch','Brick','Ladder','Rope','Chest','Crafting Table','Wooden Pickaxe','Stone Pickaxe','Iron Pickaxe','Wooden Sword','Stone Sword','Iron Sword','Shield','Bread','Mossy Stone','Ice','Cactus'];
+const names=['Air','Grass','Dirt','Stone','Wood','Leaves','Sand','Planks','Cobblestone','Gravel','Coal Ore','Iron Ore','Glass','Water','Bedrock','Clay','Snow','Gold Ore','Diamond Ore','Stick','Furnace','Copper Ore','Emerald Ore','Lapis Ore','Redstone Ore','Coal','Iron Ingot','Gold Ingot','Copper Ingot','Emerald','Lapis','Redstone','Tin Ore','Silver Ore','Ruby Ore','Sapphire Ore','Amethyst Ore','Crystal Ore','Deepslate','Obsidian','Tin Ingot','Silver Ingot','Ruby','Sapphire','Amethyst','Crystal','Torch','Brick','Ladder','Rope','Chest','Crafting Table','Wooden Pickaxe','Stone Pickaxe','Iron Pickaxe','Wooden Sword','Stone Sword','Iron Sword','Shield','Trail food','Mossy Stone','Ice','Cactus'];
 const colors=['#000','#6ab553','#936039','#7c8994','#805231','#43834c','#e3c77d','#ba854f','#7a828b','#a7a4a0','#697780','#677b90','#a7eaf4','#369bc1','#31343c','#a88a77','#eef5fd','#a68956','#518baf','#ad8653','#646979','#9d7050','#6ca77b','#627caa','#885b65','#2a2a2a','#c8a882','#d4af37','#b0b0c0','#e0115f','#0f52ba','#9966cc','#7fffd4','#3a3a48','#1a0a2e','#c0c0c0','#e8e8f0','#ff4d6d','#4da6ff','#c77dff','#66ffe0','#f4d35e','#a0522d','#8b5a2b','#c4a484','#6b4226','#b8860b','#8b7355','#708090','#a8a8a8','#c0c0c0','#d4af37','#5c4033','#a8d5e5','#2d6a4f'];
 const solid=id=>id!==0&&id!==5&&id!==13&&id!==46&&id!==48;
 const blockable=[1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,20,21,22,23,24,32,33,34,35,36,37,38,39,46,47,48,49,50,51,60,61,62];
@@ -44,7 +44,7 @@ const recipes=[
  {name:'Stone Sword',needs:{8:2,19:1},makes:{56:1}},
  {name:'Iron Sword',needs:{26:2,19:1},makes:{57:1}},
  {name:'Shield',needs:{7:6,26:1},makes:{58:1}},
- {name:'Bread ×2',needs:{6:3},makes:{59:2}},
+ {name:'Eat trail food',needs:{59:1},makes:{},eat:true},
  {name:'Iron Ingot',needs:{11:1,25:1},makes:{26:1}},
  {name:'Gold Ingot',needs:{17:1,25:1},makes:{27:1}},
  {name:'Copper Ingot',needs:{21:1,25:1},makes:{28:1}},
@@ -57,9 +57,34 @@ const recipes=[
  {name:'Stone Bricks ×4',needs:{8:4},makes:{3:4}},
  {name:'Window Panels ×4',needs:{12:2,7:2},makes:{12:4}},
  {name:'Camp Supplies',needs:{4:3,7:3,19:2},makes:{20:1,7:2}},
- {name:'Explorer Lantern',needs:{21:1,12:1,25:1},makes:{20:1}},
+ {name:'Explorer Lantern (4 torches)',needs:{21:1,12:1,25:1},makes:{46:4}},
  {name:'Treasure Display',needs:{17:1,7:3},makes:{12:2}}
 ];
+// Keep recipe IDs stable across clients. In Survival, advanced recipes need a real nearby workstation.
+const furnaceRecipes=new Set([7,9,18,19,20,21,22,23,24,25,26]);
+const tableRecipes=new Set([4,5,6,10,11,12,13,14,15,16,27,28,29,30,31]);
+function requiredStation(id){return furnaceRecipes.has(id)?20:tableRecipes.has(id)?51:null;}
+function hasStation(p,station){
+ if(!station||creative)return true;
+ const cx=Math.floor((p.x+p.w/2)/TILE),cy=Math.floor((p.y+p.h/2)/TILE);
+ for(let y=Math.max(0,cy-4);y<=Math.min(H-1,cy+4);y++)for(let x=Math.max(0,cx-4);x<=Math.min(W-1,cx+4);x++)
+  if(get(x,y)===station&&Math.hypot((x+.5)*TILE-(p.x+p.w/2),(y+.5)*TILE-(p.y+p.h/2))<=TILE*4)return true;
+ return false;
+}
+function craftTransaction(playerId,recipeId){
+ if(![0,1].includes(playerId)||!Number.isInteger(recipeId)||recipeId<0||recipeId>=recipes.length||window.BlockWorld2D?.isGuest?.())return {ok:false,reason:'Craft unavailable'};
+ const p=players[playerId],r=recipes[recipeId],station=requiredStation(recipeId);
+ if(!hasStation(p,station))return {ok:false,reason:'Place and approach a '+names[station]};
+ if(r.eat&&(creative||((p.hunger??100)>=100&&p.health>=100)))return {ok:false,reason:creative?'Food is used in Survival':'Already full and healthy'};
+ if(Object.entries(r.needs).some(([id,n])=>!Number.isSafeInteger(p.inventory[id])||p.inventory[id]<n))return {ok:false,reason:'Not enough materials: '+ingredientLabel(r.needs)};
+ const next={...p.inventory};
+ for(const [id,n] of Object.entries(r.needs))next[id]-=n;
+ for(const [id,n] of Object.entries(r.makes)){const amount=(next[id]||0)+n;if(!Number.isSafeInteger(amount)||amount>999999999)return {ok:false,reason:'Inventory limit reached'};next[id]=amount;}
+ p.inventory=next;
+ if(r.eat){p.hunger=Math.min(100,(p.hunger??100)+30);p.health=Math.min(100,p.health+8);}
+ queueSave();if(playerId===active){renderHotbar();if(craftingOpen)renderCrafting();}
+ return {ok:true,reason:r.eat?'Trail food eaten · restored hunger and health':'Crafted '+r.name};
+}
 function resize(){
  cssW=window.innerWidth||800;cssH=window.innerHeight||600;dpr=Math.min(window.devicePixelRatio||1,renderQuality==='balanced'?1:2);
  const width=Math.floor(cssW*dpr),height=Math.floor(cssH*dpr);
@@ -361,21 +386,15 @@ function renderCrafting(){
  area.replaceChildren();
  const label=document.createElement('label');label.textContent='Select recipe';
  const select=document.createElement('select');select.id='recipe';
- recipes.forEach((r,i)=>{const opt=document.createElement('option');opt.value=String(i);opt.textContent=r.name+' ('+ingredientLabel(r.needs)+')';select.appendChild(opt);});
+ recipes.forEach((r,i)=>{const opt=document.createElement('option');opt.value=String(i);const station=requiredStation(i);opt.textContent=r.name+' ('+ingredientLabel(r.needs)+')'+(station?' · '+names[station]+(hasStation(p,station)?' ready':' needed'):'');select.appendChild(opt);});
  select.value=String(recipeIndex);select.addEventListener('change',()=>{recipeIndex=Number(select.value);renderCrafting();});
- const msg=document.createElement('div');msg.className='panel-info';msg.textContent='Mine blocks to collect materials. Craft planks, sticks, glass, a furnace and metal ingots. Creative mode gives unlimited building blocks.';
+ const msg=document.createElement('div');msg.className='panel-info';msg.textContent='Gather wood and stone. Place a crafting table for equipment and a furnace for ore, glass and bricks. Forage in the forest to carry trail food. Creative mode keeps unlimited building blocks.';
  area.append(label,select,msg);
 }
 function openCrafting(){craftingOpen=true;touch.left=touch.right=touch.jump=false;$('crafting').setAttribute('aria-hidden','false');renderCrafting();}
 function closeCrafting(){craftingOpen=false;$('crafting').setAttribute('aria-hidden','true');}
-function craftItem(){
- const r=recipes[recipeIndex],p=players[active];
- if(Object.entries(r.needs).some(([id,n])=>(p.inventory[id]||0)<n)){say('Not enough materials: '+ingredientLabel(r.needs));return;}
- for(const [id,n] of Object.entries(r.needs))p.inventory[id]-=n;
- for(const [id,n] of Object.entries(r.makes))p.inventory[id]=(p.inventory[id]||0)+n;
- queueSave();renderCrafting();renderHotbar();say('Crafted '+r.name);
-}
-function smeltItem(){recipeIndex=4;renderCrafting();say('Select an ingot recipe and press Craft');}
+function craftItem(){const result=craftTransaction(active,recipeIndex);say(result.reason);return result.ok;}
+function smeltItem(){recipeIndex=18;renderCrafting();say('Select an ingot recipe and press Craft near a furnace');}
 Object.assign(window,{craftItem,smeltItem,closeCrafting});
 function drawBackground(){
  if(window.BlockWorldArt){window.BlockWorldArt.background(ctx,{w:cssW/cameraZoom,h:cssH/cameraZoom,camX,camY,time:clock,biome:biome(Math.max(0,Math.min(W-1,Math.floor((camX+cssW/cameraZoom*.5)/TILE)))),dpr,zoom:cameraZoom});return;}
@@ -708,8 +727,8 @@ update=function(dt){
      if(q.ground&&collision(q,q.x+q.facing*10,q.y)){q.vy=-430;q.ground=false;}}}
  friends.forEach(c=>{c.phase+=dt*2;c.x+=c.vx*dt;if(Math.abs(c.x-c.home)>TILE*3)c.vx=-c.vx;let y=0,xx=Math.max(0,Math.min(W-1,Math.floor(c.x/TILE)));while(y<H&&get(xx,y)===0)y++;c.y=y*TILE-16;});
  for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=250*dt;p.ttl-=dt;if(p.ttl<0)particles.splice(i,1);}
- const x=Math.floor(players[active].x/TILE),z=biome(x);
- if(z>=2&&!explored[z]){explored[z]=1;gain('explore');say('DISCOVERED · '+zoneNames[z],2200);}
+ const x=Math.floor(players[active].x/TILE),zones=new Set(players.map(p=>biome(Math.floor(p.x/TILE))));
+ for(const z of zones)if(!explored[z]){explored[z]=1;if(z>=2)gain('explore');else queueSave();say('DISCOVERED · '+zoneNames[z],2200);}
  combatUpdate(dt);
  if(ticks%90===0){questHud();lastWorldX=x;}
 };
@@ -1158,7 +1177,7 @@ $('bw-treasure')?.addEventListener('click',claimTreasure);
 $('bw-boss')?.addEventListener('click',challengeBoss);
 $('bw-equipment')?.addEventListener('change',e=>{if(e.target.value)craftEquipment(e.target.value);e.target.value='';});
 $('bw-flight')?.addEventListener('click',()=>{if(!creative){say('Flying is available in Creative mode');return;}creativeFlight=!creativeFlight;$('bw-flight').textContent='FLY: '+(creativeFlight?'ON':'OFF');say(creativeFlight?'Flying enabled · hold JUMP to rise':'Flying disabled');});
-$('bw-forage')?.addEventListener('click',()=>{if(window.BlockWorld2D?.isGuest?.()){say('Foraging requires the active host');return;}if(creative){say('Food is only needed in Survival');return;}const p=players[active],x=Math.floor(p.x/TILE);if(![1,4].includes(get(x,Math.floor((p.y+p.h+3)/TILE)))&&get(x,Math.floor(p.y/TILE)-1)!==5){say('Find a grassy forest to forage for berries');return;}if(p.hunger>=100){say('Already full');return;}p.hunger=Math.min(100,(p.hunger??100)+22);p.health=Math.min(100,p.health+4);renderHotbar();queueSave();say('Foraged berries · food restored');});
+$('bw-forage')?.addEventListener('click',()=>{if(window.BlockWorld2D?.isGuest?.()){say('Foraging requires the active host');return;}if(creative){say('Food is only needed in Survival');return;}const p=players[active],x=Math.floor(p.x/TILE);if(![1,4].includes(get(x,Math.floor((p.y+p.h+3)/TILE)))&&get(x,Math.floor(p.y/TILE)-1)!==5){say('Find a grassy forest to forage for berries');return;}if((p.inventory[59]||0)>=12){say('Trail food pouch is full (12)');return;}if((p.forageReadyAt||0)>clock){say('Let the forest recover before gathering again');return;}p.forageReadyAt=clock+12;p.inventory[59]=(p.inventory[59]||0)+1;renderHotbar();queueSave();say('Gathered trail food · open inventory to eat');});
 addEventListener('keydown',e=>{if(e.code==='KeyS'||e.code==='ArrowDown')flightDown=true;});
 addEventListener('keyup',e=>{if(e.code==='KeyS'||e.code==='ArrowDown')flightDown=false;});
 $('reset').addEventListener('click',()=>{
@@ -1261,15 +1280,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
   }),
   aim:()=>aim(),selected:()=>selected,
   setStatus:message=>{say(message,2500);renderHotbar();},
-  craftFor:(playerId,recipeId)=>{
-   if(![0,1].includes(playerId)||!Number.isInteger(recipeId)||recipeId<0||recipeId>=recipes.length)return false;
-   const p=players[playerId],r=recipes[recipeId];
-   if(Object.entries(r.needs).some(([id,n])=>(p.inventory[id]||0)<n))return false;
-   for(const [id,n]of Object.entries(r.needs))p.inventory[id]-=n;
-   for(const [id,n]of Object.entries(r.makes))p.inventory[id]=(p.inventory[id]||0)+n;
-   queueSave();if(playerId===active){renderHotbar();if(craftingOpen)renderCrafting();}
-   return true;
-  },
+  craftFor:(playerId,recipeId)=>craftTransaction(playerId,recipeId).ok,
   giveTo:(from,id)=>{
    if(![0,1].includes(from)||!Number.isInteger(id)||id<1||id>62)return false;
    const a=players[from],b=players[1-from];
