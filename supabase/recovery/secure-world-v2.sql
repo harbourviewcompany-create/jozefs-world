@@ -7,6 +7,7 @@ create table jw_v2_private.worlds(
  family_id uuid primary key,
  world jsonb,
  revision bigint not null default 0 check(revision>=0),
+ relay_epoch integer not null default 0 check(relay_epoch>=0),
  lease_uid uuid,
  lease_until timestamptz not null default '-infinity'
 );
@@ -68,9 +69,25 @@ declare d jw_v2_private.devices%rowtype;
 begin
  select * into d from jw_v2_private.devices where uid=auth.uid() and revoked_at is null;
  if not found then raise exception 'Device enrollment required' using errcode='42501'; end if;
- return jsonb_build_object('family_id',d.family_id,'player',d.player);
+ return jsonb_build_object('family_id',d.family_id,'player',d.player,'relay_epoch',(select relay_epoch from jw_v2_private.worlds where family_id=d.family_id));
 end $$;
 
+-- Operator-only replacement: explicit old UID, fresh hash, and limited expiry.
+-- Not exposed via public RPC and never executable by application roles.
+create function jw_v2_private.replace_device(p_family uuid,p_old_uid uuid,p_hash bytea,p_expires timestamptz) returns integer
+language plpgsql security invoker set search_path='' as $$
+declare old_device jw_v2_private.devices%rowtype; epoch integer;
+begin
+ if p_hash is null or octet_length(p_hash)<>32 or p_expires is null or p_expires<=clock_timestamp() or p_expires>clock_timestamp()+interval '1 hour' then raise exception 'Invalid replacement invitation' using errcode='22023';end if;
+ select * into old_device from jw_v2_private.devices where uid=p_old_uid and family_id=p_family and revoked_at is null for update;
+ if not found then raise exception 'Active device mismatch' using errcode='22023';end if;
+ update jw_v2_private.devices set revoked_at=clock_timestamp() where uid=p_old_uid;
+ update jw_v2_private.worlds set relay_epoch=relay_epoch+1,lease_until=case when lease_uid=p_old_uid then '-infinity'::timestamptz else lease_until end,lease_uid=case when lease_uid=p_old_uid then null else lease_uid end where family_id=p_family returning relay_epoch into epoch;
+ update jw_v2_private.invites set expires_at=clock_timestamp() where family_id=p_family and player=old_device.player and redeemed_at is null;
+ insert into jw_v2_private.invites(token_hash,family_id,player,expires_at) values(p_hash,p_family,old_device.player,p_expires);
+ return epoch;
+end $$;
+revoke all on function jw_v2_private.replace_device(uuid,uuid,bytea,timestamptz) from public,anon,authenticated;
 create function jw_v2_private.read_world(p_family uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid(); d jw_v2_private.devices%rowtype; w jw_v2_private.worlds%rowtype;
@@ -78,7 +95,7 @@ begin
  select * into d from jw_v2_private.devices where uid=actor and family_id=p_family and revoked_at is null;
  if not found then raise exception 'World access denied' using errcode='42501'; end if;
  select * into strict w from jw_v2_private.worlds where family_id=p_family;
- return jsonb_build_object('world',w.world,'revision',w.revision,'player',d.player,'owns_lease',coalesce(w.lease_uid=actor and w.lease_until>now(),false));
+ return jsonb_build_object('world',w.world,'revision',w.revision,'player',d.player,'relay_epoch',w.relay_epoch,'owns_lease',coalesce(w.lease_uid=actor and w.lease_until>now(),false));
 end $$;
 
 create function jw_v2_private.claim(p_family uuid) returns boolean

@@ -2,6 +2,7 @@
 // Exercises actual Auth/PostgREST and Phoenix Realtime protocol in the disposable CLI stack.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {rehearseLegacyMigration,verifyMigration} from '../../src/legacy-world-migration.mjs';
 import {createRequire} from 'node:module';
 const C=createRequire(import.meta.url)('../../block-world-construction.js');
@@ -104,4 +105,27 @@ try{
  assert.ok(!d.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===spoof),'forbidden spoof did not reach partner');
  console.log('Forbidden publish outcome: '+denial.status+'; same-socket positive control PASS');
  console.log('Actual private Realtime join, broadcast and role-specific publish denial PASS');
+}finally{for(const ws of sockets)ws.close();}
+
+// Operator-only local replacement. Never execute against a linked/remote database.
+const dbURL=process.env.DB_URL;if(!/^postgresql:\/\/[^@]+@(?:127\.0\.0\.1|localhost):\d+\//.test(dbURL||''))throw Error('Refusing non-local replacement rehearsal');
+const old=(await req('/auth/v1/user',daddy)).data.id;
+assert.match(old,/^[0-9a-f-]{36}$/i);
+const token='9'.repeat(64);
+await rpc(daddy,'replace_device',{},false);
+execFileSync('psql',[dbURL,'-v','ON_ERROR_STOP=1','-At','-c',"select jw_v2_private.replace_device('"+family+"','"+old+"',sha256(convert_to(repeat('9',64),'UTF8')),clock_timestamp()+interval '30 minutes')"],{stdio:['ignore','pipe','pipe']});
+await rpc(daddy,'jw_v2_identity',{},false);await rpc(daddy,'jw_v2_claim',{p_family:family},false);await rpc(daddy,'jw_v2_history_list',{p_family:family,p_before:null,p_limit:10},false);
+const replacement=await signup();assert.equal((await rpc(replacement,'jw_v2_enroll',{p_token:token})).player,'Daddy');
+assert.equal((await rpc(jozef,'jw_v2_identity',{})).relay_epoch,1);
+assert.equal(await rpc(replacement,'jw_v2_claim',{p_family:family}),true);
+assert.deepEqual((await rpc(replacement,'jw_v2_read',{p_family:family})).world,source);
+assert.equal((await rpc(replacement,'jw_v2_progress',{p_family:family})).xp,50);
+try{const oldSocket=await socket(daddy),newSocket=await socket(replacement),partner=await socket(jozef),current=topic+':e1';
+ assert.notEqual((await oldSocket.join(current)).status,'ok');
+ assert.notEqual((await partner.join(topic)).status,'ok');
+ assert.equal((await newSocket.join(current)).status,'ok');assert.equal((await partner.join(current)).status,'ok');
+ const nonce=randomUUID();assert.equal((await newSocket.broadcast(current,{t:'state',nonce})).status,'ok');
+ for(let i=0;i<50&&!partner.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===nonce);i++)await wait(100);
+ assert.ok(partner.events.some(m=>m.event==='broadcast'&&m.payload?.payload?.nonce===nonce));
+ console.log('Actual operator-only replacement, rotated private topics and retained world/progression PASS');
 }finally{for(const ws of sockets)ws.close();}

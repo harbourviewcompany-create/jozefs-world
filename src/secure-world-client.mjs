@@ -55,7 +55,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   const family=member.family_id;
   const state=await rpc('jw_v2_read',{p_family:family});
   if(state?.player!==member.player||!rev(state.revision))throw Error('Invalid world response');
-  identity={uid,family,player:state.player};localRevision=state.revision;baseWorld=state.world===null?null:JSON.parse(JSON.stringify(state.world));
+  if(!rev(state.relay_epoch??0))throw Error('Invalid relay epoch');identity={uid,family,player:state.player,relayEpoch:state.relay_epoch??0};localRevision=state.revision;baseWorld=state.world===null?null:JSON.parse(JSON.stringify(state.world));
   return {...state,identity:{...identity},pending:get(journalKey())};
  }
  async function read(){
@@ -63,6 +63,12 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   const i=requireIdentity();const data=await rpc('jw_v2_read',{p_family:i.family});
   if(!rev(data?.revision)||data.player!==i.player)throw Error('Invalid world response');
   localRevision=data.revision;baseWorld=data.world===null?null:JSON.parse(JSON.stringify(data.world));return {...data,pending:get(journalKey())};
+ }
+ async function refreshAuthorization(){
+  const i=requireIdentity();let member;
+  try{member=await rpc('jw_v2_identity',{});}catch(error){await closeRelay();throw error;}
+  if(member?.family_id!==i.family||member.player!==i.player||!rev(member.relay_epoch??0)){await closeRelay();throw Error('Device authorization changed');}
+  const epoch=member.relay_epoch??0;if(epoch!==i.relayEpoch){i.relayEpoch=epoch;await closeRelay();return true;}return false;
  }
  async function claim(){return (await rpc('jw_v2_claim',{p_family:requireIdentity().family}))===true;}
  async function release(){if(saveBusy||hasRecovery())throw Error('Pending save must finish before lease release');return (await rpc('jw_v2_release',{p_family:requireIdentity().family}))===true;}
@@ -148,9 +154,9 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   const i=requireIdentity();await closeRelay();const epoch=relayEpoch,receiver=createRelayReceiver();
   // Server-side policies restrict send to the member's own role topic and receive to the opposite topic.
   await db.realtime.setAuth();
-  const other=i.player==='Daddy'?'Jozef':'Daddy';
-  const own=db.channel('jw-v2:'+i.family+':'+i.player,{config:{private:true,broadcast:{self:false,ack:true}}});
-  const peer=db.channel('jw-v2:'+i.family+':'+other,{config:{private:true,broadcast:{self:false}}});
+  const other=i.player==='Daddy'?'Jozef':'Daddy';const suffix=i.relayEpoch?':e'+i.relayEpoch:'';
+  const own=db.channel('jw-v2:'+i.family+':'+i.player+suffix,{config:{private:true,broadcast:{self:false,ack:true}}});
+  const peer=db.channel('jw-v2:'+i.family+':'+other+suffix,{config:{private:true,broadcast:{self:false}}});
   channels=[own,peer];
   peer.on('broadcast',{event:'game'},({payload})=>{
    if(!ready||epoch!==relayEpoch)return;
@@ -173,5 +179,5 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
    return true;
   },connected:()=>ready&&channels.includes(own),close:closeRelay};
  }
- return {connect,read,claim,release,save,pending,reconcilePending,stageDraft,draft,hasRecovery,recoverDraft,history,previewVersion,restoreVersion,recoveryReport,revision,progress,award,openRelay,closeRelay};
+ return {connect,read,refreshAuthorization,claim,release,save,pending,reconcilePending,stageDraft,draft,hasRecovery,recoverDraft,history,previewVersion,restoreVersion,recoveryReport,revision,progress,award,openRelay,closeRelay};
 }

@@ -51,6 +51,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   if(stopped||busy||!identity)return mode;
   busy=true;
   try{
+   await client.refreshAuthorization?.();
    if(mode==='held'||!relay?.connected()){
     // Save the authoritative in-memory state only through the already-held lease.
     if(mode==='host'&&!hasRecovery()){const snapshot=game.getWorld();client.stageDraft?.(snapshot);await client.save(snapshot);mode='connecting';}

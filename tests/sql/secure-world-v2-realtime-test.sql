@@ -36,3 +36,8 @@ do $$ begin
 end $$;
 reset role;
 select 'synthetic Realtime policy authorization PASS' as result;
+
+-- Private operator replacement is tested separately in real-service integration.
+do $$ begin
+ if has_function_privilege('authenticated','jw_v2_private.replace_device(uuid,uuid,bytea,timestamptz)','EXECUTE') or has_function_privilege('anon','jw_v2_private.replace_device(uuid,uuid,bytea,timestamptz)','EXECUTE') then raise exception 'application role can replace device';end if;
+end $$;
