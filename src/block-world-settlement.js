@@ -44,9 +44,14 @@ function recruit(s){
  return {...s,stock:{...s.stock,7:s.stock[7]-4,59:s.stock[59]-3},economy:{...s.economy,worker:true}};
 }
 function commission(s,kind){
- const r=Object.hasOwn(recipes,kind)?recipes[kind]:null;
+ const r=typeof kind==='string'&&Object.hasOwn(recipes,kind)?recipes[kind]:null;
  if(!s?.economy?.worker||s.economy.order||s.economy.completed>=MAX||!r||(s.stock[r.input]??0)<r.amount)return null;
  return {...s,stock:{...s.stock,[r.input]:s.stock[r.input]-r.amount},economy:{...s.economy,order:{kind,remaining:r.seconds}}};
+}
+function cancel(s){
+ const o=s?.economy?.order,r=o&&recipes[o.kind];if(!r)return null;
+ const n=(s.stock[r.input]??0)+r.amount;if(!validQty(n))return null;
+ return {...s,stock:{...s.stock,[r.input]:n},economy:{...s.economy,order:null}};
 }
 function advance(s,seconds,working){
  if(!s?.economy?.order||!working||!Number.isInteger(seconds)||seconds<1||seconds>5)return null;
@@ -54,7 +59,8 @@ function advance(s,seconds,working){
  if(remaining===0&&(s.stock[r.output]??0)+r.yield<=MAX&&s.economy.completed<MAX){
   return {...s,stock:{...s.stock,[r.output]:(s.stock[r.output]??0)+r.yield},economy:{...s.economy,order:null,completed:s.economy.completed+1}};
  }
+ if(remaining===o.remaining)return null; // Full depot: no duplicate checkpoint or revision.
  return {...s,economy:{...s.economy,order:{kind:o.kind,remaining}}};
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,recruit,commission,advance,recipes,items:Object.freeze(items)});
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,recruit,commission,cancel,advance,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);

@@ -1221,7 +1221,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    const change=window.JWSettlement.transfer({settlement,inventory:players[player].inventory,item,direction});if(!change)return false;
    settlement=change.settlement;players[player].inventory=change.inventory;queueSave();renderHotbar();return true;},
   campWork:(player,kind)=>{if(API.isGuest()||creative||![0,1].includes(player)||!settlement)return false;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0};if(!window.JWSettlement.available(settlement,window.JWConstruction,scene,players[player])||!window.JWSettlement.workshop(settlement,window.JWConstruction,scene))return false;
-   const next=kind==='recruit'?window.JWSettlement.recruit(settlement):window.JWSettlement.commission(settlement,kind);if(!next)return false;settlement=next;campSeconds=0;queueSave();return true;},
+   const next=kind==='recruit'?window.JWSettlement.recruit(settlement):kind==='cancel'?window.JWSettlement.cancel(settlement):window.JWSettlement.commission(settlement,kind);if(!next)return false;settlement=next;campSeconds=0;queueSave();return true;},
   setMode:next=>chooseGameMode(next),
   getState:()=>({
    players:players.map(p=>({x:p.x,y:p.y,vx:p.vx,vy:p.vy,facing:p.facing,ground:p.ground,health:p.health,hunger:p.hunger,weapon:p.weapon,armor:p.armor,action:p.action,actionT:p.actionT||0,inventory:{...p.inventory}})),
