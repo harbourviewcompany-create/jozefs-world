@@ -252,3 +252,13 @@ workshopTest.advance(600);const mid=workshop.getWorld();assert.ok(mid.settlement
 workshopTest.advance(1200);const finished=workshop.getWorld();assert.equal(finished.settlement.economy.order,null);assert.equal(finished.settlement.stock[7],8);assert.equal(finished.settlement.economy.completed,1);
 workshop.saveHost();const restoredWorkshop=boot(workshopTest.storage).window.BlockWorld2D;assert.equal(restoredWorkshop.getWorld().settlement.economy.completed,1);assert.equal(restoredWorkshop.getWorld().settlement.stock[7],8);
 console.log('Actual settlement workshop recruitment, reserved input, timed production and reload PASS');
+
+// Advance an actual completed workshop into a village. Seed only the test supplies;
+// all production, upgrade, withdrawal and persistence go through the engine.
+const villageStart=workshop.getWorld();villageStart.players[0].x=(wp.project.x+3)*40;villageStart.players[0].y=(wp.project.y-1)*40;villageStart.players[0].inventory={4:8,7:12,8:8,59:4};assert.equal(workshop.useWorld(villageStart),true);
+for(const [id,n] of [[4,8],[7,12],[8,8],[59,4]])for(let i=0;i<n;i++)assert.equal(workshop.depotTransfer(0,id,'deposit'),true);
+assert.equal(workshop.campWork(0,'upgrade'),false);assert.equal(workshop.campWork(0,'charcoal'),false);
+for(let i=0;i<2;i++){assert.equal(workshop.campWork(0,'saw'),true);workshopTest.advance(1200);assert.equal(workshop.getWorld().settlement.economy.order,null);}
+assert.equal(workshop.getWorld().settlement.economy.completed,3);assert.equal(workshop.campWork(0,'upgrade'),false,'furnace must physically exist');
+workshop.useEdit(wp.project.x+4,wp.project.y-1,20);assert.equal(workshop.campWork(0,'upgrade'),true);assert.equal(workshop.getWorld().settlement.economy.tier,2);assert.equal(workshop.campWork(0,'upgrade'),false,'village investment cannot repeat');assert.equal(workshop.campWork(0,'charcoal'),true);
+workshop.useEdit(wp.project.x+4,wp.project.y-1,0);workshopTest.advance(120);assert.equal(workshop.getWorld().settlement.economy.order.remaining,20,'damaged furnace pauses production');workshop.useEdit(wp.project.x+4,wp.project.y-1,20);workshopTest.advance(1500);assert.equal(workshop.getWorld().settlement.stock[25],4);assert.equal(workshop.getWorld().settlement.economy.completed,4);assert.equal(workshop.depotTransfer(0,25,'withdraw'),true);workshop.saveHost();const vReload=boot(workshopTest.storage).window.BlockWorld2D.getWorld();assert.equal(vReload.settlement.economy.tier,2);assert.equal(vReload.settlement.stock[25],3);assert.equal(vReload.players[0].inventory[25],1);console.log('Actual village investment, furnace pause/resume, charcoal withdrawal and durable reload PASS');
