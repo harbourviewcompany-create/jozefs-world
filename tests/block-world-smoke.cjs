@@ -139,7 +139,7 @@ assert.equal(game.surface().length,280);
 assert.ok(game.players.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.y>=0),'finite player coordinates');
 
 assert.ok(game.cameraZoom()>=1.2,'new mobile worlds use a closer readable hero camera');
-assert.ok(game.players.every(p=>{const cell=Math.floor(p.x/40);return cell>=36&&cell<72;}),'new characters spawn in Forest biome');
+assert.ok(game.players.every(p=>{const cell=Math.floor(p.x/40);return cell>=56&&cell<112;}),'new characters spawn in Forest biome');
 
 for(const p of game.players){
  const x=Math.floor((p.x+p.w/2)/40),top=game.surface()[x];
@@ -164,6 +164,11 @@ for(let y=Math.max(0,base-8);y<=base;y++)for(let x=cx;x<cx+9;x++)if(game.world()
 game.blueprint('home');
 assert.ok(game.quest().goals.build>0,'blueprint places physical tiles');
 first.click('save');
+const beforeCancelledReset=JSON.stringify(first.window.BlockWorld2D.getWorld());
+const beforeCancelledStorage=JSON.stringify([...first.storage]);
+first.click('reset');
+assert.equal(JSON.stringify(first.window.BlockWorld2D.getWorld()),beforeCancelledReset,'cancelled reset preserves the world');
+assert.equal(JSON.stringify([...first.storage]),beforeCancelledStorage,'cancelled reset preserves all saved data');
 const save=JSON.parse(first.storage.get('jozefs-world-block-v4'));
 assert.equal(save.world.length,110);
 assert.equal(save.players.length,2);

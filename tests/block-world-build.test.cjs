@@ -33,3 +33,5 @@ test('compiled enhanced art and adventure controls are present on the real game 
  assert.equal(r.status,0,r.stderr);
  assert.match(r.stdout,/2D art verified: [0-9]+ bytes/);
 });
+
+test('readable engine source retains forest spawn and safe confirmed reset',()=>{const src=fs.readFileSync(path.join(root,'src/block-world-engine-source.js'),'utf8');assert.match(src,/\[58,61\]\.forEach/);assert.match(src,/backupForReset/);assert.doesNotMatch(src,/oldReset\.addEventListener/);assert.match(src,/weapon:p\.weapon,armor:p\.armor/);});
