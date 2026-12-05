@@ -85,3 +85,5 @@ test('historical restore creates a new CAS operation and refuses pending progres
  const restored=await f.api.restoreVersion({revision:4,expectedRevision:5});assert.equal(restored.revision,6);assert.deepEqual(restored.world,historical);
  f.api.stageDraft({tiles:'unsaved'});await assert.rejects(f.api.restoreVersion({revision:4,expectedRevision:6}),/pending progress/);assert.equal(calls.length,1);
 });
+
+test('recovery export preserves pending and draft snapshots but contains no session credentials or invitation',async()=>{const f=fixture({failSave:true});await f.api.connect({invitation});await assert.rejects(f.api.save({tiles:1}));f.api.stageDraft({tiles:2});const report=f.api.recoveryReport();assert.equal(report.format,'JozefSecureWorldRecovery');assert.equal(report.pending.world.tiles,1);assert.equal(report.draft.world.tiles,2);assert.ok(!JSON.stringify(report).includes(invitation));assert.equal(f.api.hasRecovery(),true);});

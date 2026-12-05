@@ -18,3 +18,14 @@ test('held session reinstalls relay and does not lose an in-memory world when st
 test('graceful exit saves before releasing the lease',async()=>{const f=fixture();await f.api.start();await f.api.stop();const names=f.events.map(e=>e[0]);assert.ok(names.lastIndexOf('save')<names.lastIndexOf('release'));assert.equal(f.api.status().mode,'stopped');});
 
 test('game mutation checkpoint is captured even while a save is outstanding',async()=>{const f=fixture();const drafts=[];f.client.stageDraft=w=>drafts.push(structuredClone(w));await f.api.start();f.game.getWorld=()=>({tiles:2});f.game.onDurableChange();assert.deepEqual(drafts.at(-1),{tiles:2});await f.api.tick();assert.deepEqual(drafts.at(-1),{tiles:2});});
+
+test('historical restore pauses the world, protects current state and resumes the restored snapshot',async()=>{
+ const original={w:280,h:110,tiles:'current'},historical={w:280,h:110,tiles:'old',realmIndex:0,questStage:1};
+ const f=fixture({world:original});let revision=5;
+ f.client.revision=()=>revision;f.client.previewVersion=async()=>historical;
+ f.client.save=async w=>{f.events.push(['protected',w]);return ++revision;};
+ f.client.restoreVersion=async args=>{assert.equal(args.expectedRevision,6);assert.equal(args.revision,3);return {revision:++revision,world:historical};};
+ await f.api.start();const p=await f.api.inspectHistory(3);assert.equal(p.canRestore,true);await assert.rejects(f.api.restore({revision:3,expectedRevision:4}),/refresh history/);
+ const result=await f.api.restore({revision:3,expectedRevision:5});assert.equal(result.revision,7);assert.deepEqual(f.game.getWorld(),historical);assert.equal(f.api.status().mode,'host');assert.deepEqual(f.events.find(e=>e[0]==='protected')[1],original);
+});
+test('restore cannot replace pending or incompatible snapshots',async()=>{const f=fixture({world:{w:280,h:110}});f.client.revision=()=>5;f.client.previewVersion=async()=>({w:180,h:72});await f.api.start();await assert.rejects(f.api.inspectHistory(2),/migration/);await assert.rejects(f.api.restore({revision:2,expectedRevision:5}),/migration/);assert.equal(f.api.status().mode,'held');assert.equal(f.events.filter(e=>e[0]==='save').length,0);});

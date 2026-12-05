@@ -73,11 +73,38 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   finally{busy=false;}
   return mode;
  }
+ // History preview is read-only and does not adopt a new save baseline.
+ async function inspectHistory(revision){
+  const expectedRevision=client.revision(),snapshot=await client.previewVersion(revision);
+  const current=game.getWorld();
+  if(!snapshot||snapshot.w!==current.w||snapshot.h!==current.h)throw Error('Historical world requires migration');
+  return {revision,expectedRevision,summary:{realm:snapshot.realmIndex??0,mission:snapshot.questStage??0,players:snapshot.players?.length??0},canRestore:mode==='host'&&!hasRecovery()&&client.revision()===expectedRevision};
+ }
+ async function restore({revision,expectedRevision}){
+  if(stopped||busy||mode!=='host'||hasRecovery()||client.revision()!==expectedRevision)throw Error('Save or resolve progress before restoring; refresh history');
+  busy=true;const before=game.getWorld();
+  // Pause authoritative simulation/input before making a protective save.
+  status('restoring');installRelay(null);coop.automaticJoin();
+  try{
+   const preview=await client.previewVersion(revision);
+   if(!preview||preview.w!==before.w||preview.h!==before.h)throw Error('Historical world requires migration');
+   client.stageDraft?.(before);const protectedRevision=await client.save(before);
+   if(hasRecovery())throw Error('Unresolved protective save');
+   const result=await client.restoreVersion({revision,expectedRevision:protectedRevision});
+   useWorld(result.world);await attach();status('host');coop.automaticHost();coop.relayOnline();
+   return result;
+  }catch(error){freeze('Historical recovery interrupted; check saved revisions');throw error;}
+  finally{busy=false;}
+ }
+ function exportRecovery(){
+  const report=client.recoveryReport();
+  return {...report,heldWorld:heldWorld?structuredClone(heldWorld):null};
+ }
  async function stop(){
   if(busy)throw Error('Session operation in progress');
   busy=true;try{if(mode==='host'){const snapshot=game.getWorld();client.stageDraft?.(snapshot);await client.save(snapshot);if(hasRecovery())throw Error('Newer progress pending');await client.release();}}
   catch(error){freeze('Save before exit interrupted; progress retained');throw error;}
   finally{if(mode!=='held'){stopped=true;installRelay(null);await client.closeRelay();coop.automaticJoin();status('stopped');}busy=false;}
  }
- return {start,tick,stop,status:()=>({mode,player:identity?.player??null})};
+ return {start,tick,stop,inspectHistory,restore,exportRecovery,status:()=>({mode,player:identity?.player??null})};
 }

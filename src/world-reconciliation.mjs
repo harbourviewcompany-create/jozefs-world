@@ -12,8 +12,9 @@ const canonical=value=>{
 };
 const copy=value=>JSON.parse(JSON.stringify(value));
 function valid(s){return !!s&&typeof s==='object'&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&['180x72','280x110'].includes(s.w+'x'+s.h)&&Array.isArray(s.world)&&s.world.length===s.h&&s.world.every(row=>Array.isArray(row)&&row.length===s.w&&row.every(n=>Number.isInteger(n)&&n>=0&&n<=62))&&Array.isArray(s.surface)&&s.surface.length===s.w&&s.surface.every(y=>Number.isInteger(y)&&y>=0&&y<s.h)&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.inventory&&typeof p.inventory==='object'&&!Array.isArray(p.inventory));}
-function durable(s){
- return Object.fromEntries(Object.entries(s).filter(([k])=>!topTransient.has(k)&&k!=='craftOperations').map(([k,v])=>[k,k==='players'?v.map(p=>Object.fromEntries(Object.entries(p).filter(([field])=>!transient.has(field)))):k==='friends'&&Array.isArray(v)?v.map(p=>Object.fromEntries(Object.entries(p).filter(([field])=>!['x','y','vx','phase'].includes(field)))):v]));
+function durable(s,includeOps=false){
+ const model=Object.fromEntries(Object.entries(s).filter(([k])=>!topTransient.has(k)&&k!=='craftOperations').map(([k,v])=>[k,k==='players'?v.map(p=>Object.fromEntries(Object.entries(p).filter(([field])=>!transient.has(field)))):k==='friends'&&Array.isArray(v)?v.map(p=>Object.fromEntries(Object.entries(p).filter(([field])=>!['x','y','vx','phase'].includes(field)))):v]));
+ if(includeOps)model.craftOperations=craft.normalize(s.craftOperations);return model;
 }
 function craftMerge(base,local,remote){
  const common=craft.normalize(base.craftOperations),left=craft.normalize(local.craftOperations),right=craft.normalize(remote.craftOperations);
@@ -36,7 +37,8 @@ function craftMerge(base,local,remote){
 export function reconcileWorld(base,local,remote){
  if(![base,local,remote].every(valid))return {status:'conflict',reason:'missing-or-invalid-base'};
  if(local.w!==base.w||local.h!==base.h||remote.w!==base.w||remote.h!==base.h)return {status:'conflict',reason:'world-size-changed'};
- const a=canonical(durable(base)),l=canonical(durable(local)),r=canonical(durable(remote));
+ if([base,local,remote].some(s=>craft.normalize(s.craftOperations)===null))return {status:'conflict',reason:'invalid-operation-log'};
+ const a=canonical(durable(base,true)),l=canonical(durable(local,true)),r=canonical(durable(remote,true));
  if(l===a)return {status:'remote',world:copy(remote)};
  if(r===a)return {status:'rebase',world:copy(local)};
  const merged=craftMerge(base,local,remote);if(merged)return {status:'rebase',world:merged,reason:'verified-craft-operation-replay'};

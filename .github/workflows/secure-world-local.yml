@@ -97,10 +97,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jw-sdk"
           cd "$RUNNER_TEMP/jw-sdk"
           npm pack @supabase/supabase-js@2.118.0 --ignore-scripts --json > pack.json
-          node -e 'const p=require("./pack.json")[0];if(p.version!=="2.118.0"||!p.integrity)process.exit(1);console.log("SDK package integrity:",p.integrity)'
+          node -e 'const p=require("./pack.json")[0];if(p.version!=="2.118.0"||p.integrity!=="sha512-FxI8UXMVC2UG7IkeiI8fuQZqq2oI3JeSuN8MPIC2RLVaoEAxKS0nqE6kii9Ewpq8f9gNPM6git1Y8f0vN/QLFw==")process.exit(1);console.log("SDK package integrity:",p.integrity)'
           tar -xzf supabase-supabase-js-2.118.0.tgz package/dist/umd/supabase.js
           test -s package/dist/umd/supabase.js
-          sha256sum package/dist/umd/supabase.js
+          printf '%s\n' 'ee3be8de192b97cb1d73d1e95d6b82bb1f6b658c0f97c4ef757fc331996ed3d3  package/dist/umd/supabase.js' | sha256sum --check
       - name: Verify official SDK against real game and local services
         shell: bash
         run: |
