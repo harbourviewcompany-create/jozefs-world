@@ -275,3 +275,14 @@ console.log('Block World 2D co-op: local keyboard, two-device movement, mining/b
 
 assert.match(coop,/if\(secureOnly\)\{status\('Secure world ownership is automatic/,'secure mode disables public host creation');
 assert.match(coop,/if\(secureOnly\)\{status\('Secure world joining is automatic/,'secure mode disables public join');
+
+// Lease ownership is not tied to Daddy. Verify reverse host role with actual engine simulation.
+const reverse=boot(new Map([['jw2d-family-role-v4','Jozef']]));reverse.window.BlockWorldRelay={connected:()=>true,send:()=>true};
+assert.equal(reverse.game().useWorld(sharedCourse),true);reverse.session().automaticHost();reverse.session().relayMessage({t:'ready'});
+assert.equal(reverse.game().isHost(),true);const positions=reverse.game().getState().players.map(p=>p.x);
+reverse.key('ArrowRight',true);
+for(let i=0;i<25;i++){reverse.session().relayMessage({t:'input',input:{left:true,right:false,jump:false}});reverse.advance(1);}
+reverse.key('ArrowRight',false);const reversed=reverse.game().getState().players;
+assert.ok(reversed[0].x<positions[0]-15,'Daddy remote movement works when Jozef owns the lease');
+assert.ok(reversed[1].x>positions[1]+15,'Jozef local input works while hosting');
+console.log('Reverse host ownership movement PASS');

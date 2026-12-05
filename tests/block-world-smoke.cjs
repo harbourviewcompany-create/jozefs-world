@@ -57,7 +57,7 @@ function boot(storage=new Map()){
   };
   const addEventListener=(t,fn)=>(events.get(t)||events.set(t,[]).get(t)).push(fn);
   const testScript=js.replace(/requestAnimationFrame\(frame\);\s*\}\)\(\);/,
-    'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,quest:()=>({questStage,goals}),blueprint:buildBlueprint,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
+    'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,quest:()=>({questStage,goals}),blueprint:buildBlueprint,undo:undoBlock,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
   const sandbox={
     window,document,localStorage,navigator:{getGamepads:()=>[]},structuredClone,
     location:{href:'http://localhost/block-world.html'},
@@ -201,3 +201,11 @@ assert.equal(game2.quest().questStage,5);
 console.log('Block World: startup, co-op, biomes, blueprints, local saves, portal travel and realm backup import PASS');
 
 const constructionTest=boot();const api=constructionTest.window.BlockWorld2D;const original=api.getWorld();original.surface.fill(40);original.world=Array.from({length:110},(_,y)=>Array(280).fill(y>=40?1:0));original.players[0].x=58*40;assert.equal(api.useWorld(original),true);assert.equal(api.startConstruction('cabin'),true);const project=api.getConstruction();assert.equal(project.matched,0);for(const cell of project.cells)api.useEdit(cell.x,cell.y,cell.id);assert.equal(api.getConstruction().complete,true);api.saveHost();assert.equal(JSON.parse(constructionTest.storage.get('jozefs-world-block-v4')).constructionProject.id,'cabin');const savedProject=api.getWorld();assert.equal(savedProject.constructionProject.id,'cabin');assert.equal(api.useWorld(savedProject),true);assert.equal(api.getConstruction().complete,true);console.log('Site-bound construction and snapshot persistence PASS');
+
+const actionTest=boot(new Map([['jw2d-family-role-v4','Daddy']]));const aapi=actionTest.window.BlockWorld2D,ai=actionTest.window.__inspect;
+const flat=aapi.getWorld();flat.surface.fill(40);flat.world=Array.from({length:110},(_,y)=>Array(280).fill(y>=40?2:0));flat.players[0].x=58*40;flat.players[0].y=38*40;flat.players[0].facing=1;flat.players[0].inventory={7:4,4:0};flat.creative=false;assert.equal(aapi.useWorld(flat),true);
+ai.world()[39][60]=4;assert.equal(aapi.action(0,'mine',{x:60,y:38},4),true);assert.equal(ai.quest().goals.wood,1,'fallback mined block advances actual collection');
+ai.world()[38][60]=3;const before=ai.quest().goals.build;assert.equal(aapi.action(0,'place',{x:60,y:38},7),true);assert.equal(ai.world()[38][61],7);assert.equal(ai.quest().goals.build,before+1);assert.equal(ai.players[0].inventory[7],3);
+aapi.setMode('creative');ai.undo();assert.equal(ai.world()[38][61],0);assert.equal(ai.players[0].inventory[7],4,'refund paid survival material even after switching mode');
+assert.equal(aapi.action(0,'place',{x:170,y:20},7),false,'unreachable action reports failure');
+console.log('Actual mine/place target, mission credit and undo accounting PASS');
