@@ -1,0 +1,38 @@
+name: Secure shared-world candidate (isolated PostgreSQL)
+on:
+  pull_request:
+    paths:
+      - 'supabase/recovery/**'
+      - 'tests/sql/**'
+      - '.github/workflows/secure-world-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: world_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d world_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local-ci-only
+      PGDATABASE: world_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated database client
+        run: sudo apt-get update -q && sudo apt-get install -y postgresql-client
+      - name: Test authorization and transactional saves with synthetic records
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/secure-world-v2-test.sql
