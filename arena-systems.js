@@ -31,6 +31,36 @@
     }
     return {x:clamp(leader.x*.36+goalX*.64,43,377),y:clamp(Math.min(leader.y-85,174),85,245),role:'COVER'};
   }
+  // A pass is a kick with a fixed velocity, not a ball that homes into its recipient.
+  function passVelocity(origin,receiver,runnerTarget,speed=470){
+    speed=clamp(speed,250,700);
+    const travel=clamp(distance(origin,receiver)/speed,0,.7);
+    const direction=runnerTarget?distance(receiver,runnerTarget):0;
+    const lead=direction>1?Math.min(direction,travel*105):0;
+    const target={x:clamp(receiver.x+(direction?(runnerTarget.x-receiver.x)/direction*lead:0),24,396),y:clamp(receiver.y+(direction?(runnerTarget.y-receiver.y)/direction*lead:0),78,565)};
+    const dx=target.x-origin.x,dy=target.y-origin.y,length=Math.hypot(dx,dy);
+    if(length<1)return {vx:0,vy:0,seconds:.1};
+    return {vx:dx/length*speed,vy:dy/length*speed,seconds:Math.min(1.6,length/speed+.20)};
+  }
+  function segmentContact(from,to,point,radius){
+    const dx=to.x-from.x,dy=to.y-from.y,ox=from.x-point.x,oy=from.y-point.y;
+    const a=dx*dx+dy*dy,c=ox*ox+oy*oy-radius*radius;
+    if(c<=0)return 0;if(a<1e-9)return null;
+    const b=2*(ox*dx+oy*dy),disc=b*b-4*a*c;
+    if(disc<0)return null;
+    const t=(-b-Math.sqrt(disc))/(2*a);
+    return t>=0&&t<=1?t:null;
+  }
+  function passContact(from,to,receiver,defenders,pressure=1){
+    let hit=null;
+    for(const [i,p] of (defenders||[]).entries()){
+      const t=segmentContact(from,to,p,17*clamp(pressure,.5,1.5));
+      if(t!==null&&(!hit||t<hit.t))hit={kind:'intercept',index:i,t};
+    }
+    const t=segmentContact(from,to,receiver,21);
+    if(t!==null&&(!hit||t<hit.t))hit={kind:'receive',t};
+    return hit;
+  }
   function teammateDestination(actor, mate, tactic, defenders) {
     const baseX=actor.x<210?actor.x+75:actor.x-75;
     let x=baseX;
@@ -440,7 +470,7 @@
   const ghostRank=rec=>(Number(rec?.us)||0)-(Number(rec?.them)||0)+(Number(rec?.us)||0)/100;
   return Object.freeze({
     clamp,distance,DIFFICULTIES,joystickVector,
-    defenderDestination,teammateDestination,rivalRunTarget,counterSupportTarget,rivalThreatChance,shotCharge,movePlayer,feintTargets,findShotBlocker,bestShotLane,tacticalRead,shotAccuracy,shotProfile,shotTarget,keeperCommit,readGamepad,
+    defenderDestination,passVelocity,passContact,teammateDestination,rivalRunTarget,counterSupportTarget,rivalThreatChance,shotCharge,movePlayer,feintTargets,findShotBlocker,bestShotLane,tacticalRead,shotAccuracy,shotProfile,shotTarget,keeperCommit,readGamepad,
     flowChange,flowShotProfile,cameraFor,screenToWorld,dailyKey,CHALLENGES,freshDaily,normalizeDaily,awardDaily,progression,
     WACKY_RULES,wackyChoiceValid,rulesForChoice,wackyEffects,freshCoins,spawnCoin,stepCoins,
     GHOST_STEP,cleanGhostName,encodeGhost,decodeGhost,ghostAt,ghostScoreAt,ghostRank
