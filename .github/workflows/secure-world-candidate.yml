@@ -11,6 +11,8 @@ on:
       - 'tests/secure-game-session.test.mjs'
       - 'tests/secure-world-relay.test.mjs'
       - 'src/world-reconciliation.mjs'
+      - 'src/legacy-world-migration.mjs'
+      - 'tests/legacy-world-migration.test.mjs'
       - 'src/block-world-craft-ops.js'
       - 'tests/world-reconciliation.test.mjs'
       - 'tests/secure-world-client.test.mjs'
@@ -55,4 +57,4 @@ jobs:
         with:
           node-version: '22'
       - name: Verify isolated client contract
-        run: node --test tests/secure-world-client.test.mjs tests/world-reconciliation.test.mjs tests/secure-world-relay.test.mjs tests/secure-game-session.test.mjs
+        run: node --test tests/secure-world-client.test.mjs tests/world-reconciliation.test.mjs tests/secure-world-relay.test.mjs tests/secure-game-session.test.mjs tests/legacy-world-migration.test.mjs

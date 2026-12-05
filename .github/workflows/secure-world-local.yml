@@ -7,6 +7,7 @@ on:
       - 'src/secure-world-client.mjs'
       - 'src/secure-world-relay.mjs'
       - 'src/world-reconciliation.mjs'
+      - 'src/legacy-world-migration.mjs'
       - 'tests/integration/**'
       - 'src/secure-game-session.mjs'
       - 'src/secure-browser-game.mjs'

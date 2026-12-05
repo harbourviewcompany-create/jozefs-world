@@ -2,6 +2,7 @@
 // Exercises actual Auth/PostgREST and Phoenix Realtime protocol in the disposable CLI stack.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {rehearseLegacyMigration,verifyMigration} from '../../src/legacy-world-migration.mjs';
 import {createRequire} from 'node:module';
 const C=createRequire(import.meta.url)('../../block-world-construction.js');
 const base=new URL(process.env.API_URL||'http://127.0.0.1:54321');
@@ -50,6 +51,21 @@ const historical=await rpc(daddy,'jw_v2_history_read',{p_family:family,p_revisio
 assert.equal(await rpc(daddy,'jw_v2_save',{...args,p_operation:randomUUID(),p_revision:2,p_world:historical}),3);
 assert.deepEqual(await rpc(daddy,'jw_v2_history_read',{p_family:family,p_revision:2}),built);
 console.log('Actual anonymous authentication, enrollment, access denial, transactional saves, shared reward and non-destructive historical recovery PASS');
+// Explicit synthetic migration rehearsal using a revision that contains real construction.
+const source=structuredClone(built);
+source.questStage=2;source.goals={wood:8,build:12,explore:0,diamond:0,portal:0};source.achievements=['Forest Expedition'];
+source.realmArchive={version:1,baseSeed:42,realms:{1:{seed:43,world:structuredClone(world.world),surface:world.surface.slice(),players:[{x:40,y:40},{x:80,y:40}]}}};
+assert.equal(await rpc(daddy,'jw_v2_save',{...args,p_operation:randomUUID(),p_revision:3,p_world:source}),4);
+const plan=rehearseLegacyMigration(source);assert.equal(verifyMigration(plan),true);
+assert.equal(await rpc(daddy,'jw_v2_save',{...args,p_operation:randomUUID(),p_revision:4,p_world:plan.candidate}),5);
+const migrated=await rpc(jozef,'jw_v2_read',{p_family:family});assert.deepEqual(migrated.world,plan.candidate);
+assert.deepEqual(await rpc(daddy,'jw_v2_history_read',{p_family:family,p_revision:4}),source);
+assert.equal((await rpc(jozef,'jw_v2_progress',{p_family:family})).xp,50);
+assert.equal(await rpc(daddy,'jw_v2_save',{...args,p_operation:randomUUID(),p_revision:5,p_world:source}),6);
+assert.deepEqual((await rpc(jozef,'jw_v2_read',{p_family:family})).world,source);
+assert.deepEqual(await rpc(daddy,'jw_v2_history_read',{p_family:family,p_revision:5}),plan.candidate);
+assert.equal((await rpc(jozef,'jw_v2_progress',{p_family:family})).xp,50);
+console.log('Actual synthetic 180x72 to 280x110 migration and non-destructive rollback with realm archive and reward preservation PASS');
 const sockets=[];
 async function socket(token){
  const url=new URL('/realtime/v1/websocket',base);url.protocol='ws:';url.searchParams.set('apikey',key);url.searchParams.set('vsn','1.0.0');
