@@ -121,3 +121,12 @@ Run 47561981704 successfully started and destroyed the real disposable stack, ap
 2. Finish full replacement integration, test active old socket rotation and legitimate partner refresh, private-only tenant configuration and device replacement UX. No production invite issuance or migration.
 3. Rehearse migration into actual engine, reconcile original historical backup formats and external progression with approved offline exports; preserve all legacy source records; verify rollback and release procedure. Current conversion is synthetic and manual, not an approved production cutover.
 4. Continue typed gameplay operations beyond basic crafts; inventory/depot/terrain concurrent conflicts remain conservative holds. Extend Forest Camp into actual production orders, NPC jobs, trade, progression, more structures and shared civilization; require behavioral evidence before claiming completion.
+
+
+## Production release authorization — 2026-12-05
+
+User explicitly requested production changes. Authorization is recorded; prior verification and data-preservation gates still apply. Candidate 9cb5d51 passed secure local service, isolated DB/client contracts, Block World (including Forest Camp), HQ, Prime offline, visual, family backup and Versus workflows; Arena/publish remained running at review. [Block World results](https://github.com/harbourviewcompany-create/jozefs-world/actions/runs/47576370827) show both 320px and 390px WebKit measured without crashes on this run, but 390px p95 equivalent 25.6 FPS remains under 30 FPS target. Physical two-device sign-off is not available. No live DB copy, migration, invite issuance, merge or deployment.
+
+Production artifact hardening: omit database/recovery SQL, server source, engineering register, runner artifacts, node_modules and server configuration from Pages output; fail staging if SQL or environment files appear; add release-sha.txt for exact deployed source identification. This reduces unnecessary static serving, not public repository visibility. Isolated publishing preflight and unit test must verify the modified workflow. No secure schema is applied by static Pages publication.
+
+**Remaining release gate:** exact candidate full CI, physical device evidence, hosted private-only settings and data-preserving migration/rollback with explicit scoped approval. Static site release and secure DB cutover must be treated separately.

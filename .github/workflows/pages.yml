@@ -80,10 +80,21 @@ jobs:
         run: |
           mkdir -p _site/prime
           rsync -a --exclude '.git' --exclude '_site' --exclude 'prime' \
-            --exclude '.github' --exclude 'tests' --exclude 'scripts' ./ _site/
+            --exclude '.github' --exclude 'tests' --exclude 'scripts' \
+            --exclude '/supabase/' --exclude '/multiplayer-server/' \
+            --exclude '/artifacts/' --exclude 'node_modules/' --exclude '.gitignore' \
+            --exclude '/render.yaml' --exclude '/MASTER_ENGINEERING_REGISTER.md' \
+            --exclude '/FRONTIER-LAUNCH-GATES.md' --exclude '/STUDIO-QUALITY-STANDARD.md' \
+            --exclude '/VISUAL-REDESIGN-ROADMAP.md' ./ _site/
           cp -R prime/dist/. _site/prime/
           test -s _site/prime/index.html
           test -s _site/prime/neon.html
+          test ! -e _site/supabase
+          test ! -e _site/multiplayer-server
+          test ! -e _site/MASTER_ENGINEERING_REGISTER.md
+          test ! -e _site/render.yaml
+          if find _site -type f \( -name '*.sql' -o -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then echo 'Non-runtime database or environment file in release artifact'; exit 1; fi
+          printf '%s\n' "$GITHUB_SHA" > _site/release-sha.txt
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
