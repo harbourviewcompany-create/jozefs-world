@@ -11,6 +11,17 @@ on:
       - 'site-*.css'
       - 'tests/visual-regression-2026.cjs'
       - '.github/workflows/visual-regression-2026.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'world.html'
+      - 'index.html'
+      - 'world-core*'
+      - 'versus*'
+      - 'family-navigation-2026.*'
+      - 'site-*.css'
+      - 'tests/visual-regression-2026.cjs'
+      - '.github/workflows/visual-regression-2026.yml'
   workflow_dispatch:
 permissions:
   contents: read
