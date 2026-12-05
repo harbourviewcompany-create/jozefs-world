@@ -3,7 +3,8 @@
 export function createLocalProtocolClient({url,key}){
  const base=new URL(url);
  if(base.protocol!=='http:'||!['127.0.0.1','localhost'].includes(base.hostname))throw Error('Refusing non-local test service');
- let session=null;
+ const sessionKey='jw-test-auth:'+base.origin;
+ let session=null;try{session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');}catch(_){}
  async function request(path,body,token=session?.access_token){
   const response=await fetch(new URL(path,base),{method:body===undefined?'GET':'POST',headers:{apikey:key,Authorization:'Bearer '+(token||key),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
   let value;try{value=await response.json();}catch{value=null;}
@@ -12,7 +13,7 @@ export function createLocalProtocolClient({url,key}){
  const auth={
   getSession:async()=>({data:{session}}),
   getUser:async()=>{const r=await request('/auth/v1/user');return r.error?r:{data:{user:r.data}};},
-  signInAnonymously:async()=>{const r=await request('/auth/v1/signup',{data:{test:true}},null);if(r.error)return r;session={access_token:r.data.access_token,user:r.data.user};return {data:{session}};}
+  signInAnonymously:async()=>{const r=await request('/auth/v1/signup',{data:{test:true}},null);if(r.error)return r;session={access_token:r.data.access_token,user:r.data.user};sessionStorage.setItem(sessionKey,JSON.stringify(session));return {data:{session}};}
  };
  function channel(name,options){
   const topic='realtime:'+name,handlers=[],requests=new Map();let ws=null,serial=0,joinRef=null,closed=false;

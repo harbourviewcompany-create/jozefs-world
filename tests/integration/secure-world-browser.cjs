@@ -26,14 +26,8 @@ const server=http.createServer((req,res)=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch();const errors=[],forbidden=[];
  try{
-  async function device(token,role){
-   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});
-   const page=await context.newPage();
-   await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==origin&&u.origin!==api.origin)return route.abort();if(/peerjs|block-world-cloud\.js|family-cloud-config|block_world_open/.test(u.pathname)){forbidden.push(u.pathname);return route.abort();}return route.continue();});
-   page.on('pageerror',e=>errors.push(e.message));
-   await page.goto(origin+'/secure-test.html',{waitUntil:'domcontentloaded'});
-   await page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
-   const state=await page.evaluate(async({url,key,token})=>{
+  async function bootstrap(page,token){
+   return page.evaluate(async({url,key,token})=>{
     const [{createLocalProtocolClient},{createSecureWorldClient},{createSecureGameSession}]=await Promise.all([
      import('/tests/integration/local-protocol-client.mjs'),import('/src/secure-world-client.mjs'),import('/src/secure-game-session.mjs')]);
     const db=createLocalProtocolClient({url,key}),client=createSecureWorldClient({db,storage:localStorage,namespace:'jw-browser-test'});
@@ -42,6 +36,15 @@ const server=http.createServer((req,res)=>{
      onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});
     window.__secureTest={client,session};return session.start({invitation:token});
    },{url:api.origin,key,token});
+  }
+  async function device(token,role){
+   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});
+   const page=await context.newPage();
+   await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==origin&&u.origin!==api.origin)return route.abort();if(/peerjs|block-world-cloud\.js|family-cloud-config|block_world_open/.test(u.pathname)){forbidden.push(u.pathname);return route.abort();}return route.continue();});
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(origin+'/secure-test.html',{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
+   const state=await bootstrap(page,token);
    assert.equal(state.identity.player,role);return {page,context,state};
   }
   const daddy=await device('c'.repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
@@ -68,10 +71,35 @@ const server=http.createServer((req,res)=>{
   await daddy.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
   await jozef.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
   assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
+  // Force a server-committed save with a lost response and a later local edit.
+  // The browser must recover both from storage after a reload.
+  let committed,allowAbort;
+  const commitObserved=new Promise(resolve=>{committed=resolve;});
+  const abortGate=new Promise(resolve=>{allowAbort=resolve;});
+  const saveRoute='**/rest/v1/rpc/jw_v2_save';
+  const intercept=async route=>{
+   const response=await route.fetch();committed(response.ok());await abortGate;await route.abort('failed');
+  };
+  await daddy.page.route(saveRoute,intercept,{times:1});
+  const saving=daddy.page.evaluate(()=>__secureTest.session.tick());
+  const ok=await Promise.race([commitObserved,new Promise((_,reject)=>setTimeout(()=>reject(Error('Save interception timeout')),15000))]);
+  assert.equal(ok,true,'first save reached server');
+  const later=await pick(daddy.page,0);
+  await daddy.page.evaluate(p=>BlockWorld2D.action(0,'place',p,8),later);
+  await daddy.page.waitForFunction(p=>__secureTest.client.draft()?.world.world[p.y][p.x]===8,later,{timeout:15000});
+  allowAbort();assert.equal(await saving,'held');
+  assert.equal(await daddy.page.evaluate(()=>__secureTest.client.hasRecovery()),true);
+  await daddy.page.reload({waitUntil:'domcontentloaded'});
+  await daddy.page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
+  const resumed=await bootstrap(daddy.page,null);assert.equal(resumed.mode,'host');
+  await daddy.page.waitForFunction(p=>BlockWorld2D.getWorld().world[p.y][p.x]===8,later,{timeout:15000});
+  await jozef.page.waitForFunction(p=>BlockWorld2D.getWorld().world[p.y][p.x]===8,later,{timeout:45000});
+  assert.equal(await daddy.page.evaluate(()=>__secureTest.client.hasRecovery()),false);
+  console.log('Actual browser lost-response, subsequent edit and reload recovery PASS');
   await daddy.page.evaluate(()=>__secureTest.session.stop());
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
-  assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);
+  assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
   await jozef.page.evaluate(()=>__secureTest.session.stop());
   assert.deepEqual(forbidden,[],'legacy network must not be requested');assert.deepEqual(errors,[],'browser exceptions');
