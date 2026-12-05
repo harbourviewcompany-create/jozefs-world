@@ -103,6 +103,8 @@ function tile(id){
 /* Adjacent soil and rock form seamless autotiled surfaces. Decorative variations
    are cached by material, exposed edges, and deterministic position variants. */
 const terrainCache=new Map();
+// One bounded atlas instead of hundreds of independent backing surfaces.
+const ATLAS_SIZE=512, ATLAS_SLOTS=256;let terrainAtlas=null,terrainContext=null,terrainFallbacks=0;
 let quality='cinematic';
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // One quality controller in the game UI coordinates backing resolution and art effects.
@@ -120,8 +122,10 @@ function terrain(world,id,x,y){
  const variant=Math.floor(hash(x,y,id+801)*3);
  const k=id+':'+joins+':'+variant;
  if(terrainCache.has(k))return terrainCache.get(k);
- const c=document.createElement('canvas');c.width=c.height=32;
- const g=c.getContext('2d');if(!g)return tile(id);
+ if(!terrainAtlas){terrainAtlas=document.createElement('canvas');terrainAtlas.width=terrainAtlas.height=ATLAS_SIZE;terrainContext=terrainAtlas.getContext('2d');}
+ if(!terrainContext||terrainCache.size>=ATLAS_SLOTS){terrainFallbacks++;return {canvas:tile(id),sx:0,sy:0};}
+ const slot=terrainCache.size,sx=(slot%16)*32,sy=Math.floor(slot/16)*32,g=terrainContext;
+ g.save();g.translate(sx,sy);g.beginPath();g.rect(0,0,32,32);g.clip();
  g.drawImage(tile(id),0,0);
  // Remove repeated cube outlines only on joined sides.
  const main=[1,2].includes(id)?['#81512f','#9e6a42','#7d4d31'][variant]:
@@ -157,9 +161,9 @@ function terrain(world,id,x,y){
   if(variant===1){rect(g,5,8,6,2,'#54382880');rect(g,11,9,2,7,'#54382860');}
   if(variant===2){rect(g,20,18,7,2,'#c7986580');}
  }
- if(terrainCache.size>1200)terrainCache.clear();
- terrainCache.set(k,c);return c;
+ g.restore();const frame={canvas:terrainAtlas,sx,sy};terrainCache.set(k,frame);return frame;
 }
+function drawTerrain(g,world,id,x,y,dx,dy,size){const frame=terrain(world,id,x,y);g.drawImage(frame.canvas,frame.sx,frame.sy,32,32,dx,dy,size,size);}
 function setQuality(v){
  quality=v==='balanced'?'balanced':'cinematic';
 }
@@ -630,5 +634,5 @@ function foreground(g,o){
  g.fillStyle=vig;g.fillRect(0,0,w,h);
  g.restore();
 }
-window.BlockWorldArt=Object.freeze({tile,terrain,setQuality,getQuality:()=>quality,renderStats:()=>({backdropRenders}),background,caveBackdrop,embellish,character,creature,foreground});
+window.BlockWorldArt=Object.freeze({tile,terrain,setQuality,getQuality:()=>quality,renderStats:()=>({backdropRenders,terrainAtlasSlots:terrainCache.size,terrainFallbacks,terrainAtlasPixels:terrainAtlas?ATLAS_SIZE*ATLAS_SIZE:0}),drawTerrain,background,caveBackdrop,embellish,character,creature,foreground});
 })();

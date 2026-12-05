@@ -34,7 +34,7 @@ async function sample(engine,viewport){
    const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0).sort((a,b)=>a-b);
    return {deltas,quality:metrics.quality,dpr:metrics.dpr,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
     heapBytes:performance.memory?.usedJSHeapSize??null,
-    canvasCount:document.querySelectorAll('canvas').length,visibility:document.visibilityState,health:document.getElementById('health')?.textContent};
+    canvasCount:document.querySelectorAll('canvas').length,art:window.BlockWorldArt?.renderStats?.(),visibility:document.visibilityState,health:document.getElementById('health')?.textContent};
   });
   // Keep zero-frame runs inconclusive so the existing bounded retries can run.
   // Final release gate still rejects every unmeasured viewport.
@@ -45,7 +45,7 @@ async function sample(engine,viewport){
   const result={engine:engine.name(),viewport,loadMs:startupMs,quality:data.quality,renderDpr:data.dpr,
    frameSamples:data.deltas.length,medianFrameMs:p50===null?null:+p50.toFixed(2),
    p95FrameMs:p95===null?null:+p95.toFixed(2),estimatedMedianFps:p50===null?null:+(1000/p50).toFixed(1),
-   estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,meets30FpsTarget:enoughFrames&&p95<=1000/30,
+   estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,canvasCount:data.canvasCount,art:data.art,meets30FpsTarget:enoughFrames&&p95<=1000/30,
    horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors};
   assert.ok(result.horizontalOverflowPx<=1,'mobile viewport overflow');
   if(!enoughFrames)console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');

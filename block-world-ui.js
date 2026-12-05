@@ -28,7 +28,8 @@ if(typeof MutationObserver==='function'){
 }
 // Graphics preset is entirely client-side and doesn't touch player/world saves.
 const QUALKEY='jozefs-block-visual-quality-v1';
-let qualityPref='auto',qualityFrames=0,qualityStart=0,qualityResolved=false;
+const mobileWebKit=/AppleWebKit/.test(navigator.userAgent||'')&&!/Chrome|Chromium|Edg/.test(navigator.userAgent||'')&&(window.innerWidth||800)<=500;
+let qualityPref='auto',qualityFrames=0,qualityStart=0,qualityResolved=mobileWebKit;
 try{const stored=localStorage.getItem(QUALKEY);if(['auto','cinematic','balanced'].includes(stored))qualityPref=stored;}catch(_){}
 const reduceMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const qualityButton=document.createElement('button');
@@ -43,7 +44,7 @@ function applyQuality(){
 }
 qualityButton.addEventListener('click',()=>{
  qualityPref=qualityPref==='auto'?'cinematic':qualityPref==='cinematic'?'balanced':'auto';
- qualityFrames=0;qualityStart=0;qualityResolved=false;
+ qualityFrames=0;qualityStart=0;qualityResolved=mobileWebKit;
  try{localStorage.setItem(QUALKEY,qualityPref);}catch(_){}
  applyQuality();
 });

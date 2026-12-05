@@ -12,7 +12,8 @@ const colors=['#000','#6ab553','#936039','#7c8994','#805231','#43834c','#e3c77d'
 const solid=id=>id!==0&&id!==5&&id!==13&&id!==46&&id!==48;
 const blockable=[1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,20,21,22,23,24,32,33,34,35,36,37,38,39,46,47,48,49,50,51,60,61,62];
 const hotItems=[2,3,4,7,8,46,47,51];
-let cssW=0,cssH=0,dpr=1,renderQuality='cinematic',renderedFrames=[],world=[],surface=[],creative=true,active=0,selected=2;
+const constrainedWebKit=()=>/AppleWebKit/.test(navigator.userAgent||'')&&!/Chrome|Chromium|Edg/.test(navigator.userAgent||'')&&(window.innerWidth||800)<=500;
+let cssW=0,cssH=0,dpr=1,renderQuality=constrainedWebKit()?'balanced':'cinematic',renderedFrames=[],world=[],surface=[],creative=true,active=0,selected=2;
 let focus=null,camX=0,camY=0,clock=0,ticks=0,dirty=false,saveTimer=0,constructionProject=null;
 let creativeFlight=false,flightDown=false,survivalTimer=0,discoveredBiomes=new Set(),craftOperations=[];
 let treasureClaims={},bossDefeated=false,creativeBrush=1,creativeMaterial=2;
@@ -362,16 +363,20 @@ function combatDraw(){
  ctx.restore();
 }
 function playerSwitch(){if(['Daddy','Jozef'].includes(localStorage.getItem('jw2d-family-role-v4'))){say('You are playing as '+localStorage.getItem('jw2d-family-role-v4')+' · change player from Menu');return;}if(window.BlockWorld2D?.connected?.()){say('Each device has its own player');return;}active=1-active;focus=null;dirty=true;renderHotbar();queueSave();say('Playing as '+players[active].name);}
+let hotbarLayout='',hotbarSlots=[];
 function renderHotbar(){
- const bar=$('hotbar');bar.replaceChildren();const ids=hotItems.includes(selected)?hotItems:[selected,...hotItems.slice(0,7)];
+ const bar=$('hotbar');const ids=hotItems.includes(selected)?hotItems:[selected,...hotItems.slice(0,7)];
+ const layout=ids.join(',')+':'+creative;
+ if(layout!==hotbarLayout){hotbarLayout=layout;bar.replaceChildren();hotbarSlots=[];
  ids.forEach((id,k)=>{
   const slot=document.createElement('button');slot.className='slot'+(selected===id?' selected':'');slot.type='button';slot.title=names[id];slot.setAttribute('aria-label','Select '+names[id]);slot.setAttribute('aria-pressed',selected===id?'true':'false');
   const img=document.createElement('canvas');img.width=img.height=32;img.getContext('2d').drawImage(tex(id),0,0);
   slot.appendChild(img);
-  if(!creative){const count=document.createElement('span');count.className='count';count.textContent=players[active].inventory[id]||'0';slot.appendChild(count);}
+  let count=null;if(!creative){count=document.createElement('span');count.className='count';slot.appendChild(count);}
   slot.addEventListener('click',()=>{selected=id;focus=null;queueSave();renderHotbar();});
-  bar.appendChild(slot);
- });
+  bar.appendChild(slot);hotbarSlots.push({slot,count,id});
+ });}
+ for(const {slot,count,id} of hotbarSlots){const chosen=selected===id;slot.className='slot'+(chosen?' selected':'');slot.setAttribute('aria-pressed',String(chosen));if(count){const value=String(players[active].inventory[id]||0);if(count.textContent!==value)count.textContent=value;}}
  $('mode').textContent=creative?'CREATIVE':'SURVIVAL';
  const modeChoice=$('bw-mode-choice');if(modeChoice)modeChoice.value=creative?'creative':'survival';
  const modeDescription=$('bw-mode-description');if(modeDescription)modeDescription.textContent=creative?'Unlimited building materials. Explore and build freely.':'Mine resources, craft supplies and survive environmental hazards.';
@@ -451,8 +456,8 @@ function draw(){
  const sy=Math.max(0,Math.floor(camY/TILE)-1),ey=Math.min(H,Math.ceil((camY+viewH)/TILE)+1);
  for(let y=sy;y<ey;y++)for(let x=sx;x<ex;x++){
   const id=world[y][x];if(!id)continue;
-  const texture=window.BlockWorldArt?.terrain?.(world,id,x,y)||tex(id);
-  ctx.drawImage(texture,Math.round(x*TILE-camX),Math.round(y*TILE-camY),TILE+1,TILE+1);
+  const dx=Math.round(x*TILE-camX),dy=Math.round(y*TILE-camY);
+  if(window.BlockWorldArt?.drawTerrain)window.BlockWorldArt.drawTerrain(ctx,world,id,x,y,dx,dy,TILE+1);else ctx.drawImage(window.BlockWorldArt?.terrain?.(world,id,x,y)||tex(id),dx,dy,TILE+1,TILE+1);
  }
  drawSportsEntrances();
  const project=window.JWConstruction?.assess(constructionProject,{world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0});
