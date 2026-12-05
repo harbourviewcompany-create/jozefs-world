@@ -52,3 +52,22 @@ test('reconciliation retries idempotently before rebasing and preserves coupled 
 test('secure relay delivers chunked full snapshot only after reassembly',async()=>{const f=fixture();await f.api.connect({invitation});const received=[];const relay=await f.api.openRelay(m=>received.push(m));const message={t:'world',w:{tiles:'🌲'.repeat(20000)}};await relay.send(message);const frames=f.calls.filter(c=>c[0]==='relay').map(c=>c[1].payload);assert.ok(frames.length>1);for(const payload of frames.reverse())f.channels[1].handler({payload});for(let i=0;i<100&&!received.length;i++)await new Promise(r=>setTimeout(r,5));assert.deepEqual(received,[message]);});
 
 test('lease release is guarded by the durable save journal',async()=>{const f=fixture({failSave:true});await f.api.connect({invitation});await assert.rejects(f.api.save({tiles:1}));await assert.rejects(f.api.release(),/Pending save/);assert.ok(!f.calls.some(c=>c[0]==='jw_v2_release'));await f.api.save();assert.equal(await f.api.release(),true);});
+
+test('a later durable draft survives a lost response and reload without replacing the immutable operation',async()=>{
+ const world={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[{x:40,y:40,inventory:{7:10},health:100},{x:80,y:40,inventory:{7:10},health:100}]};
+ let remote=structuredClone(world),revision=1,fail=true,serial=90;const operations=new Map();
+ const f=fixture({hasSession:true,enrolled:true}),rpc=f.db.rpc;
+ f.db.rpc=async(name,args)=>{
+  if(name==='jw_v2_read')return {data:{world:remote,revision,player:'Daddy'}};
+  if(name==='jw_v2_save'){if(operations.has(args.p_operation))return {data:operations.get(args.p_operation)};if(args.p_revision!==revision)return {error:{code:'40001'}};remote=structuredClone(args.p_world);operations.set(args.p_operation,++revision);if(fail){fail=false;return {error:{code:'NETWORK'}};}return {data:revision};}
+  return rpc(name,args);
+ };
+ const storage={getItem:k=>f.store.get(k)??null,setItem:(k,v)=>f.store.set(k,v),removeItem:k=>f.store.delete(k)};
+ const make=()=>createSecureWorldClient({db:f.db,storage,randomUUID:()=> '00000000-0000-4000-8000-'+String(++serial).padStart(12,'0')});
+ const a=make();await a.connect();const first=structuredClone(world);first.world[40][10]=7;first.players[0].inventory[7]=9;
+ a.stageDraft(first);await assert.rejects(a.save(first));const original=a.pending().operation;
+ const later=structuredClone(first);later.world[40][11]=7;later.players[0].inventory[7]=8;a.stageDraft(later);
+ assert.equal(a.pending().operation,original);assert.equal(a.draft().world.players[0].inventory[7],8);
+ const b=make();await b.connect();assert.equal(b.hasRecovery(),true);const result=await b.recoverDraft();
+ assert.equal(result.status,'rebased');assert.equal(remote.world[40][10],7);assert.equal(remote.world[40][11],7);assert.equal(remote.players[0].inventory[7],8);assert.equal(revision,3);assert.equal(b.hasRecovery(),false);
+});

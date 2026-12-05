@@ -153,7 +153,8 @@ function save(){
  try{localStorage.setItem(KEY,JSON.stringify({version:4,world,creative,selected,active,treasureClaims,bossDefeated,guardian,constructionProject,players:players.map(p=>({x:p.x,y:p.y,facing:p.facing,inventory:p.inventory,hunger:p.hunger,weapon:p.weapon,armor:p.armor}))}));dirty=false;$('save').textContent='Saved ✓';setTimeout(()=>$('save').textContent='Save',1100);}
  catch(err){say('Storage full: progress could not be saved',4000);}
 }
-function queueSave(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(save,1700);}
+let durableNotificationQueued=false;
+function queueSave(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(save,1700);if(window.BlockWorld2D?.onDurableChange&&!durableNotificationQueued){durableNotificationQueued=true;Promise.resolve().then(()=>{durableNotificationQueued=false;window.BlockWorld2D?.onDurableChange?.();});}}
 function collision(p,x,y){
  if(x<0||x+p.w>W*TILE||y+p.h>H*TILE)return true;
  const x0=Math.floor((x+.5)/TILE),x1=Math.floor((x+p.w-.5)/TILE),y0=Math.floor((y+.5)/TILE),y1=Math.floor((y+p.h-.5)/TILE);
@@ -1158,7 +1159,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
  const API={
   remoteInput:{left:false,right:false,jump:false},
   isHost:()=>false,isGuest:()=>false,connected:()=>false,
-  onBlockChanged:null,onFrame:null,requestAction:null,
+  onBlockChanged:null,onDurableChange:null,onFrame:null,requestAction:null,
   setRenderQuality:level=>{if(!['cinematic','balanced'].includes(level)||level===renderQuality)return;renderQuality=level;resize();},
   renderMetrics:()=>({frames:renderedFrames.slice(),dpr,quality:renderQuality}),
   resetRenderMetrics:()=>{renderedFrames=[];},

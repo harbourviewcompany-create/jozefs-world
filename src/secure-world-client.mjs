@@ -14,6 +14,22 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
  function put(key,value){storage.setItem(key,JSON.stringify(value));}
  function requireIdentity(){if(!identity)throw Error('Device not enrolled');return identity;}
  const journalKey=()=>{const i=requireIdentity();return namespace+':pending:'+i.family+':'+i.uid;};
+ const draftKey=()=>journalKey()+':draft';
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ function draft(){return get(draftKey());}
+ function stageDraft(world){
+  requireIdentity();if(!world||!rev(localRevision))throw Error('World not ready');
+  const pending=get(journalKey()),previous=draft();
+  // A later checkpoint is a descendant of the in-flight snapshot, never a new
+  // baseline inferred from a subsequent server read.
+  const base=pending?pending.world:previous?previous.base:baseWorld;
+  if(previous&&same(previous.world,world)&&same(previous.base,base))return previous;
+  const value={base:clone(base),world:clone(world),at:Date.now()};
+  put(draftKey(),value);return value;
+ }
+ function hasRecovery(){return !!(get(journalKey())||draft());}
+ function clearMatchingDraft(world){const d=draft();if(d&&same(d.world,world))storage.removeItem(draftKey());}
  async function rpc(name,args){return unwrap(await db.rpc(name,args));}
  async function closeRelay(){relayEpoch++;ready=false;const old=channels;channels=[];await Promise.allSettled(old.map(c=>db.removeChannel(c)));}
  async function connect({invitation=null,captchaToken}={}){
@@ -49,7 +65,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   localRevision=data.revision;baseWorld=data.world===null?null:JSON.parse(JSON.stringify(data.world));return {...data,pending:get(journalKey())};
  }
  async function claim(){return (await rpc('jw_v2_claim',{p_family:requireIdentity().family}))===true;}
- async function release(){if(saveBusy||get(journalKey()))throw Error('Pending save must finish before lease release');return (await rpc('jw_v2_release',{p_family:requireIdentity().family}))===true;}
+ async function release(){if(saveBusy||hasRecovery())throw Error('Pending save must finish before lease release');return (await rpc('jw_v2_release',{p_family:requireIdentity().family}))===true;}
  async function save(world){
   requireIdentity();if(saveBusy)throw Error('Save already in progress');
   const key=journalKey();let pending=get(key);
@@ -64,7 +80,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   try{
    const result=await rpc('jw_v2_save',{p_family:identity.family,p_operation:pending.operation,p_revision:pending.revision,p_world:pending.world});
    if(!rev(result)||result!==pending.revision+1)throw Error('Unexpected save revision');
-   if(result>=localRevision){localRevision=result;baseWorld=JSON.parse(JSON.stringify(pending.world));}storage.removeItem(key);return result;
+   if(result>=localRevision){localRevision=result;baseWorld=JSON.parse(JSON.stringify(pending.world));}storage.removeItem(key);clearMatchingDraft(pending.world);return result;
   }finally{saveBusy=false;}
  }
  // Retry the exact operation first: a lost response may mean it already committed.
@@ -81,6 +97,26 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
   if(!validId(replacement.operation)||replacement.operation===old.operation)throw Error('New operation identifier required');
   put(key,replacement);
   return {status:'rebased',revision:await save(),world:plan.world};
+ }
+ // Recover the older immutable operation before applying the later durable draft.
+ async function recoverDraft(){
+  requireIdentity();if(saveBusy)throw Error('Save already in progress');
+  if(get(journalKey())){
+   const result=await reconcilePending();
+   if(result.status==='conflict')return result;
+  }
+  const d=draft();if(!d)return {status:'saved'};
+  const remote=await read();
+  // Exact equality with a recorded draft is safe only as an observed snapshot,
+  // not as proof of arbitrary duplicate gameplay events.
+  if(same(d.world,remote.world)){clearMatchingDraft(d.world);return {status:'saved',revision:remote.revision,world:remote.world};}
+  const plan=d.base===null&&remote.world===null?{status:'rebase',world:d.world}:reconcileWorld(d.base,d.world,remote.world);
+  if(plan.status==='conflict')return {...plan,revision:remote.revision};
+  if(plan.status==='remote'){clearMatchingDraft(d.world);return {status:'remote',revision:remote.revision,world:remote.world};}
+  // Save an immutable operation first; keep the draft until that operation is acknowledged.
+  const revision=await save(plan.world);
+  clearMatchingDraft(d.world);
+  return {status:'rebased',revision,world:plan.world};
  }
  async function progress(){const i=requireIdentity();const value=await rpc('jw_v2_progress',{p_family:i.family});if(!value||!rev(value.xp)||!rev(value.stars)||typeof value.completed!=='object'||!value.completed)throw Error('Invalid progression response');return value;}
  async function award(achievement){if(typeof achievement!=='string'||!/^[a-z0-9:_-]{1,80}$/.test(achievement))throw Error('Invalid achievement');const i=requireIdentity();const added=await rpc('jw_v2_award',{p_family:i.family,p_achievement:achievement});if(typeof added!=='boolean')throw Error('Invalid award response');return {added,progress:await progress()};}
@@ -114,5 +150,5 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
    return true;
   },connected:()=>ready&&channels.includes(own),close:closeRelay};
  }
- return {connect,read,claim,release,save,pending,reconcilePending,progress,award,openRelay,closeRelay};
+ return {connect,read,claim,release,save,pending,reconcilePending,stageDraft,draft,hasRecovery,recoverDraft,progress,award,openRelay,closeRelay};
 }
