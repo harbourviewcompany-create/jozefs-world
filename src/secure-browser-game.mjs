@@ -2,7 +2,8 @@
 // No implicit legacy room fallback, no credentials in the URL or page markup.
 import {createSecureWorldClient} from './secure-world-client.mjs';
 import {createSecureGameSession} from './secure-game-session.mjs';
-export function createSecureBrowserGame({createClient,url,publishableKey,game,coop,storage,installRelay,setPlayer,onStatus,namespace='jw-secure-v2'}){
+import {mountSecureRecovery} from './secure-recovery-panel.mjs';
+export function createSecureBrowserGame({createClient,url,publishableKey,game,coop,storage,installRelay,setPlayer,onStatus,namespace='jw-secure-v2',recoveryRoot=null,intervalMs=5000}){
  if(typeof createClient!=='function'||!storage||!game||!coop)throw Error('Explicit secure browser dependencies required');
  const endpoint=new URL(url);
  const local=endpoint.protocol==='http:'&&['localhost','127.0.0.1'].includes(endpoint.hostname);
@@ -14,5 +15,14 @@ export function createSecureBrowserGame({createClient,url,publishableKey,game,co
  const db=createClient(endpoint.origin,publishableKey,{auth:{storage,storageKey:namespace+':auth:'+endpoint.origin,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
  const client=createSecureWorldClient({db,storage,namespace});
  const session=createSecureGameSession({client,game,coop,setPlayer,installRelay,onStatus});
- return {client,session,db};
+ const recovery=recoveryRoot?mountSecureRecovery({root:recoveryRoot,client,session}):null;
+ let timer=null,inFlight=null,active=false;
+ const run=()=>{if(!active||inFlight)return inFlight;inFlight=session.tick().catch(()=>{}).finally(()=>{inFlight=null;});return inFlight;};
+ const wake=()=>{if(!document.hidden)run();};
+ const checkpoint=()=>session.checkpoint();
+ function startLifecycle(){if(active)return;active=true;timer=setInterval(run,Math.max(1000,Math.min(10000,Number(intervalMs)||5000)));document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);window.addEventListener('pagehide',checkpoint);}
+ async function stopLifecycle(){active=false;clearInterval(timer);timer=null;document.removeEventListener('visibilitychange',wake);window.removeEventListener('online',wake);window.removeEventListener('pagehide',checkpoint);if(inFlight)await inFlight;}
+ async function start(options){const result=await session.start(options);startLifecycle();return result;}
+ async function stop(){await stopLifecycle();try{await session.stop();}catch(error){startLifecycle();throw error;}}
+ return {client,session,db,recovery,start,stop,startLifecycle,stopLifecycle};
 }

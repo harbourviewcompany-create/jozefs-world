@@ -12,6 +12,7 @@ const original=fs.readFileSync(path.join(root,'block-world.html'),'utf8');
 // Keep the real game markup/styles and load only the candidate game engines.
 const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace('</body>',[
  '<script>window.JWSecureOnly=true;</script>',
+ ...(sdk?['<section id="secure-recovery-root" style="position:fixed;bottom:8px;right:8px;z-index:999;background:#10243b;color:white;max-width:340px;padding:8px"></section>']:[]),
  ...(sdk?['<script src="/secure-sdk.js"></script>']:[]),
  '<script src="/block-world-art-engine.js"></script>',
  '<script src="/block-world-construction.js"></script>',
@@ -33,7 +34,7 @@ const server=http.createServer((req,res)=>{
  try{
   async function bootstrap(page,token){
    return page.evaluate(async({url,key,token,sdk})=>{
-    if(sdk){const {createSecureBrowserGame}=await import('/src/secure-browser-game.mjs');const instance=createSecureBrowserGame({createClient:window.supabase?.createClient,url,publishableKey:key,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-sdk-test',setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});window.__secureTest=instance;return instance.session.start({invitation:token});}
+    if(sdk){const {createSecureBrowserGame}=await import('/src/secure-browser-game.mjs');const instance=createSecureBrowserGame({createClient:window.supabase?.createClient,url,publishableKey:key,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-sdk-test',recoveryRoot:document.getElementById('secure-recovery-root'),intervalMs:1500,setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});window.__secureTest=instance;return instance.session.start({invitation:token});}
     const [{createLocalProtocolClient},{createSecureWorldClient},{createSecureGameSession}]=await Promise.all([
      import('/tests/integration/local-protocol-client.mjs'),import('/src/secure-world-client.mjs'),import('/src/secure-game-session.mjs')]);
     const db=createLocalProtocolClient({url,key}),client=createSecureWorldClient({db,storage:localStorage,namespace:'jw-browser-test'});
@@ -113,11 +114,20 @@ const server=http.createServer((req,res)=>{
    await daddy.page.waitForFunction(b=>BlockWorld2D.getWorld().world[b.y][b.x]===4,b,{timeout:15000});
    console.log('Official SDK persisted authentication and shared-world reload PASS');
   }
-  await daddy.page.evaluate(()=>__secureTest.session.stop());
-  assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');
+  if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
+  else {await daddy.page.evaluate(()=>__secureTest.session.stop());assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');}
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
+  if(sdk){
+   const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');
+   await recovery.getByRole('button',{name:'Restore selected revision'}).waitFor({state:'visible'});
+   const confirm=jozef.page.waitForEvent('dialog');const click=recovery.getByRole('button',{name:'Restore selected revision'}).click();const dialog=await confirm;await dialog.accept();await click;
+   await jozef.page.waitForFunction(()=>document.querySelector('#jw-secure-recovery [role=status]')?.textContent.includes('Restored as new revision'),null,{timeout:20000});
+   const restored=await jozef.page.evaluate(async()=>({current:await __secureTest.client.read(),later:await __secureTest.client.previewVersion(2)}));
+   assert.ok(restored.current.revision>saved.revision);assert.equal(restored.later.world[a.y][a.x],7);assert.equal(restored.later.world[b.y][b.x],4);
+   console.log('Official SDK player-facing historical restore preserves later revision PASS');
+  }
   await jozef.page.evaluate(()=>__secureTest.session.stop());
   assert.deepEqual(forbidden,[],'legacy network must not be requested');assert.deepEqual(errors,[],'browser exceptions');
   console.log((sdk?'Official SDK':'Local protocol')+' secure real-engine two-browser test: enrollment, chunked world, both players build, durable save, graceful host handoff PASS');

@@ -23,6 +23,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   }
   // A previous operation could have committed even if its response was lost.
   // If the journal could not be written, retain the in-memory snapshot and try again before reading the remote world.
+  if(heldWorld&&hasRecovery()&&client.stageDraft)client.stageDraft(heldWorld);
   if(heldWorld&&!hasRecovery())await client.save(heldWorld);
   if(hasRecovery()){
    const resolution=await (client.recoverDraft?.()??client.reconcilePending());
@@ -43,7 +44,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
    // Guest mode prevents local authoritative writes until the lease is obtained.
    coop.automaticJoin();status('connecting');
    await attach();await acquire();return {mode,identity};
-  }catch(error){freeze('Connection failed; existing progress retained');throw error;}
+  }catch(error){freeze('Connection failed; existing progress retained');if(!identity){stopped=true;await client.closeRelay();}throw error;}
   finally{busy=false;}
  }
  async function tick(){
@@ -106,5 +107,5 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   catch(error){freeze('Save before exit interrupted; progress retained');throw error;}
   finally{if(mode!=='held'){stopped=true;installRelay(null);await client.closeRelay();coop.automaticJoin();status('stopped');}busy=false;}
  }
- return {start,tick,stop,inspectHistory,restore,exportRecovery,status:()=>({mode,player:identity?.player??null})};
+ return {start,tick,stop,inspectHistory,restore,exportRecovery,checkpoint,status:()=>({mode,player:identity?.player??null})};
 }

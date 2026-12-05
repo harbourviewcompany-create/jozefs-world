@@ -29,3 +29,5 @@ test('historical restore pauses the world, protects current state and resumes th
  const result=await f.api.restore({revision:3,expectedRevision:5});assert.equal(result.revision,7);assert.deepEqual(f.game.getWorld(),historical);assert.equal(f.api.status().mode,'host');assert.deepEqual(f.events.find(e=>e[0]==='protected')[1],original);
 });
 test('restore cannot replace pending or incompatible snapshots',async()=>{const f=fixture({world:{w:280,h:110}});f.client.revision=()=>5;f.client.previewVersion=async()=>({w:180,h:72});await f.api.start();await assert.rejects(f.api.inspectHistory(2),/migration/);await assert.rejects(f.api.restore({revision:2,expectedRevision:5}),/migration/);assert.equal(f.api.status().mode,'held');assert.equal(f.events.filter(e=>e[0]==='save').length,0);});
+
+test('failed initial enrollment can be retried explicitly',async()=>{const f=fixture();const connect=f.client.connect;f.client.connect=async()=>{throw Error('network unavailable')};await assert.rejects(f.api.start());f.client.connect=connect;assert.equal((await f.api.start()).mode,'host');});

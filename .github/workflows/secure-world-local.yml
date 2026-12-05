@@ -10,6 +10,7 @@ on:
       - 'tests/integration/**'
       - 'src/secure-game-session.mjs'
       - 'src/secure-browser-game.mjs'
+      - 'src/secure-recovery-panel.mjs'
       - 'src/block-world-engine-source.js'
       - 'src/block-world-craft-ops.js'
       - 'src/block-world-art-source.js'
