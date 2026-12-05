@@ -31,3 +31,20 @@ test('storage failure prevents a save from reaching server',async()=>{const f=fi
 test('lost enrollment response recovers server identity without replaying invitation',async()=>{const f=fixture({failEnrollment:true});await assert.rejects(f.api.connect({invitation}));const state=await f.api.connect();assert.equal(state.identity.player,'Daddy');assert.equal(f.calls.filter(c=>c[0]==='jw_v2_enroll').length,1);});
 
 test('shared reward uses enrolled family and server-owned amount',async()=>{const f=fixture();await f.api.connect({invitation});const result=await f.api.award('block:build:cabin');assert.equal(result.progress.xp,50);assert.deepEqual(f.calls.find(c=>c[0]==='jw_v2_award')[1],{p_family:family,p_achievement:'block:build:cabin'});});
+
+test('reconciliation retries idempotently before rebasing and preserves coupled local changes',async()=>{
+ const base={w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[{x:40,y:40,inventory:{7:10},health:100},{x:80,y:40,inventory:{7:10},health:100}]};
+ const local=structuredClone(base);local.world[40][10]=7;local.players[0].inventory[7]=9;
+ const remote=structuredClone(base);remote.players[1].x=100;
+ const f=fixture({hasSession:true,enrolled:true});let revision=1,world=base,attempts=[];
+ const oldRpc=f.db.rpc;f.db.rpc=async(name,args)=>{
+  if(name==='jw_v2_read')return {data:{world,player:'Daddy',revision}};
+  if(name==='jw_v2_save'){attempts.push(structuredClone(args));if(args.p_revision!==revision)return {error:{code:'40001'}};world=args.p_world;revision++;return {data:revision};}
+  return oldRpc(name,args);
+ };
+ let id=30;const api=createSecureWorldClient({db:f.db,storage:{getItem:k=>f.store.get(k)??null,setItem:(k,v)=>f.store.set(k,v),removeItem:k=>f.store.delete(k)},randomUUID:()=> '00000000-0000-4000-8000-'+String(++id).padStart(12,'0')});
+ await api.connect();world=remote;revision=2;
+ await assert.rejects(api.save(local),e=>e.code==='40001');
+ const result=await api.reconcilePending();
+ assert.equal(result.status,'rebased');assert.equal(result.revision,3);assert.equal(world.world[40][10],7);assert.equal(world.players[0].inventory[7],9);assert.deepEqual(attempts[0],attempts[1]);assert.notEqual(attempts[1].p_operation,attempts[2].p_operation);assert.equal(api.pending(),null);
+});

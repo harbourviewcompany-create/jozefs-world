@@ -102,6 +102,7 @@ begin
  if (w,h) not in ((180,72),(280,110)) then return false; end if;
  if jsonb_typeof(p_world->'world') is distinct from 'array' or jsonb_typeof(p_world->'surface') is distinct from 'array' or jsonb_typeof(p_world->'players') is distinct from 'array' then return false; end if;
  if jsonb_array_length(p_world->'world')<>h or jsonb_array_length(p_world->'surface')<>w or jsonb_array_length(p_world->'players')<>2 then return false; end if;
+ if exists(select 1 from jsonb_array_elements(p_world->'surface') as t(v) where jsonb_typeof(v)<>'number' or v::text !~ '^[0-9]{1,3}$' or case when v::text ~ '^[0-9]{1,3}$' then (v::text)::integer>=h else true end) then return false; end if;
  for row_value in select value from jsonb_array_elements(p_world->'world') loop
   if jsonb_typeof(row_value)<>'array' then return false; end if;
   if jsonb_array_length(row_value)<>w then return false; end if;
@@ -110,6 +111,8 @@ begin
  for player_value in select value from jsonb_array_elements(p_world->'players') loop
   if jsonb_typeof(player_value) is distinct from 'object' or jsonb_typeof(player_value->'x') is distinct from 'number' or jsonb_typeof(player_value->'y') is distinct from 'number' or jsonb_typeof(player_value->'inventory') is distinct from 'object' then return false; end if;
   if (player_value->>'x')::numeric<0 or (player_value->>'x')::numeric>=w*40 or (player_value->>'y')::numeric<0 or (player_value->>'y')::numeric>=h*40 then return false; end if;
+  if exists(select 1 from jsonb_each(player_value->'inventory') as t(k,v) where k !~ '^([1-9]|[1-5][0-9]|6[0-2])$' or jsonb_typeof(v)<>'number' or v::text !~ '^[0-9]{1,9}$') then return false; end if;
+  if player_value ? 'health' and (jsonb_typeof(player_value->'health') is distinct from 'number' or case when jsonb_typeof(player_value->'health')='number' then (player_value->>'health')::numeric not between 0 and 100 else true end) then return false; end if;
  end loop;
  return true;
 end $$;
@@ -126,7 +129,7 @@ begin
  select * into op from jw_v2_private.operations where family_id=p_family and operation_id=p_operation;
  if found then
   if op.actor=actor and op.base_revision=p_revision and op.payload_hash=h then return op.result_revision; end if;
-  raise exception 'Operation identity conflict' using errcode='40001';
+  raise exception 'Operation identity conflict' using errcode='23505';
  end if;
  if w.lease_uid is distinct from actor or w.lease_until<=now() then raise exception 'No active lease' using errcode='42501'; end if;
  if w.revision<>p_revision then raise exception 'Revision conflict' using errcode='40001'; end if;

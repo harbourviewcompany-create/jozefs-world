@@ -32,6 +32,9 @@ do $$ begin
  if not public.jw_v2_claim('00000000-0000-4000-8000-000000000001') then raise exception 'claim failed';end if;
  if public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000020',0,public.test_world())<>1 then raise exception 'save failed';end if;
  if public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000020',0,public.test_world())<>1 then raise exception 'retry duplicated save';end if;
+ begin perform public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000020',0,jsonb_set(public.test_world(),'{world,0,0}','7'));raise exception 'operation ID reused with different payload';exception when unique_violation then null;end;
+ begin perform public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000025',1,jsonb_set(public.test_world(),'{surface,0}','900'));raise exception 'out-of-bounds surface accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000026',1,jsonb_set(public.test_world(),'{players,0,inventory}','{"7":-5}'));raise exception 'negative inventory accepted';exception when invalid_parameter_value then null;end;
  begin perform public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000021',0,public.test_world());raise exception 'stale revision accepted';exception when serialization_failure then null;end;
  begin perform public.jw_v2_save('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000022',1,'{}');raise exception 'bad payload accepted';exception when invalid_parameter_value then null;end;
  begin perform public.jw_v2_read('00000000-0000-4000-8000-000000000002');raise exception 'cross-family read allowed';exception when insufficient_privilege then null;end;
