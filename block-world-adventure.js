@@ -80,9 +80,9 @@ function refreshSettlement(){
 }
 $('bw-camp-found')?.addEventListener('click',()=>{if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete the cabin on the active host before founding camp.');});
 function depot(direction){
- const id=Number($('bw-camp-material').value);if(isGuest()){g.requestDepot?.(id,direction);return;}
+ const id=Number($('bw-camp-material').value),quantity=Number($('bw-camp-quantity')?.value??1);if(isGuest()){g.requestDepot?.(id,direction,quantity);return;}
  const player=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;
- g.setStatus?.(g.depotTransfer?.(player,id,direction)?'Camp supplies updated':'Use Survival mode near the intact cabin with sufficient supplies.');
+ g.setStatus?.(g.depotTransfer?.(player,id,direction,quantity)?'Camp supplies updated · '+quantity:'Choose a smaller quantity or approach the intact cabin in Survival.');
  refreshSettlement();
 }
 $('bw-camp-deposit')?.addEventListener('click',()=>depot('deposit'));

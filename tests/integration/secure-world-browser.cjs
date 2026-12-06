@@ -145,11 +145,10 @@ const server=http.createServer((req,res)=>{
     BlockWorldCoop.relayOnline();
    });
    await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getSettlement()?.workshop,null,{timeout:20000});
-   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit'));
-   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[4]===1);
-   await jozef.page.waitForTimeout(250);
-   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit'));
+   // Exercise a real bulk guest request through the existing host-authoritative protocol.
+   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit',2));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[4]===2);
+   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getWorld().players[1].inventory[4]),0);
    await jozef.page.waitForTimeout(250);
    await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('recruit'));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.worker===true);
@@ -159,9 +158,9 @@ const server=http.createServer((req,res)=>{
    assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===1,null,{timeout:30000});
    await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===8,null,{timeout:20000});
-   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(7,'withdraw'));
-   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===7);
-   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getWorld().players[1].inventory[7]),1);
+   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(7,'withdraw',5));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===3);
+   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getWorld().players[1].inventory[7]),5);
    assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
    console.log('Actual shared entrypoint guest depot, workshop recruitment, timed order and withdrawal PASS');
   }
@@ -170,7 +169,7 @@ const server=http.createServer((req,res)=>{
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
-  if(entry){assert.equal(saved.world.settlement.economy.completed,1);assert.equal(saved.world.settlement.stock[7],7);assert.equal(saved.world.players[1].inventory[7],1);console.log('Workshop progress survives ownership transfer PASS');}
+  if(entry){assert.equal(saved.world.settlement.economy.completed,1);assert.equal(saved.world.settlement.stock[7],3);assert.equal(saved.world.players[1].inventory[7],5);console.log('Workshop progress survives ownership transfer PASS');}
   if(sdk){
    if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
    const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');

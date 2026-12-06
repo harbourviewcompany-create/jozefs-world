@@ -23,11 +23,11 @@ function available(s,construction,scene,player){
  const x=(s.site.x+3.5)*40,y=(s.site.y-1)*40;
  return Math.hypot(player.x-x,player.y-y)<=40*7;
 }
-function transfer({settlement,inventory,item,direction}){
- if(!settlement||!inventory||!items.includes(item)||!['deposit','withdraw'].includes(direction))return null;
+function transfer({settlement,inventory,item,direction,quantity=1}){
+ if(!settlement||!inventory||!items.includes(item)||!['deposit','withdraw'].includes(direction)||!Number.isSafeInteger(quantity)||quantity<1||quantity>99)return null;
  const held=inventory[item]??0,stock=settlement.stock[item]??0;
  if(!validQty(held)||!validQty(stock))return null;
- const delta=direction==='deposit'?1:-1,nextHeld=held-delta,nextStock=stock+delta;
+ const delta=direction==='deposit'?quantity:-quantity,nextHeld=held-delta,nextStock=stock+delta;
  if(!validQty(nextHeld)||!validQty(nextStock))return null;
  return {inventory:{...inventory,[item]:nextHeld},settlement:{...settlement,site:{...settlement.site},stock:{...settlement.stock,[item]:nextStock}}};
 }

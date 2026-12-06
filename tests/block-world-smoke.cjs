@@ -239,7 +239,7 @@ cw.surface.fill(40);cw.world=Array.from({length:110},(_,y)=>Array(280).fill(y>=4
 assert.equal(camp.useWorld(cw),true);assert.equal(camp.foundSettlement(),false);assert.equal(camp.startConstruction('cabin'),true);const plan=camp.getConstruction();for(const cell of plan.cells)camp.useEdit(cell.x,cell.y,cell.id);
 assert.equal(camp.foundSettlement(),true);const pos=camp.getWorld();pos.players.forEach(p=>{p.x=(plan.project.x+3)*40;p.y=(plan.project.y-1)*40;});assert.equal(camp.useWorld(pos),true);
 assert.equal(camp.depotTransfer(0,7,'deposit'),true);assert.equal(camp.depotTransfer(1,7,'withdraw'),true);assert.equal(camp.getWorld().players[0].inventory[7],2);assert.equal(camp.getWorld().players[1].inventory[7],1);assert.equal(camp.depotTransfer(1,7,'withdraw'),false);
-assert.equal(camp.depotTransfer(0,7,'deposit'),true);camp.saveHost();const reloadCamp=boot(campTest.storage).window.BlockWorld2D;assert.equal(reloadCamp.getWorld().settlement.stock[7],1);
+assert.equal(camp.depotTransfer(0,7,'deposit',3),false,'oversized transfer is atomic');assert.equal(camp.getWorld().players[0].inventory[7],2);assert.equal(camp.depotTransfer(0,7,'deposit',2),true);camp.saveHost();const reloadCamp=boot(campTest.storage).window.BlockWorld2D;assert.equal(reloadCamp.getWorld().settlement.stock[7],2);assert.equal(reloadCamp.getWorld().players[0].inventory[7],0);
 camp.useEdit(plan.cells[0].x,plan.cells[0].y,0);assert.equal(camp.depotTransfer(0,7,'withdraw'),false,'damaged cabin pauses transfers');
 console.log('Actual settlement founding, conserved shared supplies, durable reload and damage guard PASS');
 

@@ -13,3 +13,16 @@ test('full output depot holds a completed order without repeated mutations, and 
 
 test('village unlocks a real production chain only after three orders and an atomic investment',()=>{let s=S.recruit({...initial(),stock:{7:16,8:8,59:7,4:12}});assert.equal(S.commission(s,'charcoal'),null);assert.equal(S.upgrade(s),null);for(let j=0;j<3;j++){s=S.commission(s,'saw');for(let i=0;i<3;i++)s=S.advance(s,5,true);}const before=s;const v=S.upgrade(s);assert.equal(v.economy.tier,2);assert.equal(v.stock[7],before.stock[7]-12);assert.equal(v.stock[8],0);assert.equal(v.stock[59],0);assert.equal(S.upgrade(v),null);s=S.commission(v,'charcoal');assert.equal(s.stock[4],2);for(let i=0;i<4;i++)s=S.advance(s,5,true);assert.equal(s.stock[25],4);assert.equal(s.economy.completed,4);assert.deepEqual(S.normalize(s,280,110),s);});
 test('furnace production requires a real station and a valid village state',()=>{const s=initial(),world=Array.from({length:110},()=>Array(280).fill(0)),scene={world},construction={assess:()=>({complete:true,away:false})};world[29][33]=51;assert.equal(S.furnace(s,construction,scene),false);world[29][34]=20;assert.equal(S.furnace(s,construction,scene),true);assert.equal(S.normalize({...s,economy:{worker:true,completed:2,tier:2,order:null}},280,110),false);});
+
+test('bounded bulk depot transfers are atomic and conserve supplies for both players',()=>{
+ const s=initial(),a={7:20},b={7:1};
+ const deposit=S.transfer({settlement:s,inventory:a,item:7,direction:'deposit',quantity:10});
+ assert.equal(deposit.inventory[7],10);assert.equal(deposit.settlement.stock[7],10);
+ const withdraw=S.transfer({settlement:deposit.settlement,inventory:b,item:7,direction:'withdraw',quantity:5});
+ assert.equal(withdraw.inventory[7],6);assert.equal(withdraw.settlement.stock[7],5);
+ for(const quantity of [0,-1,1.5,100,'5',null,Infinity])assert.equal(S.transfer({settlement:s,inventory:a,item:7,direction:'deposit',quantity}),null);
+ assert.equal(S.transfer({settlement:s,inventory:a,item:7,direction:'deposit',quantity:21}),null);
+ assert.equal(S.transfer({settlement:withdraw.settlement,inventory:b,item:7,direction:'withdraw',quantity:6}),null);
+ assert.equal(S.transfer({settlement:{...s,stock:{7:999999998}},inventory:a,item:7,direction:'deposit',quantity:2}),null);
+ assert.equal(a[7],20);assert.equal(b[7],1);assert.deepEqual(s.stock,{});
+});
