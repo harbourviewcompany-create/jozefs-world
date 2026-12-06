@@ -19,6 +19,7 @@ let focus=null,camX=0,camY=0,clock=0,ticks=0,dirty=false,saveTimer=0,constructio
 let creativeFlight=false,flightDown=false,survivalTimer=0,discoveredBiomes=new Set(),craftOperations=[];
 let treasureClaims={},bossDefeated=false,creativeBrush=1,creativeMaterial=2;
 let guardian=null,combatTick=0,damageNumbers=[];
+function hurtHero(p,amount,x,y){if(p.health<=0||(p.respawnProtection||0)>0)return false;p.health=Math.max(0,p.health-amount);showDamage(p.x,p.y-16,amount,'hurt');spark(x,y,9);return true;}
 function showDamage(x,y,amount,kind='hit'){damageNumbers.push({x,y,amount,kind,life:.8});if(damageNumbers.length>32)damageNumbers.shift();}
 let noticeEnd=0,recipeIndex=0,craftingOpen=false,actionCooldown=0,lastTime=performance.now(),acc=0;
 const touch={left:false,right:false,jump:false};
@@ -90,7 +91,7 @@ function craftTransaction(playerId,recipeId){
  return {ok:true,reason:r.eat?'Trail food eaten · restored hunger and health':'Crafted '+r.name};
 }
 function resize(){
- cssW=window.innerWidth||800;cssH=window.innerHeight||600;dpr=Math.min(window.devicePixelRatio||1,renderQuality==='balanced'?1:2);
+ cssW=window.innerWidth||800;cssH=window.innerHeight||600;dpr=Math.min(window.devicePixelRatio||1,renderQuality==='balanced'?(constrainedWebKit()&&cssW*cssH>240000?.75:1):2);
  const width=Math.floor(cssW*dpr),height=Math.floor(cssH*dpr);
  if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false;
@@ -160,7 +161,7 @@ function generate(){
  for(let x=95;x<115;x++)for(let y=surface[x]-5;y<surface[x];y++)if(y>=0)world[y][x]=0;
 }
 function initPlayers(){
- [58,61].forEach((x,i)=>{const p=players[i];p.x=x*TILE;p.y=surface[x]*TILE-p.h-.1;p.vx=p.vy=0;p.ground=true;p.facing=1;p.walk=0;p.inventory={};p.health=100;p.hunger=100;p.weapon=0;p.armor=0;p.forageReadyAt=0;});
+ [58,61].forEach((x,i)=>{const p=players[i];p.x=x*TILE;p.y=surface[x]*TILE-p.h-.1;p.vx=p.vy=0;p.ground=true;p.facing=1;p.walk=0;p.inventory={};p.health=100;p.hunger=100;p.weapon=0;p.armor=0;p.forageReadyAt=0;p.respawnProtection=0;});
  players[0].inventory={2:24,4:12,7:24,6:10,8:15};
  players[1].inventory={2:24,4:12,7:24,6:10,8:15};
 }
@@ -203,7 +204,7 @@ function update(dt){
  if(craftingOpen&&!window.BlockWorld2D?.connected?.())return;
  clock+=dt;actionCooldown=Math.max(0,actionCooldown-dt);
  players.forEach((p,i)=>{
-  p.actionT=Math.max(0,(p.actionT||0)-dt);
+  p.actionT=Math.max(0,(p.actionT||0)-dt);p.respawnProtection=Math.max(0,(p.respawnProtection||0)-dt);
    const onlineHost=window.BlockWorld2D?.isHost?.(),localIndex=localRoleIndex();
   const remote=onlineHost&&i!==localIndex?window.BlockWorld2D.remoteInput:null;
   const left=remote?!!remote.left:onlineHost?(down.has('KeyA')||down.has('ArrowLeft')):(i===0?down.has('KeyA'):down.has('ArrowLeft'));
@@ -324,8 +325,7 @@ function combatUpdate(dt){
   const distance=Math.abs(target.x-c.x);
   if(distance<220){c.vx=Math.sign(target.x-c.x)*42;}
   if(distance<25&&Math.abs(target.y-c.y)<35&&c.hitTimer<=0){
-   c.hitTimer=1.7;const damage=target.armor?Math.max(2,9-target.armor*2):9;target.health=Math.max(0,target.health-damage);showDamage(target.x,target.y-16,damage,'hurt');
-   spark(target.x,target.y,9);
+   c.hitTimer=1.7;const damage=target.armor?Math.max(2,9-target.armor*2):9;if(hurtHero(target,damage,target.x,target.y))say('Crystal slime! Avoid it or jump over it',1200);
   }
  }
  if(guardian&&guardian.hp>0){
@@ -338,14 +338,14 @@ function combatUpdate(dt){
  if(distance<100&&guardian.cooldown<=0){
   guardian.cooldown=1.35;
   for(const p of players)if(Math.abs(p.x-guardian.x)<110&&Math.abs(p.y-guardian.y)<95){
-   const damage=Math.max(4,20-(p.armor||0)*5);p.health=Math.max(0,p.health-damage);showDamage(p.x,p.y-20,damage,'hurt');spark(p.x,p.y,16);
+   const damage=Math.max(4,20-(p.armor||0)*5);hurtHero(p,damage,p.x,p.y);
   }
   say('GUARDIAN SHOCKWAVE · jump back!',1200);
  }
  }
  // Ordinary creatures can also defeat a hero, even without an active boss.
  for(const p of players)if(p.health<=0){
-  const spawn=players.indexOf(p)?61:58;p.x=spawn*TILE;p.y=surface[spawn]*TILE-p.h;p.vx=p.vy=0;p.health=100;p.hunger=75;
+  const spawn=players.indexOf(p)?61:58;p.x=spawn*TILE;p.y=surface[spawn]*TILE-p.h;p.vx=p.vy=0;p.health=100;p.hunger=75;p.respawnProtection=3;
   queueSave();say(p.name+' respawned at camp',1700);
  }
 }
@@ -817,22 +817,11 @@ createAdventureUi();
   {name:'Emerald Jewel',needs:{22:1,26:1},makes:{29:1}},
   {name:'Lapis Crystal',needs:{23:1},makes:{30:1}},
   {name:'Redstone Powder ×2',needs:{24:1},makes:{31:2}});
- let hazardCooldown=0;
+ // Creature contact is handled only by combatUpdate; do not inflict duplicate damage.
  const prevUpdate=update;
  update=function(dt){
   prevUpdate(dt);if(craftingOpen&&!window.BlockWorld2D?.connected?.())return;
-  hazardCooldown=Math.max(0,hazardCooldown-dt);
-  if(!creative&&hazardCooldown===0){
-    for(const c of friends){
-      if(c.c!==3)continue;
-      const hit=players.find(p=>Math.abs(p.x-c.x)<22&&Math.abs(p.y-c.y)<25);
-      if(hit){hit.health=Math.max(0,hit.health-8);hazardCooldown=2.4;spark(hit.x,hit.y,14);
-        say('Crystal slime! Avoid it or jump over it');
-        if(hit.health===0){const slot=players.indexOf(hit),spawn=slot?74:71;hit.x=spawn*TILE;hit.y=surface[spawn]*TILE-hit.h;hit.vx=hit.vy=0;hit.health=100;say(hit.name+' returned safely to the base');}
-        break;}
-    }
-  }
-  for(const p of players){if(Math.abs(p.x-players[1-players.indexOf(p)].x)<TILE*2&&p.health<100&&ticks%120===0)p.health=Math.min(100,p.health+2);}
+  for(const p of players){if(Math.abs(p.x-players[1-players.indexOf(p)].x)<TILE*2&&p.health>0&&p.health<100&&ticks%120===0)p.health=Math.min(100,p.health+2);}
  };
 })();
 

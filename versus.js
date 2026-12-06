@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const canvas = $('versus-canvas');
   if (!canvas) return;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d',{alpha:false});
   const W = 720, H = 420;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const rules=window.JozefVersusRules;
@@ -91,7 +91,7 @@
   let lastGuestBookmark=0;
   function rememberGuest(){
    if(room.host||room.practice||!room.conn?.open||!room.other||!['waiting','countdown','playing','finished'].includes(room.phase))return;
-   const now=Date.now();if(now-lastGuestBookmark<2500&&sessionGet()?.active)return;
+   const now=Date.now();if(now-lastGuestBookmark<2500)return;
    const prior=sessionGet();if(prior?.code!==room.code)return;
    lastGuestBookmark=now;
    sessionPut({...prior,active:true,who:room.who,other:room.other,spot:room.spot,
@@ -1256,11 +1256,13 @@
       // Releasing movement stops the player rather than auto-chasing the ball.
       // Skip idle physics and lower render frequency in the lobby or after full time.
       // Live matches retain their deterministic 60 Hz simulation and animation.
-      if(room.phase==='playing'&&room.remoteActive){
+      if(room.phase==='playing'&&room.remoteActive&&room.host){
         accumulator=Math.min(.1,accumulator+dt);
         while(accumulator>=1/60){step();accumulator-=1/60;}
       }else accumulator=0;
-      if((room.phase==='playing'&&room.remoteActive)||room.phase==='countdown'||now-lastPaint>120){
+      // On constrained renderers maintain 60 Hz physics but cap presentation at about 30 Hz.
+      const live=(room.phase==='playing'&&room.remoteActive)||room.phase==='countdown';
+      if(now-lastPaint>(live?(balanced?30:0):120)){
         draw();lastPaint=now;
       }
       if(now-uiTime>100){

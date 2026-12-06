@@ -103,6 +103,8 @@ function tile(id){
 /* Adjacent soil and rock form seamless autotiled surfaces. Decorative variations
    are cached by material, exposed edges, and deterministic position variants. */
 const terrainCache=new Map();
+// Numeric material grouping avoids repeated temporary arrays and closures per visible tile.
+const materialGroups=Uint8Array.from({length:64},(_,n)=>n===1||n===2?1:[3,8,9,10,11,14,17,18,21,22,23,24,32,33,34,35,36,37,38,39].includes(n)?3:n);
 // One bounded atlas instead of hundreds of independent backing surfaces.
 const ATLAS_SIZE=512, ATLAS_SLOTS=256;let terrainAtlas=null,terrainContext=null,terrainFallbacks=0;
 let quality='cinematic';
@@ -112,16 +114,15 @@ let backdrop=null,backdropKey='',backdropRenders=0;
 if(reducedMotion)quality='balanced';
 const sameMaterial=(a,b)=>{
  if(!a||!b)return false;
- const group=n=>[1,2].includes(n)?1:([3,8,9,10,11,14,17,18,21,22,23,24,32,33,34,35,36,37,38,39].includes(n)?3:n);
- return group(a)===group(b);
+ return materialGroups[a]===materialGroups[b];
 };
 function terrain(world,id,x,y){
  const up=world[y-1]?.[x]||0,down=world[y+1]?.[x]||0,left=world[y]?.[x-1]||0,right=world[y]?.[x+1]||0;
  const joins=(sameMaterial(id,up)?1:0)|(sameMaterial(id,right)?2:0)|
   (sameMaterial(id,down)?4:0)|(sameMaterial(id,left)?8:0);
  const variant=Math.floor(hash(x,y,id+801)*3);
- const k=id+':'+joins+':'+variant;
- if(terrainCache.has(k))return terrainCache.get(k);
+ const k=id*48+joins*3+variant;
+ const cached=terrainCache.get(k);if(cached)return cached;
  if(!terrainAtlas){terrainAtlas=document.createElement('canvas');terrainAtlas.width=terrainAtlas.height=ATLAS_SIZE;terrainContext=terrainAtlas.getContext('2d');}
  if(!terrainContext||terrainCache.size>=ATLAS_SLOTS){terrainFallbacks++;return {canvas:tile(id),sx:0,sy:0};}
  const slot=terrainCache.size,sx=(slot%16)*32,sy=Math.floor(slot/16)*32,g=terrainContext;
@@ -576,7 +577,7 @@ function character(g,p,i,o){
  g.save();
  // Soft foot contact shadow
  g.fillStyle='#06121fcc';g.beginPath();g.ellipse(px,feet+3,w*.78,5.5,0,0,twopi);g.fill();
- shadow(g,x-2,feet,w+4);
+ if(quality!=='balanced')shadow(g,x-2,feet,w+4);
  if(o.active===i){
   g.strokeStyle='#9cfff0';g.lineWidth=2.5;g.globalAlpha=.9;g.beginPath();
   g.ellipse(px,feet+4,w*.82,6,0,0,twopi);g.stroke();g.globalAlpha=1;
