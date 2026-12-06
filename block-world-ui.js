@@ -22,12 +22,14 @@ consolidateLegacyMenu();
 const worldToggle=$('bw-menu-toggle');
 // The original world engine creates some HUD elements after this script executes.
 if(typeof MutationObserver==='function'){
- const legacyObserver=new MutationObserver(()=>consolidateLegacyMenu());
- legacyObserver.observe(document.body,{childList:true,subtree:true});
+ const legacyObserver=new MutationObserver(()=>{if($('bw-actions')&&$('bw-menu-toggle')){consolidateLegacyMenu();legacyObserver.disconnect();}});
+ // Engine normally creates the menu before this deferred script; avoid observing every HUD update.
+ if(!$('bw-actions')||!$('bw-menu-toggle'))legacyObserver.observe(document.body,{childList:true,subtree:true});
 }
 // Graphics preset is entirely client-side and doesn't touch player/world saves.
 const QUALKEY='jozefs-block-visual-quality-v1';
-let qualityPref='auto',qualityFrames=0,qualityStart=0,qualityResolved=false;
+const mobileWebKit=/AppleWebKit/.test(navigator.userAgent||'')&&!/Chrome|Chromium|Edg/.test(navigator.userAgent||'')&&(window.innerWidth||800)<=500;
+let qualityPref='auto',qualityFrames=0,qualityStart=0,qualityResolved=mobileWebKit;
 try{const stored=localStorage.getItem(QUALKEY);if(['auto','cinematic','balanced'].includes(stored))qualityPref=stored;}catch(_){}
 const reduceMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const qualityButton=document.createElement('button');
@@ -36,12 +38,13 @@ function effectiveQuality(){return qualityPref==='auto'?(reduceMotion||qualityRe
 function applyQuality(){
  const level=effectiveQuality();
  window.BlockWorldArt?.setQuality?.(level);
+ window.BlockWorld2D?.setRenderQuality?.(level);
  qualityButton.textContent='GRAPHICS · '+qualityPref.toUpperCase()+(qualityPref==='auto'?' ('+level+')':'');
  document.body.classList?.toggle?.('bw-balanced',level==='balanced');
 }
 qualityButton.addEventListener('click',()=>{
  qualityPref=qualityPref==='auto'?'cinematic':qualityPref==='cinematic'?'balanced':'auto';
- qualityFrames=0;qualityStart=0;qualityResolved=false;
+ qualityFrames=0;qualityStart=0;qualityResolved=mobileWebKit;
  try{localStorage.setItem(QUALKEY,qualityPref);}catch(_){}
  applyQuality();
 });
@@ -51,13 +54,14 @@ function sampleFrame(now){
  if(qualityPref!=='auto'||qualityResolved||reduceMotion)return;
  if(!qualityStart){qualityStart=now;return;}
  qualityFrames++;
- if(now-qualityStart<4800)return;
+ if(now-qualityStart<2000)return;
  const fps=qualityFrames*1000/(now-qualityStart);
- // Avoid switching profiles for a brief startup stutter.
+ // Two seconds of sustained slow rendering triggers a lower backing-buffer cost.
  if(fps<37){qualityResolved=true;applyQuality();}
  else{qualityStart=now;qualityFrames=0;}
 }
 
+document.addEventListener('visibilitychange',()=>{qualityStart=0;qualityFrames=0;});
 const mission=$('bw-mission');
 if(mission){
  mission.classList.add('compact');mission.setAttribute('role','button');
@@ -87,7 +91,7 @@ document.addEventListener('keydown',e=>{if(e.code==='Escape')openMenu(false);});
 const exitLinks=content.querySelectorAll?.('a')||[];
 for(const a of exitLinks)a.addEventListener('click',()=>openMenu(false));
 for(const b of content.querySelectorAll?.('button')||[])if(b!==menu)b.addEventListener('click',()=>{if(b!==worldToggle && b!==qualityButton && !b.closest('details'))openMenu(false);});
-content.addEventListener('toggle',e=>{if(e.target?.tagName!=='DETAILS'||!e.target.open)return;for(const other of content.querySelectorAll('details[open]'))if(other!==e.target)other.open=false;},true);
+content.addEventListener('toggle',e=>{if(e.target?.tagName!=='DETAILS'||!e.target.open)return;for(const other of content.querySelectorAll('details[open]'))if(other!==e.target&&!other.contains(e.target)&&!e.target.contains(other))other.open=false;},true);
 let pointer=null;
 function move(e){
  const rect=pad.getBoundingClientRect(),middle=rect.left+rect.width/2;

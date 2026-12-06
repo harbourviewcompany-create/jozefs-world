@@ -1,0 +1,34 @@
+/* Bounded replay contract for simple, station-free crafting transactions. */
+(function(root){
+'use strict';
+const MAX=64, uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const recipes={0:[{4:1},{7:4}],1:[{7:2},{19:4}],2:[{19:1,25:1},{46:4}],3:[{7:4},{51:1}],8:[{8:8},{20:1}]};
+const getRecipe=id=>Number.isInteger(id)&&Object.hasOwn(recipes,id)?recipes[id]:null;
+const keys=r=>[...new Set([...Object.keys(r[0]),...Object.keys(r[1])])].sort();
+const amount=n=>Number.isSafeInteger(n)&&n>=0&&n<=999999999;
+const value=(inventory,key)=>Object.hasOwn(inventory,key)?inventory[key]:null;
+function valid(op){
+ const r=getRecipe(op?.recipe);
+ return !!(r&&typeof op.id==='string'&&uuid.test(op.id)&&[0,1].includes(op.player)&&Number.isInteger(op.seed)&&op.seed>=1&&op.seed<=999999&&Number.isInteger(op.realm)&&op.realm>=0&&op.realm<=3&&typeof op.creative==='boolean'&&op.before&&typeof op.before==='object'&&!Array.isArray(op.before)&&Object.keys(op.before).length===keys(r).length&&keys(r).every(k=>Object.hasOwn(op.before,k)&&(op.before[k]===null||amount(op.before[k]))));
+}
+function make({id,player,recipe,seed,realm,creative,inventory}){
+ const r=getRecipe(recipe);if(!r||!inventory)return null;
+ const op={id,player,recipe,seed,realm,creative,before:Object.fromEntries(keys(r).map(k=>[k,value(inventory,k)]))};
+ return valid(op)?op:null;
+}
+function apply(world,op){
+ if(!valid(op)||world.adventureSeed!==op.seed||world.realmIndex!==op.realm||world.creative!==op.creative)return false;
+ const p=world.players?.[op.player],r=getRecipe(op.recipe);
+ if(!p?.inventory||keys(r).some(k=>value(p.inventory,k)!==op.before[k]))return false;
+ const next={...p.inventory};
+ for(const [k,n] of Object.entries(r[0])){if(!amount(next[k])||next[k]<n)return false;next[k]-=n;}
+ for(const [k,n] of Object.entries(r[1])){const v=(next[k]||0)+n;if(!amount(v))return false;next[k]=v;}
+ p.inventory=next;return true;
+}
+function normalize(list){
+ if(list===undefined)return [];
+ if(!Array.isArray(list)||list.length>MAX||!list.every(valid)||new Set(list.map(o=>o.id)).size!==list.length)return null;
+ return list.map(o=>({id:o.id,player:o.player,recipe:o.recipe,seed:o.seed,realm:o.realm,creative:o.creative,before:{...o.before}}));
+}
+root.JWBasicCraft=Object.freeze({MAX,make,apply,normalize});
+})(typeof window!=='undefined'?window:globalThis);

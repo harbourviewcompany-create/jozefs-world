@@ -1,0 +1,44 @@
+import test from 'node:test';import assert from 'node:assert/strict';import '../src/block-world-settlement.js';
+const S=globalThis.JWSettlement,site={id:'cabin',x:30,y:30,seed:42,realm:0};
+const initial=()=>S.found({complete:true,away:false,project:site},280,110);
+test('requires completed cabin and rejects malformed stock',()=>{assert.equal(S.found({complete:false,project:site},280,110),null);assert.ok(initial());assert.equal(S.normalize({...initial(),stock:{7:-1}},280,110),false);assert.equal(S.normalize({...initial(),stock:{999:1}},280,110),false);});
+test('both players can share supplies without creating or destroying items',()=>{const s=initial(),a={7:3},b={7:0};const deposit=S.transfer({settlement:s,inventory:a,item:7,direction:'deposit'});assert.equal(deposit.inventory[7],2);assert.equal(deposit.settlement.stock[7],1);const withdraw=S.transfer({settlement:deposit.settlement,inventory:b,item:7,direction:'withdraw'});assert.equal(withdraw.inventory[7],1);assert.equal(withdraw.settlement.stock[7],0);assert.equal(S.transfer({settlement:withdraw.settlement,inventory:b,item:7,direction:'withdraw'}),null);assert.equal(a[7],3);assert.deepEqual(s.stock,{});});
+test('camp must be intact, in current realm and within reach',()=>{const s=initial(),p={x:33*40,y:29*40},ok={assess:()=>({complete:true,away:false})};assert.equal(S.available(s,ok,{},p),true);assert.equal(S.available(s,ok,{}, {x:200*40,y:0}),false);assert.equal(S.available(s,{assess:()=>({complete:false})},{},p),false);assert.equal(S.available(s,{assess:()=>({complete:true,away:true})},{},p),false);});
+
+test('worker recruitment reserves costs and production outputs are issued once after active time',()=>{let s={...initial(),stock:{7:4,59:3,4:2}};s=S.recruit(s);assert.equal(s.economy.worker,true);assert.equal(s.stock[7],0);assert.equal(s.stock[59],0);assert.equal(S.recruit(s),null);s=S.commission(s,'saw');assert.equal(s.stock[4],0);assert.equal(s.economy.order.remaining,15);assert.equal(S.commission(s,'saw'),null);assert.equal(S.advance(s,5,false),null);for(let i=0;i<3;i++)s=S.advance(s,5,true);assert.equal(s.stock[7],8);assert.equal(s.economy.completed,1);assert.equal(S.advance(s,5,true),null);assert.deepEqual(S.normalize(s,280,110),s);});
+test('invalid production orders and unsupported recipes fail closed',()=>{const s=initial();assert.equal(S.commission(s,'constructor'),null);assert.equal(S.normalize({...s,economy:{worker:false,completed:0,order:{kind:'saw',remaining:15}}},280,110),false);assert.equal(S.normalize({...s,economy:{worker:true,completed:0,order:{kind:'saw',remaining:99}}},280,110),false);});
+
+test('cancellation returns only the reserved input once and never issues output',()=>{let s=S.recruit({...initial(),stock:{7:4,59:3,4:2}});s=S.commission(s,'saw');s=S.advance(s,5,true);const cancelled=S.cancel(s);assert.equal(cancelled.stock[4],2);assert.equal(cancelled.stock[7],0);assert.equal(cancelled.economy.completed,0);assert.equal(S.cancel(cancelled),null);assert.equal(S.advance(cancelled,5,true),null);assert.equal(s.stock[4],0);});
+test('full output depot holds a completed order without repeated mutations, and resumes when space is available',()=>{let s=S.recruit({...initial(),stock:{7:999999999,59:3,4:2}});s=S.commission(s,'saw');for(let i=0;i<3;i++)s=S.advance(s,5,true);assert.equal(s.economy.order.remaining,0);assert.equal(S.advance(s,1,true),null);s={...s,stock:{...s.stock,7:999999990}};s=S.advance(s,1,true);assert.equal(s.stock[7],999999998);assert.equal(s.economy.order,null);assert.equal(s.economy.completed,1);});
+
+test('village unlocks a real production chain only after three orders and an atomic investment',()=>{let s=S.recruit({...initial(),stock:{7:16,8:8,59:7,4:12}});assert.equal(S.commission(s,'charcoal'),null);assert.equal(S.upgrade(s),null);for(let j=0;j<3;j++){s=S.commission(s,'saw');for(let i=0;i<3;i++)s=S.advance(s,5,true);}const before=s;const v=S.upgrade(s);assert.equal(v.economy.tier,2);assert.equal(v.stock[7],before.stock[7]-12);assert.equal(v.stock[8],0);assert.equal(v.stock[59],0);assert.equal(S.upgrade(v),null);s=S.commission(v,'charcoal');assert.equal(s.stock[4],2);for(let i=0;i<4;i++)s=S.advance(s,5,true);assert.equal(s.stock[25],4);assert.equal(s.economy.completed,4);assert.deepEqual(S.normalize(s,280,110),s);});
+test('furnace production requires a real station and a valid village state',()=>{const s=initial(),world=Array.from({length:110},()=>Array(280).fill(0)),scene={world},construction={assess:()=>({complete:true,away:false})};world[29][33]=51;assert.equal(S.furnace(s,construction,scene),false);world[29][34]=20;assert.equal(S.furnace(s,construction,scene),true);assert.equal(S.normalize({...s,economy:{worker:true,completed:2,tier:2,order:null}},280,110),false);});
+
+test('bounded bulk depot transfers are atomic and conserve supplies for both players',()=>{
+ const s=initial(),a={7:20},b={7:1};
+ const deposit=S.transfer({settlement:s,inventory:a,item:7,direction:'deposit',quantity:10});
+ assert.equal(deposit.inventory[7],10);assert.equal(deposit.settlement.stock[7],10);
+ const withdraw=S.transfer({settlement:deposit.settlement,inventory:b,item:7,direction:'withdraw',quantity:5});
+ assert.equal(withdraw.inventory[7],6);assert.equal(withdraw.settlement.stock[7],5);
+ for(const quantity of [0,-1,1.5,100,'5',null,Infinity])assert.equal(S.transfer({settlement:s,inventory:a,item:7,direction:'deposit',quantity}),null);
+ assert.equal(S.transfer({settlement:s,inventory:a,item:7,direction:'deposit',quantity:21}),null);
+ assert.equal(S.transfer({settlement:withdraw.settlement,inventory:b,item:7,direction:'withdraw',quantity:6}),null);
+ assert.equal(S.transfer({settlement:{...s,stock:{7:999999998}},inventory:a,item:7,direction:'deposit',quantity:2}),null);
+ assert.equal(a[7],20);assert.equal(b[7],1);assert.deepEqual(s.stock,{});
+});
+
+test('worker automatically completes bounded repeat orders with atomic reservations and reload',()=>{
+ let s=S.recruit({...initial(),stock:{7:4,59:3,4:6}});
+ s=S.commission(s,'saw',3);assert.equal(s.stock[4],4);assert.equal(s.economy.order.batches,3);
+ s=S.advance(s,5,true);assert.equal(s.economy.order.batches,3);assert.deepEqual(S.normalize(s,280,110),s);
+ for(let i=0;i<8;i++)s=S.advance(s,5,true);
+ assert.equal(s.stock[4],0);assert.equal(s.stock[7],24);assert.equal(s.economy.completed,3);assert.equal(s.economy.order,null);
+});
+test('repeat orders stop on shortages; cancel refunds only current reservation',()=>{
+ let s=S.recruit({...initial(),stock:{7:4,59:3,4:2}});
+ for(const n of [0,4,-1,1.5,'2',null])assert.equal(S.commission(s,'saw',n),null);
+ s=S.commission(s,'saw',3);assert.equal(S.normalize({...s,economy:{...s.economy,order:{...s.economy.order,batches:4}}},280,110),false);
+ const refunded=S.cancel(s);assert.equal(refunded.stock[4],2);assert.equal(refunded.economy.order,null);
+ for(let i=0;i<3;i++)s=S.advance(s,5,true);
+ assert.equal(s.stock[7],8);assert.equal(s.economy.completed,1);assert.equal(s.economy.order,null);
+});

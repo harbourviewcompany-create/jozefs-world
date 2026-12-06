@@ -1,0 +1,81 @@
+/* Shared settlement stockpile: site-bound, conservative material accounting. */
+(function(root){
+'use strict';
+const items=[4,7,8,19,25,26,12,59], MAX=999999999;
+const validQty=n=>Number.isSafeInteger(n)&&n>=0&&n<=MAX;
+const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,yield:8,seconds:15},sticks:{title:'Cut sticks',input:7,amount:2,output:19,yield:4,seconds:10},charcoal:{title:'Make charcoal',input:4,amount:4,output:25,yield:4,seconds:20,tier:2}});
+const freshEconomy=()=>({worker:false,order:null,completed:0,tier:1});
+function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}return {worker:raw.worker,order,completed:raw.completed,tier};}
+function normalize(s,w,h){
+ if(s==null)return null;
+ if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
+ const state=economy(s.economy);if(state===false)return false;
+ return {version:1,site:{id:'cabin',x:s.site.x,y:s.site.y,seed:s.site.seed,realm:s.site.realm},stock:{...s.stock},economy:state};
+}
+function found(project,w,h){
+ if(!project?.complete||project.away||project.project?.id!=='cabin')return null;
+ return normalize({version:1,site:project.project,stock:{}},w,h)||null;
+}
+function available(s,construction,scene,player){
+ if(!s||!construction||!player)return false;
+ const status=construction.assess(s.site,scene);
+ if(!status?.complete||status.away)return false;
+ const x=(s.site.x+3.5)*40,y=(s.site.y-1)*40;
+ return Math.hypot(player.x-x,player.y-y)<=40*7;
+}
+function transfer({settlement,inventory,item,direction,quantity=1}){
+ if(!settlement||!inventory||!items.includes(item)||!['deposit','withdraw'].includes(direction)||!Number.isSafeInteger(quantity)||quantity<1||quantity>99)return null;
+ const held=inventory[item]??0,stock=settlement.stock[item]??0;
+ if(!validQty(held)||!validQty(stock))return null;
+ const delta=direction==='deposit'?quantity:-quantity,nextHeld=held-delta,nextStock=stock+delta;
+ if(!validQty(nextHeld)||!validQty(nextStock))return null;
+ return {inventory:{...inventory,[item]:nextHeld},settlement:{...settlement,site:{...settlement.site},stock:{...settlement.stock,[item]:nextStock}}};
+}
+function workshop(s,construction,scene){
+ if(!s||!construction||!scene?.world)return false;
+ const status=construction.assess(s.site,scene);
+ if(!status?.complete||status.away)return false;
+ // A crafting table must actually exist inside or beside the intact cabin.
+ for(let y=s.site.y-5;y<=s.site.y;y++)for(let x=s.site.x-2;x<=s.site.x+8;x++)if(scene.world[y]?.[x]===51)return true;
+ return false;
+}
+function furnace(s,construction,scene){
+ if(!workshop(s,construction,scene))return false;
+ for(let y=s.site.y-5;y<=s.site.y;y++)for(let x=s.site.x-2;x<=s.site.x+8;x++)if(scene.world[y]?.[x]===20)return true;
+ return false;
+}
+function upgrade(s){
+ const e=s?.economy;if(!e?.worker||e.tier!==1||e.order||e.completed<3)return null;
+ const cost={7:12,8:8,59:4};
+ if(Object.entries(cost).some(([id,n])=>(s.stock[id]??0)<n))return null;
+ const stock={...s.stock};for(const [id,n] of Object.entries(cost))stock[id]-=n;
+ return {...s,stock,economy:{...e,tier:2}};
+}
+function recruit(s){
+ if(!s||!s.economy||s.economy.worker||((s.stock[7]??0)<4)||((s.stock[59]??0)<3))return null;
+ return {...s,stock:{...s.stock,7:s.stock[7]-4,59:s.stock[59]-3},economy:{...s.economy,worker:true}};
+}
+function commission(s,kind,batches=1){
+ if(!Number.isSafeInteger(batches)||batches<1||batches>3)return null;
+ const r=typeof kind==='string'&&Object.hasOwn(recipes,kind)?recipes[kind]:null;
+ if(!s?.economy?.worker||s.economy.order||s.economy.completed>=MAX||!r||(r.tier??1)>s.economy.tier||(s.stock[r.input]??0)<r.amount)return null;
+ return {...s,stock:{...s.stock,[r.input]:s.stock[r.input]-r.amount},economy:{...s.economy,order:{kind,remaining:r.seconds,...(batches>1?{batches}: {})}}};
+}
+function cancel(s){
+ const o=s?.economy?.order,r=o&&recipes[o.kind];if(!r)return null;
+ const n=(s.stock[r.input]??0)+r.amount;if(!validQty(n))return null;
+ return {...s,stock:{...s.stock,[r.input]:n},economy:{...s.economy,order:null}};
+}
+function advance(s,seconds,working){
+ if(!s?.economy?.order||!working||!Number.isInteger(seconds)||seconds<1||seconds>5)return null;
+ const o=s.economy.order,r=recipes[o.kind],remaining=Math.max(0,o.remaining-seconds);
+ if(remaining===0&&(s.stock[r.output]??0)+r.yield<=MAX&&s.economy.completed<MAX){
+  const finished={...s,stock:{...s.stock,[r.output]:(s.stock[r.output]??0)+r.yield},economy:{...s.economy,order:null,completed:s.economy.completed+1}};
+  // Reserve only the next batch, never all future inputs. Stop safely if supplies run out.
+  return (o.batches??1)>1?(commission(finished,o.kind,o.batches-1)||finished):finished;
+ }
+ if(remaining===o.remaining)return null; // Full depot: no duplicate checkpoint or revision.
+ return {...s,economy:{...s.economy,order:{...o,remaining}}};
+}
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,recipes,items:Object.freeze(items)});
+})(typeof window!=='undefined'?window:globalThis);

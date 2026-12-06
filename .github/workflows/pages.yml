@@ -2,21 +2,17 @@ name: Publish Jozef's World
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
-# Complete the active publication even when other games push changes to main.
-# The newest pending run then publishes after it without starving production.
+# Keep production publication serialized; candidate checks never cancel main.
 concurrency:
-  group: github-pages
+  group: github-pages-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  validate:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -80,18 +76,55 @@ jobs:
           node tests/hq-mobile-smoke.cjs
           node tests/versus-mobile-smoke.cjs
           node tests/adventure-mobile-smoke.cjs
+      - name: Build the secure shared-world entrypoint and pinned SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jw-sdk"
+          (cd "$RUNNER_TEMP/jw-sdk" && npm pack @supabase/supabase-js@2.118.0 --ignore-scripts --json > pack.json && node -e 'const p=require("./pack.json")[0];if(p.version!=="2.118.0"||p.integrity!=="sha512-FxI8UXMVC2UG7IkeiI8fuQZqq2oI3JeSuN8MPIC2RLVaoEAxKS0nqE6kii9Ewpq8f9gNPM6git1Y8f0vN/QLFw==")process.exit(1)' && tar -xzf supabase-supabase-js-2.118.0.tgz package/dist/umd/supabase.js && printf '%s\n' 'ee3be8de192b97cb1d73d1e95d6b82bb1f6b658c0f97c4ef757fc331996ed3d3  package/dist/umd/supabase.js' | sha256sum --check)
+          mkdir -p vendor
+          cp "$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" vendor/jw-supabase-2.118.0.js
+          cp family-cloud-config.js secure-world-config.js
+          node scripts/build-secure-world.cjs
       - name: Stage root site and compiled Prime Arena
         run: |
           mkdir -p _site/prime
           rsync -a --exclude '.git' --exclude '_site' --exclude 'prime' \
-            --exclude '.github' --exclude 'tests' --exclude 'scripts' ./ _site/
+            --exclude '.github' --exclude 'tests' --exclude 'scripts' \
+            --exclude '/supabase/' --exclude '/multiplayer-server/' \
+            --exclude '/artifacts/' --exclude 'node_modules/' --exclude '.gitignore' \
+            --exclude '/render.yaml' --exclude '/MASTER_ENGINEERING_REGISTER.md' \
+            --exclude '/FRONTIER-LAUNCH-GATES.md' --exclude '/STUDIO-QUALITY-STANDARD.md' \
+            --exclude '/VISUAL-REDESIGN-ROADMAP.md' ./ _site/
           cp -R prime/dist/. _site/prime/
           test -s _site/prime/index.html
           test -s _site/prime/neon.html
-      - uses: actions/configure-pages@v5
+          test -s _site/jozefworld-shared.html
+          test -s _site/vendor/jw-supabase-2.118.0.js
+          test -s _site/secure-world-config.js
+          test ! -e _site/supabase
+          test ! -e _site/multiplayer-server
+          test ! -e _site/MASTER_ENGINEERING_REGISTER.md
+          test ! -e _site/render.yaml
+          if find _site -type f \( -name '*.sql' -o -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then echo 'Non-runtime database or environment file in release artifact'; exit 1; fi
+          printf '%s\n' "$GITHUB_SHA" > _site/release-sha.txt
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: _site
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/configure-pages@v5
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

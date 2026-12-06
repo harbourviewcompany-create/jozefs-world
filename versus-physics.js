@@ -60,5 +60,28 @@
     if (speed < 0.18) { body.vx = 0; body.vy = 0; }
   }
 
-  window.JozefPhysics = { BALL, PLAYER, collide, walls, integrate };
+  // Predict goal-line arrival with the same spin and drag as the actual ball.
+  function predictGoal(ball,side,W,H,inGoal){
+    if(!ball||!['left','right'].includes(side)||![ball.x,ball.y,ball.vx,ball.vy].every(Number.isFinite))return null;
+    const p={...ball},line=side==='left'?40:W-40,dir=side==='left'?-1:1;
+    for(let t=1;t<=90;t++){
+      const x=p.x,y=p.y;integrate(p,BALL);
+      if((p.x-line)*dir>=0&&(x-line)*dir<0){const alpha=(line-x)/(p.x-x),at=y+(p.y-y)*alpha;return inGoal(at)?{y:at,frames:t-1+alpha}:null;}
+      walls(p,W,H,inGoal);if(Math.hypot(p.vx,p.vy)<.18)return null;
+    }
+    return null;
+  }
+  function firstContact(from,to,players,ignored){
+    let result=null;
+    for(const p of players){
+      if(p===ignored)continue;
+      const dx=to.x-from.x,dy=to.y-from.y,ox=from.x-p.x,oy=from.y-p.y;
+      const a=dx*dx+dy*dy,b=2*(ox*dx+oy*dy),c=ox*ox+oy*oy-(BALL.radius+PLAYER.radius)**2;
+      let t=null;if(c<=0&&b<0)t=0;
+      else if(c>0&&a>1e-9){const disc=b*b-4*a*c;if(disc>=0){const root=(-b-Math.sqrt(disc))/(2*a);if(root>=0&&root<=1)t=root;}}
+      if(t!==null&&(!result||t<result.t))result={player:p,t};
+    }
+    return result;
+  }
+  window.JozefPhysics = { BALL, PLAYER, collide, walls, integrate, predictGoal, firstContact };
 })();

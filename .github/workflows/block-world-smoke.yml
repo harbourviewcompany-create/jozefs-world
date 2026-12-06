@@ -11,7 +11,24 @@ on:
       - 'block-world-3d-next.css'
       - 'block-world-3d-premium.css'
       - 'tests/block-world-3d-smoke.cjs'
+      - 'jozefworld-frontier-3d*.js'
+      - 'jozefworld-frontier-3d.html'
+      - 'tests/frontier-controller.test.cjs'
       - 'block-world.js'
+      - 'block-world-up-*.txt'
+      - 'block-world-art-up-*.txt'
+      - 'block-world-adventure.js'
+      - 'block-world-construction.js'
+      - 'tests/block-world-construction.test.cjs'
+      - 'scripts/build-2d-engine.cjs'
+      - 'src/block-world-engine-source.js'
+      - 'src/block-world-craft-ops.js'
+      - 'src/block-world-settlement.js'
+      - 'tests/block-world-settlement.test.mjs'
+      - 'src/block-world-art-source.js'
+      - 'block-world-cloud.js'
+      - 'tests/block-world-cloud*.test.cjs'
+      - 'tests/block-world-2d-mobile-smoke.cjs'
       - 'block-world-coop.js'
       - 'block-world-art.js'
       - 'block-world-art-forest.js'
@@ -33,7 +50,24 @@ on:
       - 'block-world-3d-next.css'
       - 'block-world-3d-premium.css'
       - 'tests/block-world-3d-smoke.cjs'
+      - 'jozefworld-frontier-3d*.js'
+      - 'jozefworld-frontier-3d.html'
+      - 'tests/frontier-controller.test.cjs'
       - 'block-world.js'
+      - 'block-world-up-*.txt'
+      - 'block-world-art-up-*.txt'
+      - 'block-world-adventure.js'
+      - 'block-world-construction.js'
+      - 'tests/block-world-construction.test.cjs'
+      - 'scripts/build-2d-engine.cjs'
+      - 'src/block-world-engine-source.js'
+      - 'src/block-world-craft-ops.js'
+      - 'src/block-world-settlement.js'
+      - 'tests/block-world-settlement.test.mjs'
+      - 'src/block-world-art-source.js'
+      - 'block-world-cloud.js'
+      - 'tests/block-world-cloud*.test.cjs'
+      - 'tests/block-world-2d-mobile-smoke.cjs'
       - 'block-world-coop.js'
       - 'block-world-art.js'
       - 'block-world-art-forest.js'
@@ -57,11 +91,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Compile production 2D engine
+        run: node scripts/build-2d-engine.cjs
       - name: Validate Block World
         run: |
+          node --test tests/block-world-cloud*.test.cjs tests/block-world-construction.test.cjs tests/block-world-settlement.test.mjs
           node tests/block-world-smoke.cjs
           node tests/block-world-coop-smoke.cjs
           node tests/block-world-3d-smoke.cjs
+          node --test tests/frontier-controller.test.cjs
 
   browser-performance:
     runs-on: ubuntu-24.04
@@ -77,6 +115,8 @@ jobs:
         run: |
           npm ci --prefix prime --no-audit --no-fund
           npm exec --prefix prime -- playwright install --with-deps chromium webkit
+      - name: Compile production 2D engine
+        run: node scripts/build-2d-engine.cjs
       - name: Benchmark Block World mobile browser emulation
         run: node tests/block-world-browser-performance.cjs
       - name: Save browser performance measurements

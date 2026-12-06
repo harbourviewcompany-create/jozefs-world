@@ -1,0 +1,25 @@
+name: Hosted shared-world read-only preflight
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'family-cloud-config.js'
+      - 'src/secure-world-entry.mjs'
+      - 'src/secure-browser-game.mjs'
+      - 'supabase/recovery/**'
+      - 'scripts/check-hosted-shared-world.cjs'
+      - '.github/workflows/hosted-shared-world.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hosted-read-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm hosted accountless auth and anonymous RPC denial
+        run: node scripts/check-hosted-shared-world.cjs
