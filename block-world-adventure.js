@@ -76,7 +76,7 @@ function refreshSettlement(){
  const supplies=Object.entries(camp.stock).filter(([,n])=>n>0).map(([id,n])=>names[id]+' ×'+n).join(' · ');
  status.textContent=(camp.economy?.tier===2?'Forest Village':'Forest Camp')+' · '+(camp.available?'Nearby':'Return to the intact cabin')+' · '+(supplies||'Depot empty')+' · Transfers in Survival only.';
  const village=$('bw-village-status');if(village)village.textContent=camp.economy?.tier===2?'Village established · charcoal production unlocked.':'Village goal: complete 3 workshop orders, place a furnace, deposit 12 planks, 8 cobblestone and 4 food. Orders: '+(camp.economy?.completed??0)+'/3.';
- const work=$('bw-camp-work-status');if(work){const e=camp.economy;work.textContent=!camp.workshop?'Place a crafting table inside or beside the intact cabin.':!e?.worker?'Recruit Rowan the carpenter: 4 planks + 3 trail food from depot.':e.order?'Rowan · '+e.order.kind+' · '+(e.order.remaining===0?'Waiting for depot space':e.order.remaining+' active seconds remaining'):'Rowan · Ready for work · '+e.completed+' orders completed';}
+ const work=$('bw-camp-work-status');if(work){const e=camp.economy;work.textContent=!camp.workshop?'Place a crafting table inside or beside the intact cabin.':!e?.worker?'Recruit Rowan the carpenter: 4 planks + 3 trail food from depot.':e.order?'Rowan · '+e.order.kind+' · '+(e.order.remaining===0?'Waiting for depot space':e.order.remaining+' active seconds remaining')+' · '+(e.order.batches??1)+' batch(es) left':'Rowan · Ready for work · '+e.completed+' orders completed';}
 }
 $('bw-camp-found')?.addEventListener('click',()=>{if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete the cabin on the active host before founding camp.');});
 function depot(direction){
@@ -87,7 +87,7 @@ function depot(direction){
 }
 $('bw-camp-deposit')?.addEventListener('click',()=>depot('deposit'));
 $('bw-camp-withdraw')?.addEventListener('click',()=>depot('withdraw'));
-function work(kind){if(isGuest()){g.requestCampWork?.(kind);return;}const player=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;g.setStatus?.(g.campWork?.(player,kind)?'Camp workshop order accepted':'Stand near the intact camp in Survival with required supplies and a crafting table.');refreshSettlement();}
+function work(kind){const batches=['saw','sticks','charcoal'].includes(kind)?Number($('bw-camp-batches')?.value??1):1;if(isGuest()){g.requestCampWork?.(kind,batches);return;}const player=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;g.setStatus?.(g.campWork?.(player,kind,batches)?'Camp workshop order accepted':'Stand near the intact camp in Survival with required supplies and a crafting table.');refreshSettlement();}
 $('bw-camp-recruit')?.addEventListener('click',()=>work('recruit'));
 $('bw-camp-saw')?.addEventListener('click',()=>work('saw'));
 $('bw-camp-sticks')?.addEventListener('click',()=>work('sticks'));

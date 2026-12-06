@@ -3,14 +3,18 @@
 begin;
 create function jw_v2_private.valid_camp_economy(p jsonb) returns boolean
 language plpgsql immutable set search_path='' as $$
-declare order_data jsonb; max_seconds integer;
+declare order_data jsonb; max_seconds integer; tier integer;
 begin
  if jsonb_typeof(p) is distinct from 'object' or jsonb_typeof(p->'worker') is distinct from 'boolean' or jsonb_typeof(p->'completed') is distinct from 'number' or coalesce(p->>'completed','') !~ '^[0-9]{1,9}$' then return false;end if;
+ if p ? 'tier' and (jsonb_typeof(p->'tier') is distinct from 'number' or p->>'tier' not in ('1','2')) then return false;end if;
+ tier:=coalesce((p->>'tier')::integer,1);
+ if tier=2 and (p->>'worker'<>'true' or (p->>'completed')::integer<3) then return false;end if;
  order_data:=p->'order';
  if not(p ? 'order') then return false;end if;
  if jsonb_typeof(order_data)='null' then return true;end if;
  if jsonb_typeof(order_data) is distinct from 'object' or p->>'worker'<>'true' then return false;end if;
- max_seconds:=case order_data->>'kind' when 'saw' then 15 when 'sticks' then 10 else null end;
+ if order_data ? 'batches' and (jsonb_typeof(order_data->'batches') is distinct from 'number' or order_data->>'batches' not in ('1','2','3')) then return false;end if;
+ max_seconds:=case order_data->>'kind' when 'saw' then 15 when 'sticks' then 10 when 'charcoal' then case when tier=2 then 20 else null end else null end;
  if max_seconds is null or jsonb_typeof(order_data->'remaining') is distinct from 'number' or coalesce(order_data->>'remaining','') !~ '^[0-9]{1,2}$' then return false;end if;
  return (order_data->>'remaining')::integer between 0 and max_seconds;
 end $$;

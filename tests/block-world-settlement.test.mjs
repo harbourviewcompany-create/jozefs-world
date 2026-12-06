@@ -26,3 +26,19 @@ test('bounded bulk depot transfers are atomic and conserve supplies for both pla
  assert.equal(S.transfer({settlement:{...s,stock:{7:999999998}},inventory:a,item:7,direction:'deposit',quantity:2}),null);
  assert.equal(a[7],20);assert.equal(b[7],1);assert.deepEqual(s.stock,{});
 });
+
+test('worker automatically completes bounded repeat orders with atomic reservations and reload',()=>{
+ let s=S.recruit({...initial(),stock:{7:4,59:3,4:6}});
+ s=S.commission(s,'saw',3);assert.equal(s.stock[4],4);assert.equal(s.economy.order.batches,3);
+ s=S.advance(s,5,true);assert.equal(s.economy.order.batches,3);assert.deepEqual(S.normalize(s,280,110),s);
+ for(let i=0;i<8;i++)s=S.advance(s,5,true);
+ assert.equal(s.stock[4],0);assert.equal(s.stock[7],24);assert.equal(s.economy.completed,3);assert.equal(s.economy.order,null);
+});
+test('repeat orders stop on shortages; cancel refunds only current reservation',()=>{
+ let s=S.recruit({...initial(),stock:{7:4,59:3,4:2}});
+ for(const n of [0,4,-1,1.5,'2',null])assert.equal(S.commission(s,'saw',n),null);
+ s=S.commission(s,'saw',3);assert.equal(S.normalize({...s,economy:{...s.economy,order:{...s.economy.order,batches:4}}},280,110),false);
+ const refunded=S.cancel(s);assert.equal(refunded.stock[4],2);assert.equal(refunded.economy.order,null);
+ for(let i=0;i<3;i++)s=S.advance(s,5,true);
+ assert.equal(s.stock[7],8);assert.equal(s.economy.completed,1);assert.equal(s.economy.order,null);
+});

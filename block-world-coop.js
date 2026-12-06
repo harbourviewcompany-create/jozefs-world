@@ -54,7 +54,7 @@ g.isHost=()=>role==='host'&&connected()&&ready;
 g.isGuest=()=>role==='guest'||(window.JWSharedEntrypoint===true&&role!=='host');
 g.connected=()=>role!=='solo'&&connected()&&ready;
 g.remoteInput=lastInput;
-g.requestCampWork=kind=>{if(role==='guest'&&ready&&['recruit','saw','sticks','cancel','upgrade','charcoal'].includes(kind))send({t:'camp-work',kind});};
+g.requestCampWork=(kind,batches=1)=>{if(role==='guest'&&ready&&['recruit','saw','sticks','cancel','upgrade','charcoal'].includes(kind)&&Number.isSafeInteger(batches)&&batches>=1&&batches<=3)send({t:'camp-work',kind,batches});};
 g.requestDepot=(item,direction,quantity=1)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=99)send({t:'depot',item,direction,quantity});};
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};
@@ -133,7 +133,7 @@ function onMsg(m){
  }
  if(m.t==='attack'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;g.attack(otherIndex());return;}
  if(m.t==='craft'&&g.isHost()){const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;g.craftFor(otherIndex(),m.recipe);return;}
- if(m.t==='camp-work'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.campWork?.(otherIndex(),m.kind);send({t:'feedback',msg:ok?'Camp workshop order accepted':'Workshop or supplies unavailable'});return;}
+ if(m.t==='camp-work'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.campWork?.(otherIndex(),m.kind,m.batches);send({t:'feedback',msg:ok?'Camp workshop order accepted':'Workshop or supplies unavailable'});return;}
  if(m.t==='depot'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.depotTransfer?.(otherIndex(),m.item,m.direction,m.quantity);send({t:'feedback',msg:ok?'Camp supplies updated':'Camp unavailable or insufficient supplies'});return;}
  if(m.t==='give'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;g.giveTo(otherIndex(),m.tile);return;}
  if(m.t==='regroup'&&g.isHost()){const now=performance.now();if(now-lastRegroupAt[otherIndex()]<15000)return;if(g.regroup(otherIndex()))lastRegroupAt[otherIndex()]=now;return;}

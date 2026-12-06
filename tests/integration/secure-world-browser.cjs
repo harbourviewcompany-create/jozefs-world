@@ -139,27 +139,27 @@ const server=http.createServer((req,res)=>{
     for(const cell of JWConstruction.plan(site,w.w,w.h))w.world[cell.y][cell.x]=cell.id;
     w.world[38][154]=51;w.constructionProject=site;w.settlement=null;w.creative=false;
     w.players[0].x=152*40;w.players[0].y=39*40-46;w.players[0].inventory={7:4,59:3};
-    w.players[1].x=156*40;w.players[1].y=39*40-46;w.players[1].inventory={4:2};
+    w.players[1].x=156*40;w.players[1].y=39*40-46;w.players[1].inventory={4:4};
     if(!g.useWorld(w)||!g.foundSettlement())throw Error('Synthetic camp fixture failed');
     for(const [id,n] of [[7,4],[59,3]])for(let i=0;i<n;i++)if(!g.depotTransfer(0,id,'deposit'))throw Error('Camp funding failed');
     BlockWorldCoop.relayOnline();
    });
    await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getSettlement()?.workshop,null,{timeout:20000});
    // Exercise a real bulk guest request through the existing host-authoritative protocol.
-   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit',2));
-   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[4]===2);
+   await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit',4));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[4]===4);
    assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getWorld().players[1].inventory[4]),0);
    await jozef.page.waitForTimeout(250);
    await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('recruit'));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.worker===true);
    await jozef.page.waitForTimeout(250);
-   await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('saw'));
+   await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('saw',2));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.order?.kind==='saw');
    assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
-   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===1,null,{timeout:30000});
-   await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===8,null,{timeout:20000});
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===2,null,{timeout:60000});
+   await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===16,null,{timeout:20000});
    await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(7,'withdraw',5));
-   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===3);
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===11);
    assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getWorld().players[1].inventory[7]),5);
    assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
    console.log('Actual shared entrypoint guest depot, workshop recruitment, timed order and withdrawal PASS');
@@ -169,7 +169,7 @@ const server=http.createServer((req,res)=>{
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
-  if(entry){assert.equal(saved.world.settlement.economy.completed,1);assert.equal(saved.world.settlement.stock[7],3);assert.equal(saved.world.players[1].inventory[7],5);console.log('Workshop progress survives ownership transfer PASS');}
+  if(entry){assert.equal(saved.world.settlement.economy.completed,2);assert.equal(saved.world.settlement.stock[7],11);assert.equal(saved.world.players[1].inventory[7],5);console.log('Workshop progress survives ownership transfer PASS');}
   if(sdk){
    if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
    const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');
