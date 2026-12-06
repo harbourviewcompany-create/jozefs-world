@@ -6,7 +6,7 @@ function render(){
  const events=[];
  const gradient={addColorStop(){}};
  const c=new Proxy({}, {get(target,key){
-   if(key==='createLinearGradient'||key==='createRadialGradient')return()=>gradient;
+   if(key==='createLinearGradient'||key==='createRadialGradient')return()=>{events.push(['gradient']);return gradient;};
    if(key==='fillText')return text=>events.push(['text',text]);
    if(key==='fillRect'||key==='strokeRect')return()=>events.push([key]);
    if(key==='roundRect')return()=>events.push(['roundRect']);
@@ -33,7 +33,7 @@ test('stadium, actors, glowing star and ball render offline without external ass
 test('both published pages use the new renderer before gameplay and retain all match actions',()=>{
  const html=read('index.html');
  assert.equal(html,read('world.html'),'published homepage and world must be identical');
- const a=html.indexOf('src="versus-visual-2026.js?v=5"'),b=html.indexOf('src="versus.js?v=92"');
+ const a=html.indexOf('src="versus-visual-2026.js?v=5"'),b=html.indexOf('src="versus.js?v=93"');
  assert.ok(a>=0&&b>a,'art renderer precedes match controller');
  for(const id of ['versus-score-jozef','versus-score-dad','versus-clock','versus-stick','versus-aim','versus-deke','versus-pass','versus-sprint','versus-kick','versus-again','versus-leave']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id+' id must be unique');
@@ -106,7 +106,7 @@ test('curved shots remain bounded and lose spin rather than gaining energy',()=>
 test('mode selector, rule engine and match detail HUD appear in both entrypoints',()=>{
  const html=read('index.html');
  assert.equal(html,read('world.html'));
- assert.ok(html.indexOf('versus-modes-2026.js?v=2')<html.indexOf('versus.js?v=92'),'rule module precedes controller');
+ assert.ok(html.indexOf('versus-modes-2026.js?v=2')<html.indexOf('versus.js?v=93'),'rule module precedes controller');
  for(const id of ['versus-match-mode','versus-mode-description','versus-match-detail','versus-mode-label']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'unique '+id);
  }
@@ -121,7 +121,7 @@ test('tutorial and match-end reporting are present on both mobile entrypoints',(
  for(const id of ['versus-tutorial-open','versus-tutorial-next','versus-tutorial-close','versus-finish','versus-finish-next','versus-finish-exit','versus-progress-code','versus-progress-export','versus-progress-import']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'single '+id);
  }
- assert.ok(html.indexOf('versus-experience-2026.js?v=2')<html.indexOf('versus.js?v=92'));
+ assert.ok(html.indexOf('versus-experience-2026.js?v=2')<html.indexOf('versus.js?v=93'));
  assert.match(read('sw.js'),/versus-experience-2026\.js/);
  assert.match(read('site-experience.css'),/\.vs-finish/);
  assert.match(read('versus-experience-2026.js'),/JozefVersusExperience/);
@@ -141,4 +141,4 @@ test('match report lists host-supplied goals and saves without inserting HTML',(
 
 test('goal prediction uses actual spin trajectory and never mutates the live ball',()=>{const window={};vm.runInNewContext(read('versus-physics.js'),{window,Math,Number});const P=window.JozefPhysics,ball={x:510,y:205,vx:12,vy:0,spin:.01},before={...ball},mouth=y=>y>145&&y<275;const arrival=P.predictGoal(ball,'right',720,420,mouth);assert.ok(arrival&&arrival.y>205&&arrival.frames>0);assert.deepEqual(ball,before);assert.equal(P.predictGoal({...ball,vx:0,vy:0,spin:0},'right',720,420,mouth),null);});
 test('swept contact detects an opponent during kick cooldown and ignores only the kicker',()=>{const window={};vm.runInNewContext(read('versus-physics.js'),{window,Math,Number});const P=window.JozefPhysics,kicker={x:0,y:0},near={x:50,y:0},far={x:90,y:0};const hit=P.firstContact({x:0,y:0},{x:120,y:0},[far,kicker,near],kicker);assert.equal(hit.player,near);assert.ok(hit.t>0&&hit.t<.5);assert.equal(P.firstContact({x:50,y:0},{x:65,y:0},[near],kicker),null);});
-test('balanced players and balls retain animation and labels without creating per-frame gradients',()=>{const {c,g,events}=render();let gradients=0;c.createLinearGradient=c.createRadialGradient=()=>{gradients++;return {addColorStop(){}}};g.player(c,{x:100,y:200,vx:3,vy:0,face:1},'#6dd5ff','Jozef',true,true,10,false,'kick',true);g.ball(c,{x:100,y:200},8,10,true);assert.equal(gradients,0);assert.ok(events.some(([k,v])=>k==='text'&&v==='Jozef'));});
+test('balanced players and balls retain animation and labels without creating per-frame gradients',()=>{const {c,g,events}=render();g.player(c,{x:100,y:200,vx:3,vy:0,face:1},'#6dd5ff','Jozef',true,true,10,false,'kick',true);g.ball(c,{x:100,y:200},8,10,true);assert.equal(events.filter(e=>e[0]==='gradient').length,0);assert.ok(events.some(([k,v])=>k==='text'&&v==='Jozef'));});

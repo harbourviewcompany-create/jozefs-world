@@ -778,7 +778,7 @@
     const before={x:state.ball.x,y:state.ball.y};
     physics.integrate(state.ball, physics.BALL);
     const athletes=[...(!isKeeper('Dad')?[state.dad]:[]),...(!isKeeper('Jozef')?[state.jozef]:[]),...(room.together?[state.rival]:[]),...(room.together&&room.mode==='duo'?[state.rival2]:[])];
-    if(kickLock&&kickSource){const hit=physics.firstContact(before,state.ball,athletes,kickSource);if(hit){state.ball.x=before.x+(state.ball.x-before.x)*hit.t;state.ball.y=before.y+(state.ball.y-before.y)*hit.t;state.ball.vx*=.35;state.ball.vy*=.35;kickLock=0;kickSource=null;state.call='INTERCEPTION';}}
+    if(kickLock&&kickSource){const hit=physics.firstContact(before,state.ball,athletes,kickSource);if(hit){state.ball.x=before.x+(state.ball.x-before.x)*hit.t;state.ball.y=before.y+(state.ball.y-before.y)*hit.t;state.ball.vx*=.35;state.ball.vy*=.35;state.ball.spin=0;kickLock=0;kickSource=null;if(hit.player===state.rival||hit.player===state.rival2||!room.together){state.combo.passTo='';state.combo.assistFrom='';state.combo.assistTo='';state.combo.receivedAt=-1;state.combo.boostUntil=0;if(state.lastShot)state.lastShot.assistedBy=null;}state.call='INTERCEPTION';}}
     if (!kickLock) {
       if(!isKeeper('Dad'))physics.collide(state.dad,state.ball,physics.PLAYER,physics.BALL);
       if(!isKeeper('Jozef'))physics.collide(state.jozef,state.ball,physics.PLAYER,physics.BALL);
