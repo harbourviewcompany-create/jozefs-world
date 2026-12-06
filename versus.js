@@ -244,7 +244,8 @@
     try { if (localStorage.getItem('jozefs-world-voice-alerts') === 'off') return; } catch { /* play */ }
     try { if(!soundContext)soundContext=new AudioCtx(); } catch { return; }
     const ctx=soundContext;
-    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+    if(ctx.state==='suspended'){ctx.resume().catch(()=>{});return;}
+    if(ctx.state!=='running')return;
     freqs.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -254,6 +255,7 @@
       gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + i * 0.08 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.08 + 0.22);
       osc.connect(gain); gain.connect(ctx.destination);
+      osc.onended=()=>{osc.disconnect();gain.disconnect();osc.onended=null;};
       osc.start(ctx.currentTime + i * 0.08);
       osc.stop(ctx.currentTime + i * 0.08 + 0.24);
     });
@@ -262,7 +264,9 @@
   function net() { tone([220, 180, 140], 'sawtooth'); }
   function punch() { tone([140], 'square'); }
   function chime() { tone([494,659,880], 'sine'); }
+  // Avoid speaking from a background game or an inactive tab.
   function voice(line) {
+    if(document.hidden||!$('versus').classList.contains('active'))return;
     try { if (localStorage.getItem('jozefs-world-voice-alerts') === 'off' || !window.speechSynthesis) return; } catch { /* speak */ }
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
@@ -1203,8 +1207,9 @@
     // Keep the immersive layout bound to the authoritative game phase.
     if(section.classList.contains('is-playing')!==playing)section.classList.toggle('is-playing',playing);
     const active=!document.hidden&&section.classList.contains('active');
-    if(active!==localActive){localActive=active;stopInput();send({type:'active',active});syncUI();}
-    document.body.classList.toggle('versus-focused',active&&room.phase!=='lobby');
+    if(active!==localActive){localActive=active;stopInput();send({type:'active',active});syncUI();if(!active){window.speechSynthesis?.cancel();soundContext?.suspend().catch(()=>{});}}
+    const focused=active&&room.phase!=='lobby';
+    if(document.body.classList.contains('versus-focused')!==focused)document.body.classList.toggle('versus-focused',focused);
   }
   document.addEventListener('visibilitychange',()=>{
     // A locked iPhone suspends signalling. Grant a new heartbeat window on foreground.

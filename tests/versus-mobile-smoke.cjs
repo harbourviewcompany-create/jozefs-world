@@ -34,6 +34,7 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  await context.route(url=>url.pathname.endsWith('/versus.js'),r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'versus.js'),'utf8').replace('syncUI();draw();requestAnimationFrame(frame);','window.__versusTest={state,room,step,targets,onData,camera:()=>({portrait,cameraFlipped,screenScale,screenY})};syncUI();draw();requestAnimationFrame(frame);')}));
  const host=await context.newPage(),guest=await context.newPage();clients.add(host);clients.add(guest);const errors=[];for(const [role,p] of [['host',host],['guest',guest]]){p.on('pageerror',e=>errors.push(e.message));p.on('crash',()=>{const message='Renderer crashed: '+engine+' '+scenario+' '+role;errors.push(message);console.error(message);});p.on('close',()=>{if(!closingContext)console.error('Unexpected page close: '+engine+' '+scenario+' '+role);});}
  await host.goto(url+'#versus');await guest.goto(url+'#versus');
+ for(const p of [host,guest])assert.equal(await p.evaluate(()=>window.JozefStreet?.rendererStarted?.()),false,'unvisited Night Run must not allocate a Phaser renderer during soccer');
  await guest.locator('#versus-tutorial-open').click();
  assert.equal(await guest.locator('#versus-tutorial-title').textContent(),'MOVE');
  await guest.locator('#versus-tutorial-next').click();
