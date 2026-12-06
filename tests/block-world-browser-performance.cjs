@@ -80,5 +80,7 @@ async function sample(engine,viewport){
   assert.ok(results.every(r=>r.status==='measured'),'Release gate failed: Safari/Chromium benchmarks require conclusive samples');
   assert.ok(attempts.every(r=>r.status!=='browser-crash'),'Release gate failed: browser crash observed, inspect recorded attempts');
   assert.ok(results.every(r=>r.p95FrameMs<=100),'p95 frame time exceeds 100ms release budget; see all viewport results in artifact');
+  // Do not round the threshold or accept a fast median with slow tail frames.
+  assert.ok(results.every(r=>r.meets30FpsTarget===true),'Release certification failed: p95 frame time must be <= 1000/30 ms in every viewport; see artifact');
  }finally{await new Promise(ok=>server.close(ok))}
 })().catch(e=>{console.error(e);process.exitCode=1});

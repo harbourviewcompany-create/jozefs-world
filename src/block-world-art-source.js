@@ -364,14 +364,18 @@ function drawScenery(g,o){
 function background(g,o){
  if(quality!=='balanced'){drawScenery(g,o);return;}
  const width=Math.max(1,Math.ceil(o.w)),height=Math.max(1,Math.ceil(o.h));
- // Keep a single low-resolution scenic cache. Repaint on coarse parallax, time, biome or viewport changes.
- const key=[width,height,o.biome,Math.floor((o.camX||0)/100),Math.floor((o.time||0))].join(':');
+ // Balanced mode: keep scenic details, but paint a smaller opaque backing buffer.
+ // Refresh slowly while stationary, immediately on biome/day-phase changes.
+ const scale=.75,bw=Math.ceil(width*scale),bh=Math.ceil(height*scale);
+ const time=o.time||0,day=((time*.02)%1+1)%1;
+ const phase=day<.22||day>.82?'night':day<.32?'dawn':day>.72?'dusk':'day';
+ const key=[width,height,o.biome,phase,Math.floor((o.camX||0)/160),Math.floor(time/4)].join(':');
  if(!backdrop){backdrop=document.createElement('canvas');}
- if(backdrop.width!==width||backdrop.height!==height){backdrop.width=width;backdrop.height=height;backdropKey='';}
+ if(backdrop.width!==bw||backdrop.height!==bh){backdrop.width=bw;backdrop.height=bh;backdropKey='';}
  if(backdropKey!==key){
   const ctx=backdrop.getContext('2d',{alpha:false});
   if(!ctx){drawScenery(g,o);return;}
-  drawScenery(ctx,{...o,w:width,h:height,dpr:1,zoom:1});
+  drawScenery(ctx,{...o,w:width,h:height,dpr:scale,zoom:1});
   backdropKey=key;backdropRenders++;
  }
  g.drawImage(backdrop,0,0,o.w,o.h);

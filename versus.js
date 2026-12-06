@@ -20,7 +20,8 @@
     const width=Math.max(1,Math.round(canvas.clientWidth||canvas.parentElement?.clientWidth||(next?420:720)));
     const height=Math.max(1,Math.round(canvas.clientHeight||canvas.parentElement?.clientHeight||(next?720:420)));
     if(next!==portrait||width!==cameraW||height!==cameraH){portrait=next;cameraW=width;cameraH=height;canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}
-    canvas.style.width='100%';canvas.style.height='100%';canvas.style.maxHeight='none';canvas.style.aspectRatio='auto';canvas.style.objectFit='fill';
+    // Avoid repeatedly invalidating layout style while reading the portrait HUD geometry.
+    for(const [property,value] of [['width','100%'],['height','100%'],['maxHeight','none'],['aspectRatio','auto'],['objectFit','fill']])if(canvas.style[property]!==value)canvas.style[property]=value;
     const vw=portrait?H:W,vh=portrait?W:H;
     screenScale=Math.max(width/vw,height/vh);
     screenX=(width-vw*screenScale)/2;
@@ -1238,7 +1239,8 @@
       if(dekeLabel){
         const action=canTackle?'TACKLE':'DEKE';
         if(dekeLabel.textContent!==action)dekeLabel.textContent=action;
-        dekeButton.setAttribute('aria-label',canTackle?'Tackle and attempt to win the ball':'Deke to beat a defender');
+        const label=canTackle?'Tackle and attempt to win the ball':'Deke to beat a defender';
+        if(dekeButton.getAttribute('aria-label')!==label)dekeButton.setAttribute('aria-label',label);
         dekeButton.classList.toggle('can-tackle',canTackle);
       }
       if(vector&&now-lastSent>40){
@@ -1273,7 +1275,8 @@
         }
         const remain=Math.max(0,Math.ceil((nextLocalSprint-now)/1000));
         if ($('versus-sprint')) { $('versus-sprint').disabled=room.phase!=='playing'||!localActive||!room.remoteActive||room.mode==='penalties'||remain>0; $('versus-sprint').textContent=remain?'SPRINT '+remain+'s':'SPRINT'; }
-        $('versus-score-dad').textContent=state.score.dad;$('versus-score-jozef').textContent=state.score.jozef;const seconds=Math.ceil(state.matchLeft);$('versus-clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');uiTime=now;}
+        const seconds=Math.ceil(state.matchLeft),clockText=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+        for(const [id,value] of [['versus-score-dad',String(state.score.dad)],['versus-score-jozef',String(state.score.jozef)],['versus-clock',clockText]]){const el=$(id);if(el.textContent!==value)el.textContent=value;}uiTime=now;}
     }else accumulator=0;
     // Retransmit an unacknowledged room invitation: initial WebRTC packets can be lost.
     if(room.host&&room.conn?.open&&room.phase==='waiting'&&!room.other&&now-lastHello>900){send({type:'hello',hostWho:room.who,hostSpot:room.spot,together:room.together,mode:room.mode});lastHello=now;}
