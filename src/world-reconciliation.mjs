@@ -1,3 +1,4 @@
+import './block-world-settlement.js';
 import './block-world-craft-ops.js';
 const craft=globalThis.JWBasicCraft;
 // Conservative three-way reconciliation of full 2D snapshots.
@@ -16,7 +17,7 @@ function durable(s,includeOps=false){
  const model=Object.fromEntries(Object.entries(s).filter(([k])=>!topTransient.has(k)&&k!=='craftOperations').map(([k,v])=>[k,k==='players'?v.map(p=>Object.fromEntries(Object.entries(p).filter(([field])=>!transient.has(field)))):k==='friends'&&Array.isArray(v)?v.map(p=>Object.fromEntries(Object.entries(p).filter(([field])=>!['x','y','vx','phase'].includes(field)))):v]));
  if(includeOps)model.craftOperations=craft.normalize(s.craftOperations);return model;
 }
-function craftMerge(base,local,remote){
+function operationMerge(base,local,remote){
  const common=craft.normalize(base.craftOperations),left=craft.normalize(local.craftOperations),right=craft.normalize(remote.craftOperations);
  if(!common||!left||!right||!left.length||!right.length)return null;
  if(canonical(left.slice(0,common.length))!==canonical(common)||canonical(right.slice(0,common.length))!==canonical(common))return null;
@@ -41,7 +42,7 @@ export function reconcileWorld(base,local,remote){
  const a=canonical(durable(base,true)),l=canonical(durable(local,true)),r=canonical(durable(remote,true));
  if(l===a)return {status:'remote',world:copy(remote)};
  if(r===a)return {status:'rebase',world:copy(local)};
- const merged=craftMerge(base,local,remote);if(merged)return {status:'rebase',world:merged,reason:'verified-craft-operation-replay'};
+ const merged=operationMerge(base,local,remote);if(merged)return {status:'rebase',world:merged,reason:merged.craftOperations.some(o=>o.kind==='depot')?'verified-gameplay-operation-replay':'verified-craft-operation-replay'};
  // Even identical changes may be two independent consumptions/rewards. Never infer event identity from snapshot equality.
  return {status:'conflict',reason:'concurrent-coupled-gameplay-changes'};
 }

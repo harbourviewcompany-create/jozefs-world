@@ -1223,7 +1223,10 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
   getSettlement:()=>{if(!settlement)return null;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0};return {...structuredClone(settlement),available:window.JWSettlement.available(settlement,window.JWConstruction,scene,players[localRoleIndex()]),workshop:window.JWSettlement.workshop(settlement,window.JWConstruction,scene),furnace:window.JWSettlement.furnace(settlement,window.JWConstruction,scene)};},
   depotTransfer:(player,item,direction,quantity=1)=>{if(API.isGuest()||![0,1].includes(player)||creative||!window.JWSettlement?.available(settlement,window.JWConstruction,{world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0},players[player]))return false;
    const change=window.JWSettlement.transfer({settlement,inventory:players[player].inventory,item,direction,quantity});if(!change)return false;
-   settlement=change.settlement;players[player].inventory=change.inventory;queueSave();renderHotbar();return true;},
+   const op=window.JWBasicCraft?.makeDepot({id:globalThis.crypto?.randomUUID?.(),player,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0,creative,settlement,inventory:players[player].inventory,item,direction,quantity});
+   settlement=change.settlement;players[player].inventory=change.inventory;
+   if(op){craftOperations.push(op);if(craftOperations.length>window.JWBasicCraft.MAX)craftOperations.shift();}
+   queueSave();renderHotbar();return true;},
   campWork:(player,kind,batches=1)=>{if(API.isGuest()||creative||![0,1].includes(player)||!settlement)return false;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0};if(!window.JWSettlement.available(settlement,window.JWConstruction,scene,players[player])||!window.JWSettlement.workshop(settlement,window.JWConstruction,scene))return false;
    if(['upgrade','charcoal'].includes(kind)&&!window.JWSettlement.furnace(settlement,window.JWConstruction,scene))return false;
    const next=kind==='upgrade'?window.JWSettlement.upgrade(settlement):kind==='recruit'?window.JWSettlement.recruit(settlement):kind==='cancel'?window.JWSettlement.cancel(settlement):window.JWSettlement.commission(settlement,kind,batches);if(!next)return false;settlement=next;campSeconds=0;queueSave();return true;},
