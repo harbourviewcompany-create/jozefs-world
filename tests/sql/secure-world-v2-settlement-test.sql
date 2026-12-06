@@ -1,5 +1,7 @@
 \set ON_ERROR_STOP on
 \ir ../../supabase/recovery/secure-world-v2-settlement.sql
+\ir ../../supabase/recovery/secure-world-v2-settlement-batches.sql
+\ir ../../supabase/recovery/secure-world-v2-settlement-batches.sql
 do $$ declare w jsonb:=public.test_world();begin
  w:=w||'{"settlement":{"version":1,"site":{"id":"cabin","x":30,"y":30,"seed":42,"realm":0},"stock":{"7":3},"economy":{"worker":true,"completed":0,"order":{"kind":"saw","remaining":15}}}}'::jsonb;
  if not jw_v2_private.valid_world(w) then raise exception 'valid production snapshot rejected';end if;
