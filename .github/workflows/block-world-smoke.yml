@@ -11,6 +11,9 @@ on:
       - 'block-world-3d-next.css'
       - 'block-world-3d-premium.css'
       - 'tests/block-world-3d-smoke.cjs'
+      - 'jozefworld-frontier-3d*.js'
+      - 'jozefworld-frontier-3d.html'
+      - 'tests/frontier-controller.test.cjs'
       - 'block-world.js'
       - 'block-world-up-*.txt'
       - 'block-world-art-up-*.txt'
@@ -47,6 +50,9 @@ on:
       - 'block-world-3d-next.css'
       - 'block-world-3d-premium.css'
       - 'tests/block-world-3d-smoke.cjs'
+      - 'jozefworld-frontier-3d*.js'
+      - 'jozefworld-frontier-3d.html'
+      - 'tests/frontier-controller.test.cjs'
       - 'block-world.js'
       - 'block-world-up-*.txt'
       - 'block-world-art-up-*.txt'
@@ -93,6 +99,7 @@ jobs:
           node tests/block-world-smoke.cjs
           node tests/block-world-coop-smoke.cjs
           node tests/block-world-3d-smoke.cjs
+          node --test tests/frontier-controller.test.cjs
 
   browser-performance:
     runs-on: ubuntu-24.04
