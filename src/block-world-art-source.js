@@ -366,7 +366,7 @@ function background(g,o){
  const width=Math.max(1,Math.ceil(o.w)),height=Math.max(1,Math.ceil(o.h));
  // Balanced mode: keep scenic details, but paint a smaller opaque backing buffer.
  // Refresh slowly while stationary, immediately on biome/day-phase changes.
- const scale=.75,bw=Math.ceil(width*scale),bh=Math.ceil(height*scale);
+ const scale=.75,bw=Math.max(1,Math.floor(width*scale)),bh=Math.max(1,Math.floor(height*scale));
  const time=o.time||0,day=((time*.02)%1+1)%1;
  const phase=day<.22||day>.82?'night':day<.32?'dawn':day>.72?'dusk':'day';
  const key=[width,height,o.biome,phase,Math.floor((o.camX||0)/160),Math.floor(time/4)].join(':');

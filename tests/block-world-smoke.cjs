@@ -105,8 +105,15 @@ assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','graphics men
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'balanced','graphics menu selects balanced');
 assert.equal(first.window.BlockWorld2D.renderMetrics().dpr,1,'balanced quality reduces backing-buffer cost');
-const scenicArt=first.window.BlockWorldArt;const bgCtx={drawImage(){}};const scenic={w:390,h:844,camX:0,biome:1,time:10,dpr:1,zoom:1};
-scenicArt.background(bgCtx,scenic);const paints=scenicArt.renderStats().backdropRenders;scenicArt.background(bgCtx,scenic);assert.equal(scenicArt.renderStats().backdropRenders,paints,'balanced background reuses cached scenery');scenicArt.background(bgCtx,{...scenic,time:11});assert.equal(scenicArt.renderStats().backdropRenders,paints+1,'cached scene refreshes as world time advances');
+const scenicArt=first.window.BlockWorldArt;let backing;const bgCtx={drawImage(canvas){backing=canvas;}};const scenic={w:390,h:844,camX:0,biome:1,time:8,dpr:1,zoom:1};
+scenicArt.background(bgCtx,scenic);const paints=scenicArt.renderStats().backdropRenders;
+assert.equal(backing.width,292,'balanced scenery uses bounded 75% backing width');assert.equal(backing.height,633);
+scenicArt.background(bgCtx,scenic);scenicArt.background(bgCtx,{...scenic,time:9});
+assert.equal(scenicArt.renderStats().backdropRenders,paints,'stationary scenery is reused within the four-second bucket');
+scenicArt.background(bgCtx,{...scenic,time:11.5});assert.equal(scenicArt.renderStats().backdropRenders,paints+1,'dawn invalidates cache immediately even within the same time bucket');
+scenicArt.background(bgCtx,{...scenic,time:12});assert.equal(scenicArt.renderStats().backdropRenders,paints+2,'stationary scenery refreshes at the next time bucket');
+scenicArt.background(bgCtx,{...scenic,time:12,biome:2});assert.equal(scenicArt.renderStats().backdropRenders,paints+3,'biome changes repaint immediately');
+scenicArt.background(bgCtx,{...scenic,time:12,biome:2,camX:160});assert.equal(scenicArt.renderStats().backdropRenders,paints+4,'coarse camera movement repaints immediately');
 assert.equal(first.storage.get('jozefs-block-visual-quality-v1'),'balanced','graphics preference persists separately from world saves');
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','auto mode restores full effects when performance allows');
