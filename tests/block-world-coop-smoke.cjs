@@ -286,3 +286,21 @@ reverse.key('ArrowRight',false);const reversed=reverse.game().getState().players
 assert.ok(reversed[0].x<positions[0]-15,'Daddy remote movement works when Jozef owns the lease');
 assert.ok(reversed[1].x>positions[1]+15,'Jozef local input works while hosting');
 console.log('Reverse host ownership movement PASS');
+
+// Adventure actions are executed for the authorized guest, not the host identity.
+const adventHost=boot(),adventGuest=boot();adventHost.advance(25);adventGuest.advance(25);
+const aw=adventHost.game().getWorld();aw.creative=false;aw.surface.fill(40);aw.world=Array.from({length:110},(_,y)=>Array(280).fill(y<40?0:y===40?1:y===109?14:2));
+aw.players[0].x=58*40;aw.players[0].y=40*40-39;aw.players[0].inventory={4:9};
+aw.players[1].x=40*40;aw.players[1].y=40*40-35;aw.players[1].inventory={4:6};aw.treasureClaims={};assert.equal(adventHost.game().useWorld(aw),true);
+adventHost.session().host();flush();adventGuest.doc.getElementById('coop-code').value=adventHost.session().code();adventGuest.session().join();flush();
+const tickAdventure=()=>{for(let i=0;i<24;i++){adventGuest.advance(1);adventHost.advance(1);}};
+adventGuest.click('bw-forage');tickAdventure();assert.equal(adventHost.game().getWorld().players[1].inventory[59],1);
+adventGuest.click('bw-forage');tickAdventure();assert.equal(adventHost.game().getWorld().players[1].inventory[59],1,'guest foraging cooldown enforced');
+adventGuest.game().requestAdventure('equipment','wood-weapon');tickAdventure();assert.equal(adventHost.game().getWorld().players[1].weapon,1);assert.equal(adventHost.game().getWorld().players[1].inventory[4],0);
+adventGuest.game().requestAdventure('equipment','wood-invalid');tickAdventure();assert.equal(adventHost.game().getWorld().players[1].inventory[4],0);
+adventGuest.click('bw-treasure');tickAdventure();assert.equal(adventHost.game().getWorld().players[1].inventory[4],12);
+adventGuest.click('bw-treasure');tickAdventure();assert.equal(adventHost.game().getWorld().players[1].inventory[4],12,'treasure awarded once');
+assert.equal(adventHost.game().getWorld().players[0].inventory[4],9,'guest cannot spend or credit host inventory');
+assert.equal(adventGuest.game().getState().players[1].weapon,1);assert.equal(adventGuest.game().getState().players[1].inventory[4],12);
+adventGuest.session().disconnect();adventHost.session().disconnect();
+console.log('Authorized guest forage, equipment and one-time treasure sync PASS');

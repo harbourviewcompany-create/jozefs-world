@@ -58,6 +58,7 @@ g.requestCampWork=(kind,batches=1)=>{if(role==='guest'&&ready&&['recruit','saw',
 g.requestDepot=(item,direction,quantity=1)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=99)send({t:'depot',item,direction,quantity});};
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};
+g.requestAdventure=(kind,value)=>{if(role==='guest'&&ready&&['forage','treasure','guardian','equipment'].includes(kind))send({t:'adventure',kind,value});};
 g.requestAction=(kind,a,tile)=>{if(role!=='guest'||!ready||!a)return;send({t:'action',kind,x:a.x,y:a.y,tile,seq:++editCount});};
 g.onBlockChanged=(x,y,id)=>{if(g.isHost())send({t:'edit',x,y,id});};
 
@@ -131,6 +132,7 @@ function onMsg(m){
   if(['mine','place'].includes(m.kind))g.action(otherIndex(),m.kind,{x:m.x,y:m.y},m.tile);
   return;
  }
+ if(m.t==='adventure'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;const ok=g.adventure?.(otherIndex(),m.kind,m.value);send({t:'feedback',msg:ok?'Adventure action completed':'Action unavailable · check location, supplies or cooldown'});return;}
  if(m.t==='attack'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;g.attack(otherIndex());return;}
  if(m.t==='craft'&&g.isHost()){const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;g.craftFor(otherIndex(),m.recipe);return;}
  if(m.t==='camp-work'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.campWork?.(otherIndex(),m.kind,m.batches);send({t:'feedback',msg:ok?'Camp workshop order accepted':'Workshop or supplies unavailable'});return;}

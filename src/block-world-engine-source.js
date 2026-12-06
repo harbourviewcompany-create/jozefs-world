@@ -160,7 +160,7 @@ function generate(){
  for(let x=95;x<115;x++)for(let y=surface[x]-5;y<surface[x];y++)if(y>=0)world[y][x]=0;
 }
 function initPlayers(){
- [58,61].forEach((x,i)=>{const p=players[i];p.x=x*TILE;p.y=surface[x]*TILE-p.h-.1;p.vx=p.vy=0;p.ground=true;p.facing=1;p.walk=0;p.inventory={};p.hunger=100;p.weapon=0;p.armor=0;});
+ [58,61].forEach((x,i)=>{const p=players[i];p.x=x*TILE;p.y=surface[x]*TILE-p.h-.1;p.vx=p.vy=0;p.ground=true;p.facing=1;p.walk=0;p.inventory={};p.health=100;p.hunger=100;p.weapon=0;p.armor=0;p.forageReadyAt=0;});
  players[0].inventory={2:24,4:12,7:24,6:10,8:15};
  players[1].inventory={2:24,4:12,7:24,6:10,8:15};
 }
@@ -174,13 +174,13 @@ function readSave(){
    surface[x]=found;
   }
   creative=!!s.creative;creativeFlight=false;treasureClaims=s.treasureClaims&&typeof s.treasureClaims==='object'?s.treasureClaims:{};bossDefeated=!!s.bossDefeated;guardian=s.guardian&&Number.isFinite(s.guardian.hp)?{...s.guardian}:null;active=s.active===1?1:0;selected=blockable.includes(s.selected)?s.selected:2;
-  players.forEach((p,i)=>{const data=s.players?.[i];if(!data)return;p.x=Number.isFinite(data.x)?Math.max(0,Math.min(W*TILE-p.w,data.x)):p.x;p.y=Number.isFinite(data.y)?Math.max(0,Math.min(H*TILE-p.h,data.y)):p.y;p.inventory=data.inventory&&typeof data.inventory==='object'?data.inventory:p.inventory;p.hunger=Number.isFinite(data.hunger)?Math.max(0,Math.min(100,data.hunger)):100;p.weapon=Math.max(0,Math.min(3,Number(data.weapon)||0));p.armor=Math.max(0,Math.min(3,Number(data.armor)||0));p.facing=data.facing===-1?-1:1;p.vx=p.vy=0;});
+  players.forEach((p,i)=>{const data=s.players?.[i];if(!data)return;p.x=Number.isFinite(data.x)?Math.max(0,Math.min(W*TILE-p.w,data.x)):p.x;p.y=Number.isFinite(data.y)?Math.max(0,Math.min(H*TILE-p.h,data.y)):p.y;p.inventory=data.inventory&&typeof data.inventory==='object'?data.inventory:p.inventory;p.health=Number.isFinite(data.health)?Math.max(0,Math.min(100,data.health)):100;p.hunger=Number.isFinite(data.hunger)?Math.max(0,Math.min(100,data.hunger)):100;p.weapon=Math.max(0,Math.min(3,Number(data.weapon)||0));p.armor=Math.max(0,Math.min(3,Number(data.armor)||0));p.facing=data.facing===-1?-1:1;p.vx=p.vy=0;});
   return true;
  }catch(err){console.warn('JozefWorld save unavailable',err);return false;}
 }
 function save(){
  if(!dirty)return;
- try{localStorage.setItem(KEY,JSON.stringify({version:4,world,creative,selected,active,treasureClaims,bossDefeated,guardian,constructionProject,settlement,craftOperations,players:players.map(p=>({x:p.x,y:p.y,facing:p.facing,inventory:p.inventory,hunger:p.hunger,weapon:p.weapon,armor:p.armor}))}));dirty=false;$('save').textContent='Saved ✓';setTimeout(()=>$('save').textContent='Save',1100);}
+ try{localStorage.setItem(KEY,JSON.stringify({version:4,world,creative,selected,active,treasureClaims,bossDefeated,guardian,constructionProject,settlement,craftOperations,players:players.map(p=>({x:p.x,y:p.y,facing:p.facing,inventory:p.inventory,health:p.health,hunger:p.hunger,weapon:p.weapon,armor:p.armor}))}));dirty=false;$('save').textContent='Saved ✓';setTimeout(()=>$('save').textContent='Save',1100);}
  catch(err){say('Storage full: progress could not be saved',4000);}
 }
 let durableNotificationQueued=false,campSeconds=0;
@@ -280,17 +280,18 @@ function creativeEdit(kind){
  else say('Aim at an editable nearby area');
 }
 function claimTreasure(){
- if(window.BlockWorld2D?.isGuest?.()){say('Treasure must be collected by the active host');return false;}
+ if(window.BlockWorld2D?.isGuest?.()){window.BlockWorld2D.requestAdventure?.('treasure');return false;}
  const p=players[active],px=Math.floor(p.x/TILE),landmarks=[{x:40,name:'Old Camp',loot:{4:12,7:12,25:3}},{x:170,name:'Crystal Ridge',loot:{18:2,22:2,11:5,37:1}},{x:245,name:'Far Outpost',loot:{17:3,21:6,12:8,34:1}}];
  const l=landmarks.find(v=>Math.abs(v.x-px)<=5);
  if(!l){say('Find Old Camp, Crystal Ridge or Far Outpost to open treasure');return;}
  if(treasureClaims[l.x]){say(l.name+' treasure already collected');return;}
+ if(Object.entries(l.loot).some(([id,n])=>!Number.isSafeInteger((p.inventory[id]||0)+n)||(p.inventory[id]||0)+n>999999999)){say('Inventory is full');return false;}
  treasureClaims[l.x]=true;
  for(const [id,n] of Object.entries(l.loot))p.inventory[id]=(p.inventory[id]||0)+n;
- spark(p.x,p.y,32);chime();queueSave();renderHotbar();say(l.name+' TREASURE FOUND!',3500);
+ spark(p.x,p.y,32);chime();queueSave();renderHotbar();say(l.name+' TREASURE FOUND!',3500);return true;
 }
 function challengeBoss(){
- if(window.BlockWorld2D?.isGuest?.()){say('Ask the hosting player to summon the guardian');return;}
+ if(window.BlockWorld2D?.isGuest?.()){window.BlockWorld2D.requestAdventure?.('guardian');return false;}
  const p=players[active],px=Math.floor(p.x/TILE);
  if(Math.abs(px-245)>9){say('Travel to Far Outpost to summon the guardian');return;}
  if(bossDefeated){say('The guardian has already been defeated');return;}
@@ -298,17 +299,18 @@ function challengeBoss(){
  if(guardian?.hp>0){say('Guardian already active · attack to defeat it!');return;}
  const x=245*TILE,y=(surface[Math.min(W-1,245)]-2)*TILE;
  guardian={x,y,hp:240,maxHp:240,cooldown:1.3,phase:0,vx:0};
- queueSave();say('OUTPOST GUARDIAN AWAKENED · FIGHT TOGETHER!',3500);
+ queueSave();say('OUTPOST GUARDIAN AWAKENED · FIGHT TOGETHER!',3500);return true;
 }
 function craftEquipment(kind){
- if(window.BlockWorld2D?.isGuest?.()){say('Equipment crafting requires the active host');return false;}
+ if(typeof kind!=='string'||!/^(wood|iron|diamond)-(weapon|armor)$/.test(kind))return false;
+ if(window.BlockWorld2D?.isGuest?.()){window.BlockWorld2D.requestAdventure?.('equipment',kind);return false;}
  const p=players[active],levels={wood:{id:4,n:6,level:1},iron:{id:26,n:4,level:2},diamond:{id:18,n:2,level:3}};
  const grade=levels[kind.split('-')[0]],slot=kind.endsWith('armor')?'armor':'weapon';
  if(!grade)return;
  if((p[slot]||0)>=grade.level){say('You already have this or better equipment');return;}
  if(!creative&&(p.inventory[grade.id]||0)<grade.n){say('Requires '+grade.n+' '+names[grade.id]);return;}
  if(!creative)p.inventory[grade.id]-=grade.n;
- p[slot]=grade.level;queueSave();renderHotbar();renderCrafting();say('Equipped '+kind.replace('-',' ')+' · level '+grade.level);
+ p[slot]=grade.level;queueSave();renderHotbar();renderCrafting();say('Equipped '+kind.replace('-',' ')+' · level '+grade.level);return true;
 }
 function combatUpdate(dt){
  if(creative)return;
@@ -326,7 +328,7 @@ function combatUpdate(dt){
    spark(target.x,target.y,9);
   }
  }
- if(!guardian||guardian.hp<=0)return;
+ if(guardian&&guardian.hp>0){
  guardian.phase+=dt;guardian.cooldown-=dt;
  const target=players.reduce((a,b)=>Math.abs(a.x-guardian.x)<Math.abs(b.x-guardian.x)?a:b);
  const distance=Math.abs(target.x-guardian.x);
@@ -340,9 +342,11 @@ function combatUpdate(dt){
   }
   say('GUARDIAN SHOCKWAVE · jump back!',1200);
  }
+ }
+ // Ordinary creatures can also defeat a hero, even without an active boss.
  for(const p of players)if(p.health<=0){
   const spawn=players.indexOf(p)?61:58;p.x=spawn*TILE;p.y=surface[spawn]*TILE-p.h;p.vx=p.vy=0;p.health=100;p.hunger=75;
-  say(p.name+' respawned at camp',1700);
+  queueSave();say(p.name+' respawned at camp',1700);
  }
 }
 function combatDraw(){
@@ -654,20 +658,20 @@ function spark(x,y,count=8){
  if(particles.length>280)particles.splice(0,particles.length-280);
 }
 /* Actual in-world short-range combat for the premium ATTACK control. */
-let nextAttackAt=-10000;
+const nextAttackAt=[-10000,-10000];
 function attackEnemy(){
  if(window.BlockWorld2D?.isGuest?.()){window.BlockWorld2D.requestAttack?.();return false;}
  const now=performance.now();
- if(now<nextAttackAt)return false;
+ if(now<nextAttackAt[active])return false;
  const p=players[active],px=p.x+p.w/2,py=p.y+p.h/2;
- if(guardian?.hp>0&&Math.hypot(guardian.x+15-px,guardian.y+20-py)<100){nextAttackAt=now+400;p.action='attack';p.actionT=.42;const damage=18+(p.weapon||0)*13;guardian.hp=Math.max(0,guardian.hp-damage);showDamage(guardian.x,guardian.y-30,damage);spark(guardian.x,guardian.y,18);if(!guardian.hp){bossDefeated=true;guardian=null;for(const hero of players){hero.inventory[18]=(hero.inventory[18]||0)+3;hero.inventory[22]=(hero.inventory[22]||0)+5;}say('GUARDIAN DEFEATED TOGETHER · RARE LOOT!',4000);}queueSave();renderHotbar();return true;}
+ if(guardian?.hp>0&&Math.hypot(guardian.x+15-px,guardian.y+20-py)<100){nextAttackAt[active]=now+400;p.action='attack';p.actionT=.42;const damage=18+(p.weapon||0)*13;guardian.hp=Math.max(0,guardian.hp-damage);showDamage(guardian.x,guardian.y-30,damage);spark(guardian.x,guardian.y,18);if(!guardian.hp){bossDefeated=true;guardian=null;for(const hero of players){hero.inventory[18]=(hero.inventory[18]||0)+3;hero.inventory[22]=(hero.inventory[22]||0)+5;}say('GUARDIAN DEFEATED TOGETHER · RARE LOOT!',4000);}queueSave();renderHotbar();return true;}
  let victim=null,best=72;
  for(const c of friends){
   const dx=c.x+9-px,dy=c.y+8-py,d=Math.hypot(dx,dy);
   if(d<best){best=d;victim=c;}
  }
  if(!victim){say('Move closer to a creature to attack',1150);return false;}
- nextAttackAt=now+360;
+ nextAttackAt[active]=now+360;
  p.action='attack';p.actionT=.42;
  const damage=18+(p.weapon||0)*12;victim.hp=(Number.isFinite(victim.hp)?victim.hp:active===0?40:35)-damage;showDamage(victim.x,victim.y-18,damage);
  spark(victim.x+8,victim.y+7,15);chime();
@@ -1187,7 +1191,16 @@ $('bw-treasure')?.addEventListener('click',claimTreasure);
 $('bw-boss')?.addEventListener('click',challengeBoss);
 $('bw-equipment')?.addEventListener('change',e=>{if(e.target.value)craftEquipment(e.target.value);e.target.value='';});
 $('bw-flight')?.addEventListener('click',()=>{if(!creative){say('Flying is available in Creative mode');return;}creativeFlight=!creativeFlight;$('bw-flight').textContent='FLY: '+(creativeFlight?'ON':'OFF');say(creativeFlight?'Flying enabled · hold JUMP to rise':'Flying disabled');});
-$('bw-forage')?.addEventListener('click',()=>{if(window.BlockWorld2D?.isGuest?.()){say('Foraging requires the active host');return;}if(creative){say('Food is only needed in Survival');return;}const p=players[active],x=Math.floor(p.x/TILE);if(![1,4].includes(get(x,Math.floor((p.y+p.h+3)/TILE)))&&get(x,Math.floor(p.y/TILE)-1)!==5){say('Find a grassy forest to forage for berries');return;}if((p.inventory[59]||0)>=12){say('Trail food pouch is full (12)');return;}if((p.forageReadyAt||0)>clock){say('Let the forest recover before gathering again');return;}p.forageReadyAt=clock+12;p.inventory[59]=(p.inventory[59]||0)+1;renderHotbar();queueSave();say('Gathered trail food · open inventory to eat');});
+function forageFood(){
+ if(window.BlockWorld2D?.isGuest?.()){window.BlockWorld2D.requestAdventure?.('forage');return false;}
+ if(creative){say('Food is only needed in Survival');return false;}
+ const p=players[active],x=Math.floor(p.x/TILE);
+ if(![1,4].includes(get(x,Math.floor((p.y+p.h+3)/TILE)))&&get(x,Math.floor(p.y/TILE)-1)!==5){say('Find a grassy forest to forage for berries');return false;}
+ if((p.inventory[59]||0)>=12){say('Trail food pouch is full (12)');return false;}
+ if((p.forageReadyAt||0)>clock){say('Let the forest recover before gathering again');return false;}
+ p.forageReadyAt=clock+12;p.inventory[59]=(p.inventory[59]||0)+1;renderHotbar();queueSave();say('Gathered trail food · open inventory to eat');return true;
+}
+$('bw-forage')?.addEventListener('click',forageFood);
 addEventListener('keydown',e=>{if(e.code==='KeyS'||e.code==='ArrowDown')flightDown=true;});
 addEventListener('keyup',e=>{if(e.code==='KeyS'||e.code==='ArrowDown')flightDown=false;});
 $('reset').addEventListener('click',()=>{
@@ -1290,6 +1303,12 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    return result;
   },
   setStick:value=>{touch.left=value<-.22;touch.right=value>.22;},
+  adventure:(id,kind,value)=>{
+   if(API.isGuest()||![0,1].includes(id)||!['forage','treasure','guardian','equipment'].includes(kind))return false;
+   const previous=active;active=id;
+   try{return (kind==='forage'?forageFood():kind==='treasure'?claimTreasure():kind==='guardian'?challengeBoss():craftEquipment(value))===true;}
+   finally{active=previous;renderHotbar();}
+  },
   attack:id=>{
    if(id!==0&&id!==1)return false;
    const previous=active;active=id;
