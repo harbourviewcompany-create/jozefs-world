@@ -302,5 +302,18 @@ adventGuest.click('bw-treasure');tickAdventure();assert.equal(adventHost.game().
 adventGuest.click('bw-treasure');tickAdventure();assert.equal(adventHost.game().getWorld().players[1].inventory[4],12,'treasure awarded once');
 assert.equal(adventHost.game().getWorld().players[0].inventory[4],9,'guest cannot spend or credit host inventory');
 assert.equal(adventGuest.game().getState().players[1].weapon,1);assert.equal(adventGuest.game().getState().players[1].inventory[4],12);
+adventGuest.game().requestConstruction('start','cabin');tickAdventure();
+const guestPlan=adventHost.game().getConstruction();assert.ok(guestPlan);assert.equal(guestPlan.project.id,'cabin');
+assert.ok(Math.abs(guestPlan.project.x-40)<13,'site placed near guest, not host');
+assert.equal(adventGuest.game().getConstruction().project.x,guestPlan.project.x,'guest receives project');
+adventGuest.game().requestConstruction('start','tower');tickAdventure();
+assert.equal(adventHost.game().getConstruction().project.id,'cabin','guest cannot replace unfinished project');
+adventGuest.game().requestConstruction('found');tickAdventure();assert.equal(adventHost.game().getSettlement(),null,'incomplete cabin cannot found camp');
+for(const cell of guestPlan.cells)adventHost.game().useEdit(cell.x,cell.y,cell.id);
+adventGuest.game().requestConstruction('found');tickAdventure();
+assert.equal(adventHost.game().getSettlement().site.x,guestPlan.project.x);
+assert.equal(adventGuest.game().getSettlement().site.x,guestPlan.project.x);
+adventGuest.game().requestConstruction('found');tickAdventure();assert.equal(adventHost.game().getSettlement().site.x,guestPlan.project.x,'duplicate founding does not replace camp');
 adventGuest.session().disconnect();adventHost.session().disconnect();
+console.log('Authorized guest construction and unique settlement founding PASS');
 console.log('Authorized guest forage, equipment and one-time treasure sync PASS');

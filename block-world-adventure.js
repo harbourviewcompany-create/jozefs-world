@@ -62,8 +62,8 @@ function refreshChallenge(){
  }
 }
 $('bw-build-start').onclick=()=>{
- if(isGuest()){g.setStatus?.('The active world device starts construction projects.');return;}
  const id=$('bw-build-blueprint').value;
+ if(isGuest()){g.requestConstruction?.('start',id);g.setStatus?.('Requesting a shared construction site…');return;}
  if(!g.startConstruction?.(id)){g.setStatus?.('Find an open, level area near your character.');return;}
  g.saveHost?.();refreshChallenge();g.setStatus?.('Construction site marked · follow the turquoise block outlines.');
 };
@@ -78,7 +78,7 @@ function refreshSettlement(){
  const village=$('bw-village-status');if(village)village.textContent=camp.economy?.tier===2?'Village established · charcoal production unlocked.':'Village goal: complete 3 workshop orders, place a furnace, deposit 12 planks, 8 cobblestone and 4 food. Orders: '+(camp.economy?.completed??0)+'/3.';
  const work=$('bw-camp-work-status');if(work){const e=camp.economy;work.textContent=!camp.workshop?'Place a crafting table inside or beside the intact cabin.':!e?.worker?'Recruit Rowan the carpenter: 4 planks + 3 trail food from depot.':e.order?'Rowan · '+e.order.kind+' · '+(e.order.remaining===0?'Waiting for depot space':e.order.remaining+' active seconds remaining')+' · '+(e.order.batches??1)+' batch(es) left':'Rowan · Ready for work · '+e.completed+' orders completed';}
 }
-$('bw-camp-found')?.addEventListener('click',()=>{if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete the cabin on the active host before founding camp.');});
+$('bw-camp-found')?.addEventListener('click',()=>{if(isGuest()){g.requestConstruction?.('found');g.setStatus?.('Requesting Forest Camp…');return;}if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete and approach the intact cabin before founding camp.');});
 function depot(direction){
  const id=Number($('bw-camp-material').value),quantity=Number($('bw-camp-quantity')?.value??1);if(isGuest()){g.requestDepot?.(id,direction,quantity);return;}
  const player=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;
