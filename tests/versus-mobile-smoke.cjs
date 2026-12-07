@@ -15,9 +15,14 @@ const viewports=selected ? selected.split(',').map(spec=>{
 }) : viewportCatalog;
 for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(',')){
  const browser=await ({chromium,webkit})[engine].launch();
+ let closingBrowser=false,scenario='startup';
+ browser.on('disconnected',()=>{if(!closingBrowser)console.error('Unexpected browser disconnect: '+engine+' '+scenario);});
  try{
  for(const viewport of viewports){
+ scenario=viewport.width+'x'+viewport.height;console.log('Versus scenario start: '+engine+' '+scenario);
  const context=await browser.newContext({viewport,reducedMotion:'reduce',serviceWorkers:'block'});
+ let closingContext=false;
+ context.on('close',()=>{if(!closingContext)console.error('Unexpected context close: '+engine+' '+scenario);});
  const clients=new Set();
  if(!process.env.VERSUS_LIVE){
   // Relay events across actual browser pages, not WebKit's occasionally delayed BroadcastChannel.
@@ -27,8 +32,9 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
   await context.route(url=>url.pathname.endsWith('/peerjs.min.js'),r=>r.fulfill({contentType:'text/javascript',body:transport}));
  }
  await context.route(url=>url.pathname.endsWith('/versus.js'),r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'versus.js'),'utf8').replace('syncUI();draw();requestAnimationFrame(frame);','window.__versusTest={state,room,step,targets,onData,camera:()=>({portrait,cameraFlipped,screenScale,screenY})};syncUI();draw();requestAnimationFrame(frame);')}));
- const host=await context.newPage(),guest=await context.newPage();clients.add(host);clients.add(guest);const errors=[];for(const p of [host,guest])p.on('pageerror',e=>errors.push(e.message));
+ const host=await context.newPage(),guest=await context.newPage();clients.add(host);clients.add(guest);const errors=[];for(const [role,p] of [['host',host],['guest',guest]]){p.on('pageerror',e=>errors.push(e.message));p.on('crash',()=>{const message='Renderer crashed: '+engine+' '+scenario+' '+role;errors.push(message);console.error(message);});p.on('close',()=>{if(!closingContext)console.error('Unexpected page close: '+engine+' '+scenario+' '+role);});}
  await host.goto(url+'#versus');await guest.goto(url+'#versus');
+ for(const p of [host,guest])assert.equal(await p.evaluate(()=>window.JozefStreet?.rendererStarted?.()),false,'unvisited Night Run must not allocate a Phaser renderer during soccer');
  await guest.locator('#versus-tutorial-open').click();
  assert.equal(await guest.locator('#versus-tutorial-title').textContent(),'MOVE');
  await guest.locator('#versus-tutorial-next').click();
@@ -184,6 +190,7 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
    for(let i=0;i<4;i++)t.onData({type:'state',state,phase:'finished',active:true});
  },finalState);
  for(const p of [host,guest]){
+   await p.waitForFunction(id=>{try{return JSON.parse(localStorage.getItem('jozefs-world-season-match-ids')||'[]').includes(id)}catch{return false}},finalState.matchId,{timeout:5000});
    const scores=await p.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-season')||'[]'));
    assert.equal(scores.length,1,'one match only counts once despite repeated finished packets');
     const ids=await p.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-season-match-ids')||'[]'));
@@ -321,8 +328,8 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  assert.equal(await host.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-season')||'[]').length),1,'coop match must not pollute competitive season');
  await host.locator('#versus-leave').click();
  assert.equal(await host.evaluate(()=>window.__versusTest.room.together),false,'leaving clears co-op mode');
- assert.deepEqual(errors,[]);console.log(engine+' '+viewport.width+'x'+viewport.height+' versus PASS');await context.close();
+ assert.deepEqual(errors,[]);console.log(engine+' '+viewport.width+'x'+viewport.height+' versus PASS');closingContext=true;await context.close();
  }
- }finally{await browser.close();}
+ }finally{closingBrowser=true;await browser.close();}
 }
 }finally{await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});

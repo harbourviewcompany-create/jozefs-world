@@ -43,7 +43,8 @@ const painted=()=>{
       const browser=await ({webkit,chromium})[name].launch({headless:true});
       try{
         for(const viewport of [{width:390,height:844},{width:320,height:568}]){
-          const context=await browser.newContext({viewport,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+          const context=await browser.newContext({viewport,isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'});
+          await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
           const page=await context.newPage();
           const errors=[];
           page.on('pageerror',error=>errors.push(error.message));

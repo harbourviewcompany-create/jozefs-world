@@ -33,6 +33,36 @@
     }
     return {x:clamp(leader.x*.36+goalX*.64,43,377),y:clamp(Math.min(leader.y-85,174),85,245),role:'COVER'};
   }
+  // A pass is a kick with a fixed velocity, not a ball that homes into its recipient.
+  function passVelocity(origin,receiver,runnerTarget,speed=470){
+    speed=clamp(speed,250,700);
+    const travel=clamp(distance(origin,receiver)/speed,0,.7);
+    const direction=runnerTarget?distance(receiver,runnerTarget):0;
+    const lead=direction>1?Math.min(direction,travel*105):0;
+    const target={x:clamp(receiver.x+(direction?(runnerTarget.x-receiver.x)/direction*lead:0),24,396),y:clamp(receiver.y+(direction?(runnerTarget.y-receiver.y)/direction*lead:0),78,565)};
+    const dx=target.x-origin.x,dy=target.y-origin.y,length=Math.hypot(dx,dy);
+    if(length<1)return {vx:0,vy:0,seconds:.1};
+    return {vx:dx/length*speed,vy:dy/length*speed,seconds:Math.min(1.6,length/speed+.20)};
+  }
+  function segmentContact(from,to,point,radius){
+    const dx=to.x-from.x,dy=to.y-from.y,ox=from.x-point.x,oy=from.y-point.y;
+    const a=dx*dx+dy*dy,c=ox*ox+oy*oy-radius*radius;
+    if(c<=0)return 0;if(a<1e-9)return null;
+    const b=2*(ox*dx+oy*dy),disc=b*b-4*a*c;
+    if(disc<0)return null;
+    const t=(-b-Math.sqrt(disc))/(2*a);
+    return t>=0&&t<=1?t:null;
+  }
+  function passContact(from,to,receiver,defenders,pressure=1){
+    let hit=null;
+    for(const [i,p] of (defenders||[]).entries()){
+      const t=segmentContact(from,to,p,17*clamp(pressure,.5,1.5));
+      if(t!==null&&(!hit||t<hit.t))hit={kind:'intercept',index:i,t};
+    }
+    const t=segmentContact(from,to,receiver,21);
+    if(t!==null&&(!hit||t<hit.t))hit={kind:'receive',t};
+    return hit;
+  }
   function teammateDestination(actor, mate, tactic, defenders) {
     const baseX=actor.x<210?actor.x+75:actor.x-75;
     let x=baseX;
@@ -442,7 +472,7 @@
   const ghostRank=rec=>(Number(rec?.us)||0)-(Number(rec?.them)||0)+(Number(rec?.us)||0)/100;
   return Object.freeze({
     clamp,distance,DIFFICULTIES,joystickVector,
-    defenderDestination,teammateDestination,rivalRunTarget,counterSupportTarget,rivalThreatChance,shotCharge,movePlayer,feintTargets,findShotBlocker,bestShotLane,tacticalRead,shotAccuracy,shotProfile,shotTarget,keeperCommit,readGamepad,
+    defenderDestination,passVelocity,passContact,teammateDestination,rivalRunTarget,counterSupportTarget,rivalThreatChance,shotCharge,movePlayer,feintTargets,findShotBlocker,bestShotLane,tacticalRead,shotAccuracy,shotProfile,shotTarget,keeperCommit,readGamepad,
     flowChange,flowShotProfile,cameraFor,screenToWorld,dailyKey,CHALLENGES,freshDaily,normalizeDaily,awardDaily,progression,
     WACKY_RULES,wackyChoiceValid,rulesForChoice,wackyEffects,freshCoins,spawnCoin,stepCoins,
     GHOST_STEP,cleanGhostName,encodeGhost,decodeGhost,ghostAt,ghostScoreAt,ghostRank
@@ -1179,7 +1209,7 @@ function updateTouchVector(){
  const len=Math.hypot(x,y);
  stick=len>1?{x:x/len,y:y/len}:{x,y};
 }
-let aim=0,skillCooldown=0,skillTime=0,keeperDestination=210,keeperReact=0,passRecipient=null,mateTime=0,shots=0,keeperSaves=0,lastHudTick=-1;
+let aim=0,skillCooldown=0,skillTime=0,keeperDestination=210,keeperReact=0,passRecipient=null,passRemaining=0,mateTime=0,shots=0,keeperSaves=0,lastHudTick=-1;
 let passChain=0,blockedShots=0,looseBallElapsed=0,shotOrigin=null;
 let rivalCarrier=-1,rivalElapsed=0,counterTime=0,counterRecoveries=0,rivalAttacks=0;
 let playerVelocity={x:0,y:0},flow=0,positionResets=0;
@@ -1245,7 +1275,7 @@ function resetPositions(){
  ball={x:actor.x,y:actor.y-14,owner:'actor',vx:0,vy:0};
  defenders=[{x:144,y:260,speed:89},{x:279,y:205,speed:90},{x:204,y:143,speed:82}];
  keeper={x:210,y:48};
- shotCooldown=0;tackleCooldown=1.2;passCooldown=0;passRecipient=null;mateTime=0;
+ shotCooldown=0;tackleCooldown=1.2;passCooldown=0;passRecipient=null;passRemaining=0;mateTime=0;
  keeperDestination=210;keeperReact=0;passChain=0;looseBallElapsed=0;
  rivalCarrier=-1;rivalElapsed=0;counterTime=0;keys.clear();heldDirections.clear();stick={x:0,y:0};target=null;
 }
@@ -1300,7 +1330,7 @@ function saveMatchSnapshot(){
   localStorage.setItem(MATCH_SNAPSHOT_KEY,JSON.stringify({
    version:1,savedAt:Date.now(),time,us,them,shots,keeperSaves,
    actor,mate,ball,defenders,keeper,aim,skillCooldown,skillTime,
-   shotCooldown,tackleCooldown,passCooldown,passChain,
+   shotCooldown,tackleCooldown,passCooldown,passChain,passRecipient,passRemaining,mateTime,keeperDestination,keeperReact,shotOrigin,looseBallElapsed,blockedShots,
    rivalCarrier,rivalElapsed,counterTime,counterRecoveries,rivalAttacks,flow,wacky:fx.rules
   }));
  }catch(_){}
@@ -1316,7 +1346,7 @@ function restoreMatchSnapshot(){
   if(!validPoint(old.actor)||!validPoint(old.mate)||!validPoint(old.ball)||
     !validPoint(old.keeper)||!Array.isArray(old.defenders)||
     old.defenders.length!==3||!old.defenders.every(validPoint))return false;
-  if(!['actor','mate','free','pass','shot','rival'].includes(old.ball.owner))return false;
+  if(!['actor','mate','free','pass','shot','rival'].includes(old.ball.owner)||!Number.isFinite(old.ball.vx)||!Number.isFinite(old.ball.vy)||Math.abs(old.ball.vx)>1000||Math.abs(old.ball.vy)>1000||!old.defenders.every(d=>Number.isFinite(d.speed)&&d.speed>0&&d.speed<=500))return false;
   time=old.time;us=clamp(Number(old.us)||0,0,99);them=clamp(Number(old.them)||0,0,99);
   shots=clamp(Number(old.shots)||0,0,99);keeperSaves=clamp(Number(old.keeperSaves)||0,0,99);
   actor=old.actor;mate=old.mate;ball=old.ball;defenders=old.defenders;keeper=old.keeper;
@@ -1327,6 +1357,16 @@ function restoreMatchSnapshot(){
   tackleCooldown=clamp(Number(old.tackleCooldown)||0,0,2);
   passCooldown=clamp(Number(old.passCooldown)||0,0,2);
   passChain=clamp(Number(old.passChain)||0,0,3);
+  passRecipient=['actor','mate'].includes(old.passRecipient)?old.passRecipient:null;
+  passRemaining=clamp(Number(old.passRemaining)||0,0,1.6);
+  mateTime=clamp(Number(old.mateTime)||0,0,4);
+  keeperDestination=clamp(Number(old.keeperDestination)||210,GOAL.left,GOAL.right);
+  keeperReact=clamp(Number(old.keeperReact)||0,0,.5);
+  shotOrigin=validPoint(old.shotOrigin)?old.shotOrigin:null;
+  looseBallElapsed=clamp(Number(old.looseBallElapsed)||0,0,3.25);
+  blockedShots=clamp(Number(old.blockedShots)||0,0,99);
+  // Old snapshots omitted the intended receiver. Never grant a phantom pass.
+  if(ball.owner==='pass'&&(!passRecipient||passRemaining<=0)){ball.owner='free';passRecipient=null;passRemaining=0;}
   rivalCarrier=clamp(Number(old.rivalCarrier)||0,-1,2);
   rivalElapsed=clamp(Number(old.rivalElapsed)||0,0,10);
   counterTime=clamp(Number(old.counterTime)||0,0,6);
@@ -1456,9 +1496,12 @@ function pass(){
  const gap=dist(sender,receiver);
  if(gap>345){msg('Your teammate is too far away. Move closer!');return;}
  passRecipient=ball.owner==='actor'?'mate':'actor';
- ball={x:sender.x,y:sender.y-8,vx:0,vy:0,owner:'pass'};
+ const origin={x:sender.x,y:sender.y-8};
+ const runner=passRecipient==='mate'?(counterTime>0?systems.counterSupportTarget(actor,mate,defenders,counterTime):systems.teammateDestination(actor,mate,squad.tactic,defenders)):null;
+ const kick=systems.passVelocity(origin,receiver,runner,470*(1+squad.pass));
+ ball={...origin,vx:kick.vx,vy:kick.vy,owner:'pass'};passRemaining=kick.seconds;
  passCooldown=.48;cue('pass');experience?.haptic(12);
- msg(passRecipient==='mate'?'PERFECT WEIGHT! The ball is heading to your teammate.':'ONE-TWO! Jozef is getting the return pass.');
+ msg(passRecipient==='mate'?'PASS INTO SPACE! Find your teammate.':'RETURN PASS! Move to receive the ball.');
 }
 function shoot(holdCharge=0){
  if(mode!=='playing'||replay||shotCooldown>0)return;
@@ -1493,7 +1536,7 @@ function rivalTakeover(index,reason='BALL LOST! CHASE THE RIVAL AND WIN IT BACK!
  rivalCarrier=clamp(Math.floor(index),0,defenders.length-1);
  const rival=defenders[rivalCarrier];
  ball={x:rival.x,y:rival.y-12,vx:0,vy:0,owner:'rival'};
- rivalElapsed=0;counterTime=0;passChain=0;passRecipient=null;mateTime=0;
+ rivalElapsed=0;counterTime=0;passChain=0;passRecipient=null;passRemaining=0;mateTime=0;
  flow=systems.flowChange(flow,'lost');
  tackleCooldown=.75;looseBallElapsed=0;flash=-.14;cue('tackle');
  msg(reason);hud();
@@ -1649,27 +1692,24 @@ function update(dt){
  keeper.x+=clamp(keeperAim-keeper.x,-keeperSpeed*dt,keeperSpeed*dt);
  if(ball.owner==='pass'){
   const receiving=passRecipient==='mate'?mate:actor;
-  const remaining=dist(ball,receiving),step=470*(1+squad.pass)*dt;
-  if(remaining<=step+17){
-   ball.owner=passRecipient;passRecipient=null;mateTime=0;
+  const next={x:ball.x+ball.vx*dt,y:ball.y+ball.vy*dt};
+  const hit=systems.passContact(ball,next,receiving,tackleCooldown<=0?defenders:[],difficulty.pressure);
+  if(hit?.kind==='intercept'){rivalTakeover(hit.index,'PASS INTERCEPTED! PRESS THE CARRIER!');return;}
+  if(hit?.kind==='receive'){
+   ball.owner=passRecipient;passRecipient=null;passRemaining=0;mateTime=0;ball.vx=0;ball.vy=0;
    ball.x=receiving.x;ball.y=receiving.y-13;
    passChain=Math.min(3,passChain+1);
    flow=systems.flowChange(flow,'pass');
    if(passChain>=2)flow=systems.flowChange(flow,'oneTwo');
-   experience?.record('passes');
-   hud();
+   experience?.record('passes');hud();
    msg(ball.owner==='mate'?'PASS COMPLETE! Press PASS again for the one-two.':'ONE-TWO COMPLETE! SHOOT!');
   }else{
-   ball.x+=(receiving.x-ball.x)/remaining*step;
-   ball.y+=(receiving.y-ball.y)/remaining*step;
-  }
- }
- // Defenders can cut out passing lanes instead of only tackling Jozef.
- if(ball.owner==='pass'&&tackleCooldown<=0){
-  const interceptor=defenders.find(d=>dist(d,ball)<17*difficulty.pressure);
-  if(interceptor){
-   rivalTakeover(defenders.indexOf(interceptor),'PASS INTERCEPTED! PRESS THE CARRIER!');
-   return;
+   ball.x=next.x;ball.y=next.y;passRemaining-=dt;
+   if(passRemaining<=0||ball.x<14||ball.x>406||ball.y<64||ball.y>578){
+    ball.x=clamp(ball.x,14,406);ball.y=clamp(ball.y,64,578);
+    ball.owner='free';ball.vx*=.35;ball.vy*=.35;passRecipient=null;passRemaining=0;passChain=0;looseBallElapsed=0;
+    msg('LOOSE PASS! Chase the ball and recover possession.');
+   }
   }
  }
  if(ball.owner==='shot'||ball.owner==='free'){
@@ -2140,7 +2180,7 @@ experience=window.JozefArenaExperience?.mount({
 })||null;
 window.JozefArena=Object.freeze({getProgress:()=>({...lifetime,score:us+'-'+them,mode,
   matchGoals:us,opponentGoals:them,shots,saves:keeperSaves,aim:SHOT_ZONES[aim].name,
-  playerX:actor.x,playerY:actor.y,positionResets,cameraZoom:camera.zoom,ballOwner:ball.owner,skillReady:skillCooldown<=0,
+  playerX:actor.x,playerY:actor.y,positionResets,cameraZoom:camera.zoom,ballOwner:ball.owner,passRecipient,passRemaining,skillReady:skillCooldown<=0,
   advice:systems.tacticalRead(actor,mate,defenders,ball,SHOT_ZONES[aim].x,systems.shotProfile(actor.y,passChain,squad.shot,experience?.prefs.difficulty||'pro').onTarget).kind,
   passChain,blockedShots,counterRecoveries,rivalAttacks,counterSeconds:counterTime,flow,
   shotChance:systems.flowShotProfile(systems.shotProfile((ball.owner==='mate'?mate:actor).y,passChain,squad.shot+Math.min(.18,counterTime*.033),experience?.prefs.difficulty||'pro'),flow).onTarget,

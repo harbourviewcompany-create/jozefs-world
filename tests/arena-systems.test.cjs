@@ -304,3 +304,5 @@ test('Rookie kickoff shots remain low probability, progression improves accuracy
  assert.ok(deep<.20,'Rookie kickoff shots must remain speculative');
  assert.ok(near>deep+.3,'Attacking toward the goal improves shot odds');
 });
+
+test('passing leads a moving runner and swept contact resolves the first physical interception',()=>{const kick=S.passVelocity({x:30,y:300},{x:200,y:300},{x:200,y:150},470);assert.ok(kick.vx>0&&kick.vy<0);assert.ok(Math.abs(Math.hypot(kick.vx,kick.vy)-470)<1e-6);const from={x:30,y:300},to={x:250,y:300},receiver={x:210,y:300};assert.equal(S.passContact(from,to,receiver,[{x:100,y:300}]).kind,'intercept');assert.equal(S.passContact(from,to,receiver,[{x:245,y:300}]).kind,'receive');assert.equal(S.passContact(from,to,{x:210,y:350},[]),null);});

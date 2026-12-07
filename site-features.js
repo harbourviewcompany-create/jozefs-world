@@ -1160,6 +1160,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const stage=document.getElementById('multi-stage');
     stage?.classList?.add('has-canvas');
     let activeSport='hockey',round=0,rank=0,turnStart=Date.now(),action=null,raf=0,lastFrame=0,alive=true;
+    let timing=null;
     const reduced=()=>Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
     const visible=()=>!document.hidden&&Boolean(document.getElementById('sports-arcade')?.classList?.contains('active'));
     function stadium(c,s){
@@ -1261,7 +1262,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       if(activeSport==='hockey'){
         // Start the dive exactly where the moving keeper stood when the
         // shot was taken; don't snap him back to centre at release.
-        const goalieX=inFlight?lerp(action.fromX??320,[257,320,383][action.goalie??1],easeOut(t)) :
+        const goalieX=inFlight?lerp(action.fromX??320,action.goalieX??[257,320,383][action.goalie??1],easeOut(t)) :
           motion?movingGoalieX(now):320;
         goalkeeper(c,goalieX,98);
         if(inFlight){
@@ -1272,15 +1273,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         if(!inFlight)text(c,'THE GOALIE IS MOVING! PICK A CORNER',320,205,13,'#153f55');
       }else if(activeSport==='baseball'){
         // Ball approaches home plate over each 1.9-second cycle; swing outcome is authoritative in multisport.js.
-        const cycle=clamp((elapsed%1900)/1900,0,1);
+        const period=2*(timing?.half||950),cycle=clamp((elapsed%period)/period,0,1);
         const p=inFlight?easeOut(t):motion?clamp((cycle<.5?cycle:1-cycle)*2,0,1):.55;
-        const ballX=lerp(320,360,p),ballY=lerp(115,240,p),radius=lerp(6,22,p);
+        const ballX=lerp(320,360,p)+(timing?.curve||0)*Math.sin(p*Math.PI),ballY=lerp(115,240,p),radius=lerp(6,22,p);
         baseball(c,ballX,ballY,radius);
         line(c,440,155,390,245,'#e4bf7c',14);
         if(inFlight){
           line(c,440,155,390-t*90,245-t*70,'#ffcf8a',14);
           if(action.made){baseball(c,lerp(320,160,t),lerp(205,20,t)-Math.sin(t*Math.PI)*85,11);}
-          if(t===1)text(c,action.made?'BASE HIT!':'NEXT PITCH!',320,60,34,'#fff5cc');
+          if(t===1)text(c,action.made?(action.contact==='perfect'?'HOME RUN!':'BASE HIT!'):(action.contact==='early'?'EARLY!':'LATE!'),320,60,34,'#fff5cc');
         }
       }else if(activeSport==='basketball'){
         rect(c,469,64,18,150,'#ebdcc3');
@@ -1289,12 +1290,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         c.strokeStyle='#ed622d';c.lineWidth=7;c.stroke();
         for(let k=-3;k<=3;k++)line(c,475+k*10,140,475+k*5,195,'#fff0dc88',2);
         if(inFlight){
-          const endX=action.made?475:525;
-          const x=lerp(146,endX,easeOut(t)),y=lerp(253,135,easeOut(t))-Math.sin(t*Math.PI)*140;
+          const endX=action.made?475:action.contact==='early'?433:525;
+          const x=lerp(timing?.x||146,endX,easeOut(t)),y=lerp(253,135,easeOut(t))-Math.sin(t*Math.PI)*140;
           basketball(c,x,y,18);
           if(t===1)text(c,action.made?'SWISH!':'KEEP SHOOTING!',315,67,32,'#fff2cf');
         }else{
-          basketball(c,146,251,21);
+          basketball(c,timing?.x||146,251,21);
           if(!motion)text(c,'RELEASE TO SHOOT',304,230,20,'#fff3dc');
         }
       }else{
@@ -1319,6 +1320,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     }
     // The visible goalie, not a hidden roll, determines the Pro shot lane.
     // Keep a fallback for reduced-motion and old browsers.
+    function getGoalieState(){if(activeSport!=='hockey'||reduced())return null;const now=Date.now();return {x:movingGoalieX(now),vx:Math.cos((now-turnStart)/460)*78/460};}
     function getGoalie(){
       if(activeSport!=='hockey')return null;
       if(reduced())return 1;
@@ -1327,7 +1329,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     }
     function begin(s,opts={}){
       if(!sports.includes(s))return;
-      activeSport=s;round=opts.round||0;rank=opts.rank||0;action=null;turnStart=Date.now();
+      activeSport=s;round=opts.round||0;rank=opts.rank||0;action=null;turnStart=Number.isFinite(opts.start)?opts.start:Date.now();timing=opts.timing||null;
       refresh();
     }
     function shoot(opts={}){
@@ -1335,7 +1337,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       action={
         at:now,fromX:activeSport==='hockey'?movingGoalieX(now):320,
         made:Boolean(opts.made),goalie:clamp(Number(opts.goalie)||0,0,2),
-        choice:clamp(Number(opts.choice)||0,0,2)
+        choice:clamp(Number(opts.choice)||0,0,2),goalieX:Number.isFinite(opts.goalieX)?opts.goalieX:null,contact:opts.contact
       };
       refresh();
     }
@@ -1343,7 +1345,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     window.addEventListener?.('pageshow',refresh);
     document.addEventListener?.('visibilitychange',()=>{if(document.hidden)suspend();else refresh()});
     document.querySelector?.('[data-section="sports-arcade"]')?.addEventListener?.('click',refresh);
-    return Object.freeze({begin,shoot,refresh,suspend,getGoalie});
+    return Object.freeze({begin,shoot,refresh,suspend,getGoalie,getGoalieState});
   }
   window.JozefSportStage=Object.freeze({create});
 })();
@@ -1420,12 +1422,21 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   };
   const label=(id,text)=>{const e=$(id);if(e)e.textContent=String(text);};
   const setHidden=(id,val)=>{const e=$(id);if(e)e.hidden=val};
-  const position=(ms,kind)=>{
-    // Triangle wave, 0→100→0 in 1.9s. Always calculate from elapsed time,
-    // not rendered frames, so slow phones receive identical timing rules.
-    const cycle=((ms%1900)+1900)%1900;
-    return cycle<950?cycle/9.5:(1900-cycle)/9.5;
+  const PITCHES=[{name:'Fastball',half:950,curve:0},{name:'Changeup',half:1080,curve:-26},{name:'Curveball',half:850,curve:35},{name:'Slider',half:890,curve:-38},{name:'Finishing fastball',half:820,curve:0}];
+  const SHOT_SPOTS=[{name:'Left wing',half:950,x:146},{name:'Left corner',half:880,x:100},{name:'Top of the key',half:1050,x:200},{name:'Right wing',half:920,x:240},{name:'Deep three',half:840,x:72}];
+  function challenge(kind,index=round){return (kind==='baseball'?PITCHES:SHOT_SPOTS)[clamp(index,0,4)];}
+  const position=(ms,kind,index=round)=>{
+    const half=challenge(kind,index).half,cycle=((ms%(2*half))+2*half)%(2*half);
+    return cycle<half?cycle/half*100:(2*half-cycle)/half*100;
   };
+  function hockeyAttempt(lane,keeper,level){
+    const target=[257,320,383][lane];if(!Number.isFinite(target)||!Number.isFinite(keeper?.x)||!Number.isFinite(keeper?.vx))return null;
+    const rules={rookie:{delay:260,speed:.11,reach:22},pro:{delay:190,speed:.16,reach:26},legend:{delay:120,speed:.23,reach:29}}[level]||{delay:190,speed:.16,reach:26};
+    const flight=340,initial=clamp(keeper.x+keeper.vx*Math.min(flight,rules.delay),242,398);
+    const travel=Math.max(0,flight-rules.delay)*rules.speed;
+    const x=clamp(initial+clamp(target-initial,-travel,travel),242,398);
+    return {made:Math.abs(target-x)>rules.reach,goalieX:x,flight};
+  }
   const TIMING_WINDOWS={
     rookie:{baseball:27,basketball:22},
     pro:{baseball:17,basketball:12},
@@ -1649,8 +1660,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     let prompt=lastMessage;
     if(!prompt){
       prompt=sport==='hockey'?'Choose LEFT, CENTRE or RIGHT to beat the keeper.':
-      sport==='baseball'?'Press SWING when the marker crosses the centre zone.':
-      sport==='basketball'?'Release when the marker is near the centre zone.':
+      sport==='baseball'?challenge(sport).name.toUpperCase()+' · Time your swing through the green zone.':
+      sport==='basketball'?challenge(sport).name.toUpperCase()+' · Release through the green zone.':
       (difficulty==='legend'?LEGEND_SHOW:CHALLENGES)[round].cue;
     }
     label('multi-message',prompt);
@@ -1702,7 +1713,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   function start(kind){
     if(!GAMES[kind])return;
     sport=kind;round=0;points=0;phase='ready';turnStart=Date.now();lastMessage='';roundHistory=[];
-    stageView?.begin(sport,{round,rank:getWrestlingCareer().rank});
+    stageView?.begin(sport,{round,rank:getWrestlingCareer().rank,start:turnStart,timing:GAMES[sport].kind==='timing'?challenge(sport):null});
     scene();
   }
   function act(choice){
@@ -1710,23 +1721,24 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     if(choice==='next'&&phase==='result'){
       if(round>=GAMES[sport].rounds){finish();return}
       lastMessage='';phase='ready';turnStart=Date.now();
-      stageView?.begin(sport,{round,rank:getWrestlingCareer().rank});
+      stageView?.begin(sport,{round,rank:getWrestlingCareer().rank,start:turnStart,timing:GAMES[sport].kind==='timing'?challenge(sport):null});
       scene();return;
     }
     if(phase!=='ready')return;
-    let made=false,remark='',goalieIndex=1,shotIndex=1;
+    let made=false,remark='',goalieIndex=1,shotIndex=1,goalieX=null,contact=null;
     if(sport==='hockey'){
       if(!['left','centre','right'].includes(choice))return;
       shotIndex=['left','centre','right'].indexOf(choice);
-      const observed=stageView?.getGoalie?.();
-      goalieIndex=[0,1,2].includes(observed)?observed:Math.floor(Math.random()*3);
-      if(difficulty==='rookie'&&goalieIndex===shotIndex&&Math.random()<.65){
-        goalieIndex=(goalieIndex+1)%3;
-      }else if(difficulty==='legend'&&goalieIndex!==shotIndex&&Math.random()<.45){
-        goalieIndex=shotIndex;
+      const physical=hockeyAttempt(shotIndex,stageView?.getGoalieState?.(),difficulty);
+      if(physical){made=physical.made;goalieX=physical.goalieX;goalieIndex=goalieX<291?0:goalieX>349?2:1;}
+      else{
+       const observed=stageView?.getGoalie?.();
+       goalieIndex=[0,1,2].includes(observed)?observed:Math.floor(Math.random()*3);
+       if(difficulty==='rookie'&&goalieIndex===shotIndex&&Math.random()<.65)goalieIndex=(goalieIndex+1)%3;
+       else if(difficulty==='legend'&&goalieIndex!==shotIndex&&Math.random()<.45)goalieIndex=shotIndex;
+       made=goalieIndex!==shotIndex;
       }
       const goalie=['left','centre','right'][goalieIndex];
-      made=goalie!==choice;
       remark=made?'GOAL! THE PUCK FINDS THE '+choice.toUpperCase()+' CORNER.':'BIG SAVE! THE KEEPER WAS READY IN '+goalie.toUpperCase()+'.';
     }else if(sport==='baseball'||sport==='basketball'){
       if(choice!=='shoot')return;
@@ -1734,8 +1746,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       // Reduced motion uses untimed accessible attempts, no moving target.
       const pos=reduced?50:position(Date.now()-turnStart,sport);
       made=reduced?Math.random()<(difficulty==='rookie'?.9:difficulty==='legend'?.55:.75):accuracy(sport,pos,difficulty);
-      remark=made?(sport==='baseball'?'CRACK! THAT IS A CLEAN BASE HIT!':'SWISH! NOTHING BUT NET!'):
-        (sport==='baseball'?'FOUL BALL! NEXT PITCH!':'OFF THE RIM! KEEP SHOOTING!');
+      contact=made?(Math.abs(pos-55)<=5?'perfect':'good'):pos<55?'early':'late';
+      remark=made?(sport==='baseball'?(contact==='perfect'?'HOME RUN! PERFECT CONTACT!':'CRACK! CLEAN BASE HIT!'):(contact==='perfect'?'PERFECT RELEASE! SWISH!':'SWISH! NOTHING BUT NET!')):(sport==='baseball'?(contact==='early'?'EARLY SWING! FOUL BALL!':'LATE SWING! NEXT PITCH!'):(contact==='early'?'SHORT RELEASE! FRONT RIM!':'LATE RELEASE! BACK RIM!'));
     }else if(sport==='wrestling'){
       if(!['entrance','pose','teamwork'].includes(choice))return;
       const challenge=(difficulty==='legend'?LEGEND_SHOW:CHALLENGES)[round];
@@ -1745,7 +1757,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     }
     if(made)points++;
     roundHistory.push(made);
-    stageView?.shoot({made,goalie:goalieIndex,choice:shotIndex});
+    stageView?.shoot({made,goalie:goalieIndex,choice:shotIndex,goalieX,contact});
     round++;phase='result';lastMessage=remark;
     scene();
   }
@@ -1849,7 +1861,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
   else init();
   window.JozefMultiSport=Object.freeze({getProgress:()=>JSON.parse(JSON.stringify(saved)),getFormProgress,getCupProgress,getWrestlingCareer,getRivalProgress,
-    getLastResult:()=>lastResult&&{...lastResult},evaluateTiming:accuracy,
+    getLastResult:()=>lastResult&&{...lastResult},evaluateTiming:accuracy,getChallenge:()=>GAMES[sport].kind==='timing'?{...challenge(sport)}:null,evaluateHockey:hockeyAttempt,
     getDifficulty:()=>difficulty,playSport:kind=>{if(!GAMES[kind])return false;start(kind);window.requestAnimationFrame?.(()=>stageView?.refresh());return true}});
 })();
 ;
