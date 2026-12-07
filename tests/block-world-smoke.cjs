@@ -308,3 +308,8 @@ workshopTest.advance(360);const gardenMid=workshop.getWorld().settlement.economy
 workshop.useEdit(wp.project.x+3,wp.project.y-1,0);workshopTest.advance(240);assert.equal(workshop.getWorld().settlement.economy.gardener.remaining,gardenMid);
 workshop.useEdit(wp.project.x+3,wp.project.y-1,50);workshopTest.advance(480);assert.equal(workshop.getWorld().settlement.stock[59],1);
 workshop.saveHost();const gardenReload=boot(workshopTest.storage).window.BlockWorld2D;assert.equal(gardenReload.getWorld().settlement.economy.gardener.harvested,1);assert.equal(gardenReload.campWork(0,'garden-off'),true);assert.equal(gardenReload.getWorld().settlement.economy.gardener.enabled,false);console.log('Independent village garden, physical plot guard and durable food harvest PASS');
+
+const parallel=workshop.getWorld();parallel.settlement.stock={4:2,7:0,59:0};parallel.settlement.economy.gardener={enabled:true,remaining:12,harvested:0};parallel.world[wp.project.y-1][wp.project.x]=5;parallel.world[wp.project.y-1][wp.project.x-1]=50;parallel.world[wp.project.y-1][wp.project.x+2]=0;parallel.world[wp.project.y-1][wp.project.x+3]=51;
+assert.equal(workshop.useWorld(parallel),true);assert.equal(workshop.campWork(0,'saw'),true);workshopTest.advance(780);
+assert.equal(workshop.getWorld().settlement.stock[59],1);assert.ok(workshop.getWorld().settlement.economy.order.remaining>0,'garden harvest precedes saw completion');
+workshopTest.advance(240);assert.equal(workshop.getWorld().settlement.stock[7],8);assert.equal(workshop.getWorld().settlement.stock[59],1);console.log('Concurrent independent resident clocks and resource accounting PASS');
