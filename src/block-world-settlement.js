@@ -8,6 +8,27 @@ const recruitCost=Object.freeze({7:4,59:3}),upgradeCost=Object.freeze({7:12,8:8,
 const missing=(stock,cost)=>Object.fromEntries(Object.entries(cost).filter(([id,n])=>(stock[id]??0)<n).map(([id,n])=>[id,n-(stock[id]??0)]));
 const freshEconomy=()=>({worker:false,order:null,completed:0,tier:1});
 function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}if(raw.auto!==undefined&&(typeof raw.auto!=='boolean'||raw.auto&&tier!==2))return false;let gardener;if(raw.gardener!==undefined){const g=raw.gardener;if(tier!==2||!g||typeof g.enabled!=='boolean'||!Number.isInteger(g.remaining)||g.remaining<1||g.remaining>12||!validQty(g.harvested))return false;gardener={enabled:g.enabled,remaining:g.remaining,harvested:g.harvested};}return {worker:raw.worker,order,completed:raw.completed,tier,...(raw.auto?{auto:true}:{}),...(gardener?{gardener}:{})};}
+const lane=n=>Number.isInteger(n)&&n>=0&&n<=2;
+const roundsValid=r=>Array.isArray(r)&&r.length<=10&&r.every(x=>Array.isArray(x)&&x.length===2&&x.every(lane));
+function footballState(f){
+ if(!f||!Number.isSafeInteger(f.sequence)||f.sequence<1||f.sequence>1000000||!roundsValid(f.rounds)||!Array.isArray(f.pending)||f.pending.length!==2||!f.pending.every(x=>x===null||lane(x))||f.pending.every(lane)||f.rounds.length===10&&f.pending.some(lane))return false;
+ if(f.first!==null&&(!roundsValid(f.first)||f.first.length!==10))return false;
+ if((f.sequence>1||f.rounds.length===10)!==(f.first!==null))return false;
+ if(f.sequence===1&&f.rounds.length===10&&JSON.stringify(f.first)!==JSON.stringify(f.rounds))return false;
+ return {sequence:f.sequence,rounds:f.rounds.map(x=>x.slice()),pending:f.pending.slice(),first:f.first?.map(x=>x.slice())??null};
+}
+function footballScore(rounds){const score=[0,0];rounds.forEach(([shot,save],i)=>{if(shot!==save)score[i%2]++;});return score;}
+function startFootball(s,expected){
+ const f=s?.football;if(!s?.stadium||!Number.isSafeInteger(expected)||expected!==(f?.sequence??0)||f&&f.rounds.length!==10||expected>=1000000)return null;
+ return {...s,football:{sequence:expected+1,rounds:[],pending:[null,null],first:f?.first??null}};
+}
+function footballChoice(s,player,sequence,round,choice){
+ const f=s?.football;if(!f||![0,1].includes(player)||!lane(choice)||sequence!==f.sequence||round!==f.rounds.length||round>=10||f.pending[player]!==null)return null;
+ const pending=f.pending.slice();pending[player]=choice;
+ if(pending.some(x=>x===null))return {...s,football:{...f,pending}};
+ const shooter=round%2,rounds=[...f.rounds,[pending[shooter],pending[1-shooter]]];
+ return {...s,football:{...f,rounds,pending:[null,null],first:f.first??(rounds.length===10?rounds.map(x=>x.slice()):null)}};
+}
 function normalize(s,w,h){
  if(s==null)return null;
  if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
@@ -17,7 +38,8 @@ function normalize(s,w,h){
   const t=s.stadium;if(state.tier!==2||!t||t.id!=='stadium'||t.seed!==s.site.seed||t.realm!==s.site.realm||!Number.isInteger(t.x)||t.x<1||t.x+19>w-1||!Number.isInteger(t.y)||t.y<5||t.y>=h-1||Math.abs(t.x-s.site.x)<19&&t.x<s.site.x+7&&t.x+19>s.site.x)return false;
   stadium={id:'stadium',x:t.x,y:t.y,seed:t.seed,realm:t.realm};
  }
- return {version:1,site:{id:'cabin',x:s.site.x,y:s.site.y,seed:s.site.seed,realm:s.site.realm},stock:{...s.stock},economy:state,...(stadium?{stadium}:{})};
+ let football;if(s.football!==undefined){if(!stadium||(football=footballState(s.football))===false)return false;}
+ return {version:1,site:{id:'cabin',x:s.site.x,y:s.site.y,seed:s.site.seed,realm:s.site.realm},stock:{...s.stock},economy:state,...(stadium?{stadium}:{}),...(football?{football}:{})};
 }
 function found(project,w,h){
  if(!project?.complete||project.away||project.project?.id!=='cabin')return null;
@@ -177,5 +199,5 @@ function nextGoal(camp,{creative=false,construction=null}={}){
  const need=missing(camp.stock,upgradeCost);
  return goal(Object.keys(need).length?'upgrade-supplies':'upgrade','Establish Forest Village','Deposit the required supplies, then upgrade your camp.',need);
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,gardenRoute,recruitGardener,setGarden,advanceGarden,nextGoal,planStadium,stadiumStatus,recipes,items:Object.freeze(items)});
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,gardenRoute,recruitGardener,setGarden,advanceGarden,nextGoal,planStadium,stadiumStatus,startFootball,footballChoice,footballScore,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);

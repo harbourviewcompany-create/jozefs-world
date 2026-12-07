@@ -76,6 +76,27 @@ function refreshStadium(){
  if(e.textContent!==msg)e.textContent=msg;
 }
 $('bw-stadium-plan')?.addEventListener('click',()=>{if(isGuest())g.requestConstruction?.('stadium');else g.setStatus?.(g.planStadium?.()?'Football ground marked · follow turquoise outlines.':'Need Forest Village, Survival and a clear site away from camp.');refreshStadium();});
+// The shared pitch uses the already-authorized co-op session, not a separate sports room.
+const footballPanel=$('bw-football-panel'),footballLanes=['Left','Centre','Right'];
+function refreshFootball(){
+ if(!footballPanel||footballPanel.hidden)return;
+ const m=g.getFootball?.();if(!m)return;const me=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0,active=m.sequence>0&&m.round<10,shoot=m.round%2===me;
+ $('bw-football-score').textContent='Daddy '+m.score[0]+' — '+m.score[1]+' Jozef';
+ const last=m.last?(m.last[0]===m.last[1]?'Last shot saved! ':'Last shot scored! '):'';
+ $('bw-football-message').textContent=!m.ready?'Both players must be connected and at the intact pitch.':active?last+'Penalty '+(m.round+1)+'/10 · '+(m.chosen[me]?'Waiting for partner…':shoot?'Choose where to shoot.':'Choose where to dive.'):m.sequence?last+(m.score[0]===m.score[1]?'Draw!':(m.score[0]>m.score[1]?'Daddy':'Jozef')+' wins!'):'Start your first ten-penalty match.';
+ $('bw-football-trophy').textContent=m.trophy?'Village Cup earned · first match saved in shared world.':'Finish your first match together to earn the Village Cup.';
+ $('bw-football-start').disabled=!m.ready||active;
+ for(let i=0;i<3;i++){const b=$('bw-football-lane-'+i);b.textContent=(shoot?'Shoot ':'Dive ')+footballLanes[i];b.disabled=!m.ready||!active||m.chosen[me];}
+}
+function footballAction(kind,choice){const m=g.getFootball?.();if(!m?.ready)return;const me=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;if(isGuest())g.requestFootball?.(kind,m.sequence,m.round,choice);else g.footballAction?.(me,kind,m.sequence,m.round,choice);refreshFootball();}
+if(secure&&footballPanel){
+ window.JWOpenFootball=()=>{footballPanel.hidden=false;refreshFootball();};
+ $('bw-football-open')?.addEventListener('click',window.JWOpenFootball);
+ $('bw-football-close')?.addEventListener('click',()=>{footballPanel.hidden=true;});
+ $('bw-football-start')?.addEventListener('click',()=>footballAction('start'));
+ for(let i=0;i<3;i++)$('bw-football-lane-'+i)?.addEventListener('click',()=>footballAction('choice',i));
+ setInterval(refreshFootball,300);
+}else if($('bw-football-open'))$('bw-football-open').hidden=true;
 function refreshSettlement(){
  const status=$('bw-camp-status'),camp=g.getSettlement?.();if(!status)return;
  const objective=$('bw-camp-next'),next=window.JWSettlement?.nextGoal(camp,{creative:g.getState?.().creative,construction:g.getConstruction?.()});
