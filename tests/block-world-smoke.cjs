@@ -114,6 +114,17 @@ scenicArt.background(bgCtx,{...scenic,time:11.5});assert.equal(scenicArt.renderS
 scenicArt.background(bgCtx,{...scenic,time:12});assert.equal(scenicArt.renderStats().backdropRenders,paints+2,'stationary scenery refreshes at the next time bucket');
 scenicArt.background(bgCtx,{...scenic,time:12,biome:2});assert.equal(scenicArt.renderStats().backdropRenders,paints+3,'biome changes repaint immediately');
 scenicArt.background(bgCtx,{...scenic,time:12,biome:2,camX:160});assert.equal(scenicArt.renderStats().backdropRenders,paints+4,'coarse camera movement repaints immediately');
+// Exact chunk signatures invalidate edits, including across adjacency boundaries.
+const tiles=Array.from({length:16},()=>Array(16).fill(3)),layer={sx:0,sy:0,ex:16,ey:16,camX:0,camY:0,tileSize:40};let blits=0;
+const layerCtx={drawImage(){blits++;}};
+assert.equal(scenicArt.drawTerrainLayer(layerCtx,tiles,layer),true);
+assert.equal(blits,4,'256 visible tiles composite into four main-canvas blits');
+let cached=scenicArt.renderStats();scenicArt.drawTerrainLayer(layerCtx,tiles,layer);
+assert.equal(scenicArt.renderStats().chunkPaints,cached.chunkPaints,'unchanged terrain reuses chunks');
+tiles[4][7]=0;cached=scenicArt.renderStats();scenicArt.drawTerrainLayer(layerCtx,tiles,layer);
+assert.equal(scenicArt.renderStats().chunkPaints,cached.chunkPaints+2,'boundary edit invalidates both affected chunks');
+const large=Array.from({length:64},()=>Array(64).fill(2));scenicArt.drawTerrainLayer(layerCtx,large,{...layer,ex:64,ey:64});
+assert.ok(scenicArt.renderStats().terrainChunkSlots<=24,'bounded terrain canvas pool');
 assert.equal(first.storage.get('jozefs-block-visual-quality-v1'),'balanced','graphics preference persists separately from world saves');
 first.click('bw-quality');
 assert.equal(first.window.BlockWorldVisuals.graphics(),'cinematic','auto mode restores full effects when performance allows');

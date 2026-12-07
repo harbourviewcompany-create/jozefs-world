@@ -459,7 +459,7 @@ function draw(){
  if(window.BlockWorldArt?.caveBackdrop)window.BlockWorldArt.caveBackdrop(ctx,{surface,camX,camY,tileSize:TILE,w:viewW,h:viewH});
  const sx=Math.max(0,Math.floor(camX/TILE)-1),ex=Math.min(W,Math.ceil((camX+viewW)/TILE)+1);
  const sy=Math.max(0,Math.floor(camY/TILE)-1),ey=Math.min(H,Math.ceil((camY+viewH)/TILE)+1);
- for(let y=sy;y<ey;y++)for(let x=sx;x<ex;x++){
+ if(!window.BlockWorldArt?.drawTerrainLayer?.(ctx,world,{sx,sy,ex,ey,camX,camY,tileSize:TILE}))for(let y=sy;y<ey;y++)for(let x=sx;x<ex;x++){
   const id=world[y][x];if(!id)continue;
   const dx=Math.round(x*TILE-camX),dy=Math.round(y*TILE-camY);
   if(window.BlockWorldArt?.drawTerrain)window.BlockWorldArt.drawTerrain(ctx,world,id,x,y,dx,dy,TILE+1);else ctx.drawImage(window.BlockWorldArt?.terrain?.(world,id,x,y)||tex(id),dx,dy,TILE+1,TILE+1);

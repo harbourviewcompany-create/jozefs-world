@@ -165,6 +165,42 @@ function terrain(world,id,x,y){
  g.restore();const frame={canvas:terrainAtlas,sx,sy};terrainCache.set(k,frame);return frame;
 }
 function drawTerrain(g,world,id,x,y,dx,dy,size){const frame=terrain(world,id,x,y);g.drawImage(frame.canvas,frame.sx,frame.sy,32,32,dx,dy,size,size);}
+// Balanced terrain: retain pixel art but composite bounded 8x8 chunks instead
+// of issuing hundreds of drawImage calls to the main canvas every frame.
+// The exact tile signature includes a one-cell halo for autotile adjacency.
+const CHUNK=8,CHUNK_PX=32,CHUNK_LIMIT=24,terrainChunks=new Map();
+let chunkPaints=0,chunkHits=0,chunkBlits=0;
+function drawTerrainLayer(g,world,{sx,sy,ex,ey,camX,camY,tileSize:T}){
+ if(quality!=='balanced')return false;
+ const h=world.length,w=world[0]?.length||0;
+ for(let cy=Math.floor(sy/CHUNK);cy<Math.ceil(ey/CHUNK);cy++)for(let cx=Math.floor(sx/CHUNK);cx<Math.ceil(ex/CHUNK);cx++){
+  const x0=cx*CHUNK,y0=cy*CHUNK,key=cy*w+cx;
+  let signature='',occupied=false;
+  for(let y=y0-1;y<=y0+CHUNK;y++)for(let x=x0-1;x<=x0+CHUNK;x++){
+   const id=world[y]?.[x]||0;signature+=String.fromCharCode(id);
+   if(id&&x>=x0&&x<x0+CHUNK&&y>=y0&&y<y0+CHUNK)occupied=true;
+  }
+  if(!occupied)continue;
+  let entry=terrainChunks.get(key);
+  if(!entry||entry.signature!==signature||entry.worldWidth!==w){
+   if(!entry){
+    let canvas;
+    if(terrainChunks.size>=CHUNK_LIMIT){const oldest=terrainChunks.keys().next().value;canvas=terrainChunks.get(oldest).canvas;terrainChunks.delete(oldest);}
+    else{canvas=document.createElement('canvas');canvas.width=canvas.height=CHUNK*CHUNK_PX;}
+    entry={canvas,ctx:canvas.getContext('2d')};
+   }
+   if(!entry.ctx)return false;
+   const c=entry.ctx;c.clearRect(0,0,CHUNK*CHUNK_PX,CHUNK*CHUNK_PX);c.imageSmoothingEnabled=false;
+   for(let y=y0;y<Math.min(h,y0+CHUNK);y++)for(let x=x0;x<Math.min(w,x0+CHUNK);x++){
+    const id=world[y][x];if(id)drawTerrain(c,world,id,x,y,(x-x0)*CHUNK_PX,(y-y0)*CHUNK_PX,CHUNK_PX);
+   }
+   entry.signature=signature;entry.worldWidth=w;chunkPaints++;
+  }else chunkHits++;
+  terrainChunks.delete(key);terrainChunks.set(key,entry);
+  g.drawImage(entry.canvas,Math.round(x0*T-camX),Math.round(y0*T-camY),CHUNK*T,CHUNK*T);chunkBlits++;
+ }
+ return true;
+}
 function setQuality(v){
  quality=v==='balanced'?'balanced':'cinematic';
 }
@@ -639,5 +675,5 @@ function foreground(g,o){
  g.fillStyle=vig;g.fillRect(0,0,w,h);
  g.restore();
 }
-window.BlockWorldArt=Object.freeze({tile,terrain,setQuality,getQuality:()=>quality,renderStats:()=>({backdropRenders,terrainAtlasSlots:terrainCache.size,terrainFallbacks,terrainAtlasPixels:terrainAtlas?ATLAS_SIZE*ATLAS_SIZE:0}),drawTerrain,background,caveBackdrop,embellish,character,creature,foreground});
+window.BlockWorldArt=Object.freeze({tile,terrain,setQuality,getQuality:()=>quality,renderStats:()=>({backdropRenders,terrainAtlasSlots:terrainCache.size,terrainFallbacks,terrainAtlasPixels:terrainAtlas?ATLAS_SIZE*ATLAS_SIZE:0,terrainChunkSlots:terrainChunks.size,chunkPaints,chunkHits,chunkBlits}),drawTerrain,drawTerrainLayer,background,caveBackdrop,embellish,character,creature,foreground});
 })();
