@@ -2,6 +2,14 @@
 (function(root){
 'use strict';
 const MAX=64, uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const placeable=Object.freeze([1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,20,21,22,23,24,32,33,34,35,36,37,38,39,46,47,48,49,50,51,60,61,62]);
+const missions=Object.freeze([
+ ['The Forest Expedition','Collect eight pieces of wood','wood',8],
+ ['Our First Headquarters','Place twelve blocks or build a house','build',12],
+ ['Explore the New Frontier','Travel to the desert biome','explore',1],
+ ['The Hidden Treasure','Mine a diamond ore deep underground','diamond',1],
+ ['The Team Portal','Bring both heroes to the portal and activate it','portal',1]
+].map(Object.freeze));
 const recipes={0:[{4:1},{7:4}],1:[{7:2},{19:4}],2:[{19:1,25:1},{46:4}],3:[{7:4},{51:1}],8:[{8:8},{20:1}]};
 const getRecipe=id=>Number.isInteger(id)&&Object.hasOwn(recipes,id)?recipes[id]:null;
 const keys=r=>[...new Set([...Object.keys(r[0]),...Object.keys(r[1])])].sort();
@@ -11,7 +19,11 @@ function validDepot(op){
  const s=op?.site;
  return !!(op?.kind==='depot'&&typeof op.id==='string'&&uuid.test(op.id)&&[0,1].includes(op.player)&&Number.isInteger(op.seed)&&op.seed>=1&&op.seed<=999999&&Number.isInteger(op.realm)&&op.realm>=0&&op.realm<=3&&op.creative===false&&s?.id==='cabin'&&s.seed===op.seed&&s.realm===op.realm&&Number.isInteger(s.x)&&s.x>=1&&s.x<=272&&Number.isInteger(s.y)&&s.y>=5&&s.y<=108&&[4,7,8,19,25,26,12,59].includes(op.item)&&['deposit','withdraw'].includes(op.direction)&&Number.isSafeInteger(op.quantity)&&op.quantity>=1&&op.quantity<=99&&(op.held===null||amount(op.held))&&(op.stock===null||amount(op.stock)));
 }
+function validPlace(op){
+ return !!(op?.kind==='place'&&typeof op.id==='string'&&uuid.test(op.id)&&[0,1].includes(op.player)&&Number.isInteger(op.seed)&&op.seed>=1&&op.seed<=999999&&Number.isInteger(op.realm)&&op.realm>=0&&op.realm<=3&&typeof op.creative==='boolean'&&Number.isInteger(op.x)&&op.x>=0&&op.x<280&&Number.isInteger(op.y)&&op.y>=0&&op.y<110&&placeable.includes(op.tile)&&(op.creative?op.held===null:amount(op.held)&&op.held>0));
+}
 function valid(op){
+ if(op?.kind==='place')return validPlace(op);
  if(op?.kind==='depot')return validDepot(op);
  if(op?.kind!==undefined)return false;
  const r=getRecipe(op?.recipe);
@@ -28,6 +40,22 @@ function makeDepot({id,player,seed,realm,creative,settlement,inventory,item,dire
  const op={kind:'depot',id,player,seed,realm,creative,site:{id:s.id,x:s.x,y:s.y,seed:s.seed,realm:s.realm},item,direction,quantity,held:value(inventory,item),stock:value(settlement.stock,item)};
  return validDepot(op)?op:null;
 }
+function makePlace({id,player,seed,realm,creative,x,y,tile,inventory}){
+ const op={kind:'place',id,player,seed,realm,creative,x,y,tile,held:creative?null:inventory?.[tile]};
+ return validPlace(op)?op:null;
+}
+function applyPlace(world,op){
+ const p=world.players?.[op.player],g=world.goals;
+ if(!p?.inventory||world.world?.[op.y]?.[op.x]!==0||!g||!amount(g.build)||g.build>=999999999||!Number.isInteger(world.questStage)||world.questStage<0||world.questStage>missions.length||!Array.isArray(world.achievements))return false;
+ if(!op.creative&&value(p.inventory,op.tile)!==op.held)return false;
+ world.world[op.y][op.x]=op.tile;
+ if(!op.creative)p.inventory={...p.inventory,[op.tile]:op.held-1};
+ world.goals={...g,build:g.build+1};
+ while(world.questStage<missions.length&&world.goals[missions[world.questStage][2]]>=missions[world.questStage][3]){
+  world.achievements.push(missions[world.questStage][0]);world.questStage++;
+ }
+ return true;
+}
 function applyDepot(world,op){
  const p=world.players?.[op.player],s=world.settlement;
  if(!p?.inventory||!s?.stock||!s.site||!Object.keys(op.site).every(k=>s.site[k]===op.site[k])||value(p.inventory,op.item)!==op.held||value(s.stock,op.item)!==op.stock)return false;
@@ -37,6 +65,7 @@ function applyDepot(world,op){
 }
 function apply(world,op){
  if(!valid(op)||world.adventureSeed!==op.seed||world.realmIndex!==op.realm||world.creative!==op.creative)return false;
+ if(op.kind==='place')return applyPlace(world,op);
  if(op.kind==='depot')return applyDepot(world,op);
  const p=world.players?.[op.player],r=getRecipe(op.recipe);
  if(!p?.inventory||keys(r).some(k=>value(p.inventory,k)!==op.before[k]))return false;
@@ -48,7 +77,7 @@ function apply(world,op){
 function normalize(list){
  if(list===undefined)return [];
  if(!Array.isArray(list)||list.length>MAX||!list.every(valid)||new Set(list.map(o=>o.id)).size!==list.length)return null;
- return list.map(o=>o.kind==='depot'?{kind:'depot',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:false,site:{id:o.site.id,x:o.site.x,y:o.site.y,seed:o.site.seed,realm:o.site.realm},item:o.item,direction:o.direction,quantity:o.quantity,held:o.held,stock:o.stock}:{id:o.id,player:o.player,recipe:o.recipe,seed:o.seed,realm:o.realm,creative:o.creative,before:{...o.before}});
+ return list.map(o=>o.kind==='place'?{kind:'place',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:o.creative,x:o.x,y:o.y,tile:o.tile,held:o.held}:o.kind==='depot'?{kind:'depot',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:false,site:{id:o.site.id,x:o.site.x,y:o.site.y,seed:o.site.seed,realm:o.site.realm},item:o.item,direction:o.direction,quantity:o.quantity,held:o.held,stock:o.stock}:{id:o.id,player:o.player,recipe:o.recipe,seed:o.seed,realm:o.realm,creative:o.creative,before:{...o.before}});
 }
-root.JWBasicCraft=Object.freeze({MAX,make,makeDepot,apply,normalize});
+root.JWBasicCraft=Object.freeze({MAX,make,makeDepot,makePlace,apply,normalize,placeable,missions});
 })(typeof window!=='undefined'?window:globalThis);

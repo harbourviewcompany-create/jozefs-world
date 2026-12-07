@@ -11,7 +11,7 @@ const localRoleIndex=()=>localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1
 const names=['Air','Grass','Dirt','Stone','Wood','Leaves','Sand','Planks','Cobblestone','Gravel','Coal Ore','Iron Ore','Glass','Water','Bedrock','Clay','Snow','Gold Ore','Diamond Ore','Stick','Furnace','Copper Ore','Emerald Ore','Lapis Ore','Redstone Ore','Coal','Iron Ingot','Gold Ingot','Copper Ingot','Emerald','Lapis','Redstone','Tin Ore','Silver Ore','Ruby Ore','Sapphire Ore','Amethyst Ore','Crystal Ore','Deepslate','Obsidian','Tin Ingot','Silver Ingot','Ruby','Sapphire','Amethyst','Crystal','Torch','Brick','Ladder','Rope','Chest','Crafting Table','Wooden Pickaxe','Stone Pickaxe','Iron Pickaxe','Wooden Sword','Stone Sword','Iron Sword','Shield','Trail food','Mossy Stone','Ice','Cactus'];
 const colors=['#000','#6ab553','#936039','#7c8994','#805231','#43834c','#e3c77d','#ba854f','#7a828b','#a7a4a0','#697780','#677b90','#a7eaf4','#369bc1','#31343c','#a88a77','#eef5fd','#a68956','#518baf','#ad8653','#646979','#9d7050','#6ca77b','#627caa','#885b65','#2a2a2a','#c8a882','#d4af37','#b0b0c0','#e0115f','#0f52ba','#9966cc','#7fffd4','#3a3a48','#1a0a2e','#c0c0c0','#e8e8f0','#ff4d6d','#4da6ff','#c77dff','#66ffe0','#f4d35e','#a0522d','#8b5a2b','#c4a484','#6b4226','#b8860b','#8b7355','#708090','#a8a8a8','#c0c0c0','#d4af37','#5c4033','#a8d5e5','#2d6a4f'];
 const solid=id=>id!==0&&id!==5&&id!==13&&id!==46&&id!==48;
-const blockable=[1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,20,21,22,23,24,32,33,34,35,36,37,38,39,46,47,48,49,50,51,60,61,62];
+const blockable=window.JWBasicCraft.placeable;
 const hotItems=[2,3,4,7,8,46,47,51];
 const constrainedWebKit=()=>/AppleWebKit/.test(navigator.userAgent||'')&&!/Chrome|Chromium|Edg/.test(navigator.userAgent||'')&&(window.innerWidth||800)<=500;
 let cssW=0,cssH=0,dpr=1,renderQuality=constrainedWebKit()?'balanced':'cinematic',renderedFrames=[],world=[],surface=[],creative=!SHARED,active=0,selected=2;
@@ -259,11 +259,12 @@ function place(){
  const p=players[active];
  if(!creative&&(p.inventory[selected]||0)<1){say('Mine '+names[selected]+' first');return;}
  if(players.some(q=>x*TILE<q.x+q.w&&x*TILE+TILE>q.x&&y*TILE<q.y+q.h&&y*TILE+TILE>q.y)){say('Cannot build inside a player');return;}
+ const operation=window.JWBasicCraft.makePlace({id:globalThis.crypto?.randomUUID?.(),player:active,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0,creative,x,y,tile:selected,inventory:p.inventory});
  if(set(x,y,selected)){
   p.action='mine';p.actionT=.33;
   const spent=creative?0:selected;
   if(spent)p.inventory[spent]--;
-  gain('build');changedBlocks.push({x,y,before:0,after:selected,spent,owner:active});if(changedBlocks.length>50)changedBlocks.shift();
+  gain('build');if(operation){craftOperations.push(operation);if(craftOperations.length>window.JWBasicCraft.MAX)craftOperations.shift();}changedBlocks.push({x,y,before:0,after:selected,spent,owner:active});if(changedBlocks.length>50)changedBlocks.shift();
   focus=null;renderHotbar();say('Placed '+names[selected],800);return true;
  }
  return false;
@@ -510,13 +511,7 @@ let adventureSeed=Math.floor(Math.random()*999999)+1,questStage=0;
 let goals={wood:0,build:0,explore:0,diamond:0,portal:0};
 let explored={},teamFollow=true,nightClock=0,weatherType='clear',soundEnabled=false,particles=[];
 let friends=[],achievements=[],changedBlocks=[],portalUnlocked=false,season=0,lastWorldX=0;
-const Q=[
- ['The Forest Expedition','Collect eight pieces of wood','wood',8],
- ['Our First Headquarters','Place twelve blocks or build a house','build',12],
- ['Explore the New Frontier','Travel to the desert biome','explore',1],
- ['The Hidden Treasure','Mine a diamond ore deep underground','diamond',1],
- ['The Team Portal','Bring both heroes to the portal and activate it','portal',1]
-];
+const Q=window.JWBasicCraft.missions;
 const portalX=W-13;
 const zoneNames=['Meadow','Forest','Desert','Snowfall Ridge','Crystal Cliffs'];
 const biome=x=>Math.min(4,Math.max(0,Math.floor(x/W*5)));
