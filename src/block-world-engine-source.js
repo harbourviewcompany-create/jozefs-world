@@ -1121,7 +1121,7 @@ function doWorldTap(clientX,clientY){
  if(craftingOpen)return;
  const rect=canvas.getBoundingClientRect();
  const x=Math.floor(((clientX-rect.left)/cameraZoom+camX)/TILE),y=Math.floor(((clientY-rect.top)/cameraZoom+camY)/TILE);
- if(loggerMarkMode){loggerMarkMode=false;if(!reachable(x,y)||get(x,y)!==4){say('Not reachable timber · mark again to retry');return;}const target={x,y};if(API.isGuest()){API.requestLoggerMark?.(target);say('Requesting wood designation…');}else say(API.markLogger(localRoleIndex(),target)?'Wood marked for Finn':'Finn cannot reach that wood or is busy');return;}
+ if(loggerMarkMode){loggerMarkMode=false;if(!reachable(x,y)||get(x,y)!==4){say('Not reachable timber · mark again to retry');return;}const target={x,y},game=window.BlockWorld2D;if(game.isGuest()){game.requestLoggerMark?.(target);say('Requesting wood designation…');}else say(game.markLogger(localRoleIndex(),target)?'Wood marked for Finn':'Finn cannot reach that wood or is busy');return;}
  if(!reachable(x,y)){say('Move closer to interact');return;}
  focus={x,y};if(get(x,y)!==0)mine();else place();
 }
