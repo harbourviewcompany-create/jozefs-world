@@ -69,6 +69,13 @@ $('bw-build-start').onclick=()=>{
 };
 setInterval(()=>{if(!document.hidden){refreshChallenge();if(!secure&&hostCanSave()&&Date.now()-backupTimer>300000){backupTimer=Date.now();backup();}}},12000);
 
+function refreshStadium(){
+ const e=$('bw-stadium-status');if(!e)return;const s=g.getStadium?.(),camp=g.getSettlement?.();
+ const needs=s?Object.entries(s.remaining).map(([id,n])=>n+' '+(materialNames[id]||id)).join(', '):'';
+ const msg=!s?(camp?.economy?.tier===2?'Find a flat, clear area away from the cabin and mark your football ground.':'Establish Forest Village to unlock football construction.'):s.away?'Return to the original stadium realm.':s.complete?'Football ground complete · '+(s.near?'you are at the pitch.':'walk to site X '+s.project.x+'.'):s.matched+'/'+s.total+' blocks at X '+s.project.x+' · remaining: '+needs;
+ if(e.textContent!==msg)e.textContent=msg;
+}
+$('bw-stadium-plan')?.addEventListener('click',()=>{if(isGuest())g.requestConstruction?.('stadium');else g.setStatus?.(g.planStadium?.()?'Football ground marked · follow turquoise outlines.':'Need Forest Village, Survival and a clear site away from camp.');refreshStadium();});
 function refreshSettlement(){
  const status=$('bw-camp-status'),camp=g.getSettlement?.();if(!status)return;
  const objective=$('bw-camp-next'),next=window.JWSettlement?.nextGoal(camp,{creative:g.getState?.().creative,construction:g.getConstruction?.()});
@@ -103,5 +110,5 @@ $('bw-garden-off')?.addEventListener('click',()=>work('garden-off'));
 $('bw-village-auto-on')?.addEventListener('click',()=>work('auto-on'));
 $('bw-village-auto-off')?.addEventListener('click',()=>work('auto-off'));
 $('bw-camp-cancel')?.addEventListener('click',()=>{if(confirm('Cancel the current order and return its reserved materials?'))work('cancel');});
-setInterval(()=>{update();if($('bw-adventure').open){refreshChallenge();refreshSettlement();}},1500);
+setInterval(()=>{update();if($('bw-adventure').open){refreshChallenge();refreshSettlement();refreshStadium();}},1500);
 })();

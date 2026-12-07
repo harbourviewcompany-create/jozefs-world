@@ -10,6 +10,11 @@ const bridge=[];for(let x=0;x<9;x++){bridge.push([x,0,7]);if(x%4===0)bridge.push
 const tower=[];for(let x=0;x<5;x++){tower.push([x,0,8],[x,-6,7]);}
 for(let y=-5;y<=-1;y++){tower.push([4,y,3]);if(y<=-3)tower.push([0,y,3]);tower.push([2,y,48]);}
 tower.push([1,-3,12],[3,-3,12]);define('tower','Lookout Tower',5,7,tower);
+// A modest physical pitch with a continuous foundation, goal frames and stands.
+const stadium=[];for(let x=0;x<19;x++)stadium.push([x,0,8]);
+for(const x of [1,17]){for(let y=-3;y<=-1;y++)stadium.push([x,y,4]);stadium.push([x===1?2:16,-3,4]);}
+for(const x of [3,4,14,15])stadium.push([x,-4,7]);
+stadium.push([9,-4,12]);define('stadium','Forest Football Ground',19,5,stadium);
 const has=id=>typeof id==='string'&&Object.hasOwn(specs,id);
 function normalize(project,w,h){
  if(!project||!has(project.id)||!Number.isInteger(project.x)||!Number.isInteger(project.y)||!Number.isInteger(project.seed)||project.seed<1||!Number.isInteger(project.realm)||project.realm<0||project.realm>3)return null;
@@ -22,7 +27,7 @@ function start(id,{world,surface,playerX,seed,realm}){
  const w=surface.length,h=world.length,spec=specs[id],near=Math.floor(playerX/40);
  for(const offset of [3,-spec.width-2,5,-spec.width-4,8,-spec.width-7,12,-spec.width-11]){
   const x=near+offset;if(x<1||x+spec.width>=w)continue;
-  const ground=surface.slice(x,x+spec.width);if(!ground.every(Number.isInteger)||Math.max(...ground)-Math.min(...ground)>(id==='bridge'?5:2))continue;
+  const ground=surface.slice(x,x+spec.width);if(!ground.every(Number.isInteger)||Math.max(...ground)-Math.min(...ground)>(id==='bridge'?5:id==='stadium'?1:2))continue;
   const p=normalize({id,x,y:Math.min(...ground)-1,seed,realm},w,h);
   if(p&&plan(p,w,h).every(c=>world[c.y]?.[c.x]===0))return p;
  }

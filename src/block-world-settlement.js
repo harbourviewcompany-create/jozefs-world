@@ -12,7 +12,12 @@ function normalize(s,w,h){
  if(s==null)return null;
  if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
  const state=economy(s.economy);if(state===false)return false;
- return {version:1,site:{id:'cabin',x:s.site.x,y:s.site.y,seed:s.site.seed,realm:s.site.realm},stock:{...s.stock},economy:state};
+ let stadium;
+ if(s.stadium!==undefined){
+  const t=s.stadium;if(state.tier!==2||!t||t.id!=='stadium'||t.seed!==s.site.seed||t.realm!==s.site.realm||!Number.isInteger(t.x)||t.x<1||t.x+19>w-1||!Number.isInteger(t.y)||t.y<5||t.y>=h-1||Math.abs(t.x-s.site.x)<19&&t.x<s.site.x+7&&t.x+19>s.site.x)return false;
+  stadium={id:'stadium',x:t.x,y:t.y,seed:t.seed,realm:t.realm};
+ }
+ return {version:1,site:{id:'cabin',x:s.site.x,y:s.site.y,seed:s.site.seed,realm:s.site.realm},stock:{...s.stock},economy:state,...(stadium?{stadium}:{})};
 }
 function found(project,w,h){
  if(!project?.complete||project.away||project.project?.id!=='cabin')return null;
@@ -24,6 +29,18 @@ function available(s,construction,scene,player){
  if(!status?.complete||status.away)return false;
  const x=(s.site.x+3.5)*40,y=(s.site.y-1)*40;
  return Math.hypot(player.x-x,player.y-y)<=40*7;
+}
+function planStadium(s,construction,scene,player){
+ if(s?.economy?.tier!==2||s.stadium||!construction||!player||!construction.assess(s.site,scene)?.complete)return null;
+ const site=construction.start('stadium',{...scene,playerX:player.x});
+ if(!site||site.realm!==s.site.realm||site.seed!==s.site.seed||site.x<s.site.x+7&&site.x+19>s.site.x)return null;
+ const next=normalize({...s,stadium:site},scene.world[0].length,scene.world.length);return next||null;
+}
+function stadiumStatus(s,construction,scene,player){
+ if(!s?.stadium||!construction)return null;
+ const status=construction.assess(s.stadium,scene);if(!status)return null;
+ const x=(s.stadium.x+9.5)*40,y=(s.stadium.y-1)*40;
+ return {...status,near:!!player&&!status.away&&Math.hypot(player.x-x,player.y-y)<=40*11};
 }
 function transfer({settlement,inventory,item,direction,quantity=1}){
  if(!settlement||!inventory||!items.includes(item)||!['deposit','withdraw'].includes(direction)||!Number.isSafeInteger(quantity)||quantity<1||quantity>99)return null;
@@ -160,5 +177,5 @@ function nextGoal(camp,{creative=false,construction=null}={}){
  const need=missing(camp.stock,upgradeCost);
  return goal(Object.keys(need).length?'upgrade-supplies':'upgrade','Establish Forest Village','Deposit the required supplies, then upgrade your camp.',need);
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,gardenRoute,recruitGardener,setGarden,advanceGarden,nextGoal,recipes,items:Object.freeze(items)});
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,gardenRoute,recruitGardener,setGarden,advanceGarden,nextGoal,planStadium,stadiumStatus,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);

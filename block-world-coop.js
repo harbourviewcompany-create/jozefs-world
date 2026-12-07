@@ -59,7 +59,7 @@ g.requestDepot=(item,direction,quantity=1)=>{if(role==='guest'&&ready&&Number.is
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};
 g.requestAdventure=(kind,value)=>{if(role==='guest'&&ready&&['forage','treasure','guardian','equipment'].includes(kind))send({t:'adventure',kind,value});};
-g.requestConstruction=(kind,blueprint)=>{if(role==='guest'&&ready&&(kind==='found'||kind==='start'&&['cabin','bridge','tower'].includes(blueprint)))send({t:'construction',kind,blueprint});};
+g.requestConstruction=(kind,blueprint)=>{if(role==='guest'&&ready&&(kind==='found'||kind==='stadium'||kind==='start'&&['cabin','bridge','tower'].includes(blueprint)))send({t:'construction',kind,blueprint});};
 g.requestAction=(kind,a,tile)=>{if(role!=='guest'||!ready||!a)return;send({t:'action',kind,x:a.x,y:a.y,tile,seq:++editCount});};
 g.onBlockChanged=(x,y,id)=>{if(g.isHost())send({t:'edit',x,y,id});};
 
@@ -136,7 +136,7 @@ function onMsg(m){
  if(m.t==='adventure'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;const ok=g.adventure?.(otherIndex(),m.kind,m.value);send({t:'feedback',msg:ok?'Adventure action completed':'Action unavailable · check location, supplies or cooldown'});return;}
  if(m.t==='attack'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;g.attack(otherIndex());return;}
  if(m.t==='craft'&&g.isHost()){const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;g.craftFor(otherIndex(),m.recipe);return;}
- if(m.t==='construction'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=m.kind==='start'?g.startConstruction?.(m.blueprint,otherIndex()):m.kind==='found'?g.foundSettlement?.(otherIndex()):false;send({t:'feedback',msg:ok?(m.kind==='found'?'FOREST CAMP ESTABLISHED':'Shared construction site marked'):'Construction unavailable · check location or finish the current project'});return;}
+ if(m.t==='construction'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=m.kind==='start'?g.startConstruction?.(m.blueprint,otherIndex()):m.kind==='found'?g.foundSettlement?.(otherIndex()):m.kind==='stadium'?g.planStadium?.(otherIndex()):false;send({t:'feedback',msg:ok?(m.kind==='found'?'FOREST CAMP ESTABLISHED':'Shared construction site marked'):'Construction unavailable · check location or finish the current project'});return;}
  if(m.t==='camp-work'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.campWork?.(otherIndex(),m.kind,m.batches);send({t:'feedback',msg:ok?'Camp workshop order accepted':'Workshop or supplies unavailable'});return;}
  if(m.t==='depot'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.depotTransfer?.(otherIndex(),m.item,m.direction,m.quantity);send({t:'feedback',msg:ok?'Camp supplies updated':'Camp unavailable or insufficient supplies'});return;}
  if(m.t==='give'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;g.giveTo(otherIndex(),m.tile);return;}
