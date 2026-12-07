@@ -2,17 +2,14 @@
 // Never instantiate the legacy cloud module or PeerJS fallback in this mode.
 export function createSecureGameSession({client,game,coop,setPlayer,installRelay,onStatus=()=>{},onProgress=()=>{}}){
  if(!client||!game||!coop||typeof setPlayer!=='function'||typeof installRelay!=='function')throw Error('Explicit secure dependencies required');
- let mode='stopped',identity=null,relay=null,busy=false,stopped=true,heldWorld=null,savedProject=null,progressState=null,progressTicks=0;
+ let mode='stopped',identity=null,relay=null,busy=false,stopped=true,heldWorld=null,savedProjects=[],progressState=null,progressTicks=0;
  // Only the server-owned ledger grants rewards. Keep presentation failures separate from saves.
- const projectId=()=>{const p=game.getConstruction?.();return p?.complete&&['cabin','bridge','tower'].includes(p.project?.id)?'block:build:'+p.project.id:null;};
+ const projectIds=()=>{const p=game.getConstruction?.(),ids=[];if(p?.complete&&['cabin','bridge','tower'].includes(p.project?.id))ids.push('block:build:'+p.project.id);if(game.getStadium?.()?.complete){ids.push('block:build:stadium');if(game.getFootball?.()?.trophy)ids.push('football:village-cup:first');}return ids;};
  async function syncProgress(force=false){
   if(!force&&++progressTicks<3)return;
   progressTicks=0;
   try{
-   if((mode==='host'||mode==='leaving')&&savedProject&&!progressState?.completed?.[savedProject]){
-    const result=await client.award(savedProject);
-    if(result?.progress)progressState=result.progress;
-   }
+   if(mode==='host'||mode==='leaving')for(const id of savedProjects){if(progressState?.completed?.[id])continue;try{const result=await client.award(id);if(result?.progress)progressState=result.progress;}catch(_){/* A pending award does not block other verified trophies or saves. */}}
    if(client.progress)progressState=await client.progress();
    if(progressState)onProgress(progressState);
   }catch(_){progressState=null;onProgress(null);}
@@ -33,7 +30,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   if(!owns){
    if(hasRecovery()||heldWorld){freeze('Pending local progress must be reconciled before joining');return false;}
    const latest=await client.read();useWorld(latest.world);
-   savedProject=null;status('guest');coop.automaticJoin();coop.relayOnline();await syncProgress(true);return false;
+   savedProjects=[];status('guest');coop.automaticJoin();coop.relayOnline();await syncProgress(true);return false;
   }
   // A previous operation could have committed even if its response was lost.
   // If the journal could not be written, retain the in-memory snapshot and try again before reading the remote world.
@@ -47,7 +44,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   const latest=await client.read();
   useWorld(latest.world);
   if(latest.world===null)await client.save(game.getWorld());
-  savedProject=projectId();status('host');coop.automaticHost();coop.relayOnline();await syncProgress(true);return true;
+  savedProjects=projectIds();status('host');coop.automaticHost();coop.relayOnline();await syncProgress(true);return true;
  }
  async function start(options={}){
   if(busy||!stopped)throw Error('Session already started');
@@ -82,8 +79,8 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
     if(client.pending()){freeze('Interrupted save requires reconciliation');return mode;}
     // Renew ownership even when idle, but avoid writing unbounded duplicate history.
     if(background&&!hasRecovery()){await syncProgress();return mode;}
-    const snapshot=game.getWorld(),completed=projectId();client.stageDraft?.(snapshot);await client.save(snapshot);
-    savedProject=completed;await syncProgress(true);
+    const snapshot=game.getWorld(),completed=projectIds();client.stageDraft?.(snapshot);await client.save(snapshot);
+    savedProjects=completed;await syncProgress(true);
    }else if(mode==='guest'){
     if(await client.claim())await acquire();else await syncProgress(!background);
    }
@@ -109,7 +106,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
    client.stageDraft?.(before);const protectedRevision=await client.save(before);
    if(hasRecovery())throw Error('Unresolved protective save');
    const result=await client.restoreVersion({revision,expectedRevision:protectedRevision});
-   useWorld(result.world);savedProject=projectId();await attach();status('host');coop.automaticHost();coop.relayOnline();await syncProgress(true);
+   useWorld(result.world);savedProjects=projectIds();await attach();status('host');coop.automaticHost();coop.relayOnline();await syncProgress(true);
    return result;
   }catch(error){freeze('Historical recovery interrupted; check saved revisions');throw error;}
   finally{busy=false;}
@@ -125,10 +122,10 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   busy=true;
   try{
    if(mode==='host'){
-    heldWorld=game.getWorld();const completed=projectId();status('leaving','Saving before travel');installRelay(null);coop.automaticJoin();
+    heldWorld=game.getWorld();const completed=projectIds();status('leaving','Saving before travel');installRelay(null);coop.automaticJoin();
     client.stageDraft?.(heldWorld);await client.save(heldWorld);
     if(hasRecovery())throw Error('Newer progress pending');
-    savedProject=completed;await syncProgress(true);
+    savedProjects=completed;await syncProgress(true);
     if(await client.release()!==true)throw Error('World ownership could not be released');
     heldWorld=null;
    }
