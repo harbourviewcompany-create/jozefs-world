@@ -57,7 +57,7 @@ function boot(storage=new Map()){
   };
   const addEventListener=(t,fn)=>(events.get(t)||events.set(t,[]).get(t)).push(fn);
   const testScript=js.replace(/requestAnimationFrame\(frame\);\s*\}\)\(\);/,
-    'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,quest:()=>({questStage,goals}),blueprint:buildBlueprint,undo:undoBlock,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
+    'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,camera:()=>({x:camX,y:camY}),quest:()=>({questStage,goals}),blueprint:buildBlueprint,undo:undoBlock,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
   const sandbox={
     window,document,localStorage,navigator:{getGamepads:()=>[]},structuredClone,crypto:require('node:crypto').webcrypto,
     location:{href:'http://localhost/block-world.html'},
@@ -320,6 +320,6 @@ timber.world[lp.y-1][lp.x+2]=50;timber.world[lp.y-1][lp.x-4]=4;
 timber.players[0].x=(lp.x-3)*40;timber.players[0].y=(lp.y-1)*40;
 assert.equal(workshop.useWorld(timber),true);assert.equal(workshop.campWork(0,'recruit-logger'),true);
 assert.equal(workshop.markLogger(0,{x:lp.x+6,y:lp.y-1}),false);
-assert.equal(workshop.markLogger(0,{x:lp.x-4,y:lp.y-1}),true);
+workshopTest.advance(45);assert.equal(workshop.beginLoggerMark(),true);const camera=workshopTest.window.__inspect.camera(),zoom=workshopTest.window.__inspect.cameraZoom();for(const fn of workshopTest.document.getElementById('game').events.pointerdown)fn({pointerType:'mouse',clientX:((lp.x-4+.5)*40-camera.x)*zoom,clientY:((lp.y-1+.5)*40-camera.y)*zoom});assert.equal(workshop.getWorld().world[lp.y-1][lp.x-4],4,'designation tap does not mine');assert.ok(workshop.getWorld().settlement.economy.logger.target,'designation tap assigns work');
 workshopTest.advance(600);const carrying=workshop.getWorld();assert.equal(carrying.world[lp.y-1][lp.x-4],0);assert.equal(carrying.settlement.economy.logger.cargo,1);assert.equal(carrying.settlement.stock[4]??0,0);
 assert.equal(workshop.useWorld(carrying),true);workshopTest.advance(600);assert.equal(workshop.getWorld().settlement.stock[4],1);assert.equal(workshop.getWorld().settlement.economy.logger.delivered,1);console.log('Actual designated timber removal, carried inventory, reload and depot delivery PASS');

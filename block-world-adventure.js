@@ -129,7 +129,7 @@ $('bw-village-charcoal')?.addEventListener('click',()=>work('charcoal'));
 $('bw-logger-recruit')?.addEventListener('click',()=>work('recruit-logger'));
 $('bw-logger-on')?.addEventListener('click',()=>work('logger-on'));
 $('bw-logger-off')?.addEventListener('click',()=>work('logger-off'));
-$('bw-logger-mark')?.addEventListener('click',()=>{const t=g.loggerTarget?.();if(isGuest())g.requestLoggerMark?.(t);else {const player=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;g.setStatus?.(g.markLogger?.(player,t)?'Wood marked for Finn':'Select reachable wood outside protected buildings; Finn must be idle.');}refreshSettlement();});
+$('bw-logger-mark')?.addEventListener('click',()=>{if(g.beginLoggerMark?.())$('bw-adventure').open=false;else g.setStatus?.('Recruit and resume Finn, then wait until he is idle.');});
 $('bw-garden-recruit')?.addEventListener('click',()=>work('recruit-gardener'));
 $('bw-garden-on')?.addEventListener('click',()=>work('garden-on'));
 $('bw-garden-off')?.addEventListener('click',()=>work('garden-off'));

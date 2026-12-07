@@ -491,7 +491,7 @@ function draw(){
  });
  const a=aim();
  if(a.x>=0&&a.x<W&&a.y>=0&&a.y<H&&reachable(a.x,a.y)){ctx.strokeStyle='#ffed7d';ctx.lineWidth=2;ctx.setLineDash([7,4]);ctx.strokeRect(Math.round(a.x*TILE-camX)+2,Math.round(a.y*TILE-camY)+2,TILE-4,TILE-4);ctx.setLineDash([]);}
- if(performance.now()>noticeEnd)$('notice').classList.remove('visible');
+ if(noticeEnd&&performance.now()>noticeEnd){$('notice').classList.remove('visible');noticeEnd=0;loggerMarkMode=false;}
 }
 function frame(now){
  const dt=Math.min(.05,Math.max(0,(now-lastTime)/1000));lastTime=now;acc+=dt;
@@ -767,9 +767,8 @@ draw=function(){
    ctx.fillStyle='#1e3043';ctx.fillRect(x+(p.facing>0?p.w-9:5),y+10,3,3);
  });
  for(const p of particles){const x=p.x-camX,y=p.y-camY;if(x<0||x>cssW||y<0||y>cssH)continue;ctx.globalAlpha=Math.min(1,p.ttl);ctx.fillStyle='#ffe6a4';ctx.fillRect(x,y,3,3);}ctx.globalAlpha=1;
- let sy=0;while(sy<H&&get(portalX,sy)===0)sy++;
- const px=(portalX-1)*TILE-camX,py=(sy-5)*TILE-camY;
- if(px> -180&&px<cssW+180){ctx.fillStyle='rgba(161,95,253,'+(.4+.2*Math.sin(nightClock*2))+')';ctx.fillRect(px,py,3*TILE,5*TILE);
+ const px=(portalX-1)*TILE-camX;
+ if(px> -180&&px<cssW+180){let sy=0;while(sy<H&&get(portalX,sy)===0)sy++;const py=(sy-5)*TILE-camY;ctx.fillStyle='rgba(161,95,253,'+(.4+.2*Math.sin(nightClock*2))+')';ctx.fillRect(px,py,3*TILE,5*TILE);
    ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff9d0';ctx.fillText(portalUnlocked?'PORTAL OPEN':'TEAM PORTAL',px+60,py-9);}
  const dark=renderQuality==='balanced'?0:Math.max(0,Math.sin(nightClock/120*Math.PI*2))*.20;
  if(dark){ctx.fillStyle='rgba(12,18,57,'+dark+')';ctx.fillRect(0,0,cssW,cssH);}
@@ -1117,11 +1116,12 @@ bindButton('left','left');bindButton('right','right');bindButton('jump','jump');
 bindButton('mine',null,mine);bindButton('place',null,place);bindButton('switch',null,playerSwitch);
 bindButton('attack',null,attackEnemy);
 addEventListener('keydown',e=>{if(e.code==='KeyF'&&!e.repeat&&!craftingOpen)attackEnemy();});
-const canvasTouches=new Map();let tapTimer=0,pinchGap=0;
+const canvasTouches=new Map();let tapTimer=0,pinchGap=0,loggerMarkMode=false;
 function doWorldTap(clientX,clientY){
  if(craftingOpen)return;
  const rect=canvas.getBoundingClientRect();
  const x=Math.floor(((clientX-rect.left)/cameraZoom+camX)/TILE),y=Math.floor(((clientY-rect.top)/cameraZoom+camY)/TILE);
+ if(loggerMarkMode){loggerMarkMode=false;if(!reachable(x,y)||get(x,y)!==4){say('Not reachable timber · mark again to retry');return;}const target={x,y};if(API.isGuest()){API.requestLoggerMark?.(target);say('Requesting wood designation…');}else say(API.markLogger(localRoleIndex(),target)?'Wood marked for Finn':'Finn cannot reach that wood or is busy');return;}
  if(!reachable(x,y)){say('Move closer to interact');return;}
  focus={x,y};if(get(x,y)!==0)mine();else place();
 }
@@ -1163,7 +1163,7 @@ addEventListener('keydown',e=>{
  else if(e.code==='KeyE'||e.code==='Space')mine();
  else if(e.code==='KeyR'||e.code==='KeyF')place();
  else if(e.code==='KeyI'){craftingOpen?closeCrafting():openCrafting();}
- else if(e.code==='Escape')closeCrafting();
+ else if(e.code==='Escape'){loggerMarkMode=false;closeCrafting();}
  else if(e.code.startsWith('Digit')){const idx=Number(e.code.slice(5))-1;if(idx>=0&&idx<9){selected=hotItems[idx];renderHotbar();queueSave();}}
 });
 addEventListener('keyup',e=>down.delete(e.code));
@@ -1247,7 +1247,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    settlement=change.settlement;players[player].inventory=change.inventory;
    if(op){craftOperations.push(op);if(craftOperations.length>window.JWBasicCraft.MAX)craftOperations.shift();}
    queueSave();renderHotbar();return true;},
-  loggerTarget:()=>aim(),
+  beginLoggerMark:()=>{const l=settlement?.economy?.logger;if(creative||!l||!l.enabled||l.target||l.cargo)return false;loggerMarkMode=true;say('Tap a reachable wood block to assign Finn',6000);return true;},
   markLogger:(player,target)=>{if(API.isGuest()||creative||![0,1].includes(player)||!settlement)return false;const next=window.JWSettlement.markLogger(settlement,window.JWConstruction,{world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0,project:constructionProject},target,players[player]);if(!next)return false;settlement=next;queueSave();return true;},
   campWork:(player,kind,batches=1)=>{if(API.isGuest()||creative||![0,1].includes(player)||!settlement)return false;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0};if(!window.JWSettlement.available(settlement,window.JWConstruction,scene,players[player])||(!['auto-off','cancel','garden-on','garden-off','recruit-gardener','recruit-logger','logger-on','logger-off'].includes(kind)&&!window.JWSettlement.workshop(settlement,window.JWConstruction,scene)))return false;
    if(['upgrade','charcoal'].includes(kind)&&!window.JWSettlement.furnace(settlement,window.JWConstruction,scene))return false;

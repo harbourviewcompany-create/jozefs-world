@@ -449,7 +449,7 @@ function embellish(g,o){
    // Reeds, animated bright-tipped grass and moss strands at the actual ground surface.
    const sway=Math.sin(time*1.5+x*.89)*2;
    g.strokeStyle=id===16?'#b7dcf0':'#287c32';g.lineWidth=2;
-   for(let i=0;i<3;i++){g.beginPath();g.moveTo(wx+9+i*10,wy+3);g.lineTo(wx+7+i*10+sway,wy-8-(i%2)*6);g.stroke();}
+   g.beginPath();for(let i=0;i<3;i++){g.moveTo(wx+9+i*10,wy+3);g.lineTo(wx+7+i*10+sway,wy-8-(i%2)*6);}g.stroke();
    g.fillStyle=id===16?'#f3faff':'#85ef54';g.fillRect(wx+8+sway,wy-14,4,4);
   }
   if(k>.79){
@@ -523,10 +523,12 @@ function embellish(g,o){
   g.strokeText(landmark.name,px,py-91);g.fillText(landmark.name,px,py-91);
   g.restore();
  }
+ // Balanced mode has no ore-glow pass; skip the entire hidden tile scan.
+ if(quality==='balanced'){g.restore();return;}
  // Real, mineable ore deposits emit soft coloured light in deep cave layers.
  const firstY=clamp(Math.floor(camY/T)-1,0,world.length-1),lastY=clamp(Math.ceil((camY+h)/T)+1,0,world.length-1);
  for(let y=firstY;y<=lastY;y++)for(let x=start;x<=stop;x++){
-  const id=world[y]?.[x];if(quality==='balanced'||![17,18,22,23].includes(id))continue;
+  const id=world[y]?.[x];if(![17,18,22,23].includes(id))continue;
   const cx=x*T-camX+T*.5,cy=y*T-camY+T*.5;
   const tint=id===18?'#4cf0ff':id===17?'#ffe18f':id===22?'#53ffad':'#5c92ff';
   g.save();g.globalCompositeOperation='screen';

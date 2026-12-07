@@ -191,6 +191,26 @@ const server=http.createServer((req,res)=>{
    assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getSettlement().stock[59]),1);
    assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
    console.log('Actual guest recruitment, concurrent gardener and carpenter production, and pause PASS');
+   // Keep the original economic outcome after paying the new recruitment costs.
+   const timber=await daddy.page.evaluate(()=>{const g=BlockWorld2D,w=g.getWorld(),s=w.settlement,p=s.site;
+    s.stock={...s.stock,7:s.stock[7]+8,19:(s.stock[19]??0)+4,59:s.stock[59]+4};
+    for(let x=p.x-5;x<=p.x+1;x++){w.world[p.y][x]=7;w.world[p.y-1][x]=0;}
+    w.world[p.y-1][p.x+2]=50;w.world[p.y-1][p.x-4]=4;
+    w.players[1].x=(p.x-3)*40;w.players[1].y=(p.y-1)*40;
+    if(!g.useWorld(w))throw Error('Timber route fixture failed');BlockWorldCoop.relayOnline();return {x:p.x-4,y:p.y-1};});
+   await jozef.page.waitForFunction(t=>BlockWorld2D.getWorld().world[t.y][t.x]===4,timber);
+   await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('recruit-logger'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.enabled===true);
+   await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.enabled===true);
+   await jozef.page.waitForTimeout(250);
+   await jozef.page.evaluate(t=>BlockWorld2D.requestLoggerMark(t),timber);
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.target!==null&&!!BlockWorld2D.getSettlement()?.economy.logger?.target);
+   await daddy.page.waitForFunction(t=>BlockWorld2D.getWorld().world[t.y][t.x]===0&&BlockWorld2D.getSettlement()?.economy.logger?.cargo===1,timber,{timeout:30000});
+   await jozef.page.waitForFunction(t=>BlockWorld2D.getWorld().world[t.y][t.x]===0,timber);
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.delivered===1,null,{timeout:30000});
+   await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.delivered===1);
+   assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
+   console.log('Guest designated timber, actual shared terrain removal, carry and depot delivery PASS');
   }
   if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());if(entry){await daddy.page.route('**/jozefworld-sports.html?from=shared',route=>route.fulfill({contentType:'text/html',body:'<a href="/jozefworld-shared.html">Return to our world</a>'}));await daddy.page.evaluate(()=>document.querySelector('a[href="./jozefworld-sports.html?from=shared"]').click());await daddy.page.waitForURL('**/jozefworld-sports.html?from=shared',{timeout:20000});}else await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
   else {await daddy.page.evaluate(()=>__secureTest.session.stop());assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');}
@@ -198,7 +218,7 @@ const server=http.createServer((req,res)=>{
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
-  if(entry){assert.equal(saved.world.settlement.economy.completed,4);assert.equal(saved.world.settlement.stock[7],19);assert.equal(saved.world.settlement.stock[59],1);assert.equal(saved.world.settlement.economy.gardener.harvested,1);assert.equal(saved.world.settlement.economy.gardener.enabled,false);assert.equal(saved.world.players[1].inventory[7],5);const dadProgress=await daddy.page.evaluate(()=>__secureTest.client.progress()),joProgress=await jozef.page.evaluate(()=>__secureTest.client.progress());assert.deepEqual(dadProgress,joProgress);assert.equal(dadProgress.completed['block:build:cabin'].stars,5);console.log('Workshop progress and canonical achievement survive ownership transfer PASS');}
+  if(entry){assert.equal(saved.world.settlement.economy.completed,4);assert.equal(saved.world.settlement.stock[7],19);assert.equal(saved.world.settlement.stock[59],1);assert.equal(saved.world.settlement.economy.gardener.harvested,1);assert.equal(saved.world.settlement.economy.gardener.enabled,false);assert.equal(saved.world.settlement.economy.logger.delivered,1);assert.equal(saved.world.settlement.economy.logger.cargo,0);assert.equal(saved.world.settlement.stock[4],1);assert.equal(saved.world.players[1].inventory[7],5);const dadProgress=await daddy.page.evaluate(()=>__secureTest.client.progress()),joProgress=await jozef.page.evaluate(()=>__secureTest.client.progress());assert.deepEqual(dadProgress,joProgress);assert.equal(dadProgress.completed['block:build:cabin'].stars,5);console.log('Workshop progress and canonical achievement survive ownership transfer PASS');}
   if(sdk){
    if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
    const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');
