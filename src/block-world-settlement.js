@@ -7,7 +7,7 @@ const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,y
 const recruitCost=Object.freeze({7:4,59:3}),upgradeCost=Object.freeze({7:12,8:8,59:4});
 const missing=(stock,cost)=>Object.fromEntries(Object.entries(cost).filter(([id,n])=>(stock[id]??0)<n).map(([id,n])=>[id,n-(stock[id]??0)]));
 const freshEconomy=()=>({worker:false,order:null,completed:0,tier:1});
-function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}return {worker:raw.worker,order,completed:raw.completed,tier};}
+function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}if(raw.auto!==undefined&&(typeof raw.auto!=='boolean'||raw.auto&&tier!==2))return false;return {worker:raw.worker,order,completed:raw.completed,tier,...(raw.auto?{auto:true}:{})};}
 function normalize(s,w,h){
  if(s==null)return null;
  if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
@@ -69,6 +69,35 @@ function cancel(s){
  const n=(s.stock[r.input]??0)+r.amount;if(!validQty(n))return null;
  return {...s,stock:{...s.stock,[r.input]:n},economy:{...s.economy,order:null}};
 }
+// Supported cabin-floor cells form a small uniform-cost graph.
+function residentRoute(s,construction,scene,kind){
+ if(!s?.economy?.worker||!workshop(s,construction,scene)||kind==='charcoal'&&!furnace(s,construction,scene))return null;
+ const world=scene.world,y=s.site.y-1,start=s.site.x+1,min=Math.max(1,s.site.x-2),max=Math.min(world[0].length-2,s.site.x+8);
+ const clear=id=>[0,5,46,48].includes(id),support=id=>Number.isInteger(id)&&![0,5,13,46,48].includes(id);
+ const can=x=>x>=min&&x<=max&&clear(world[y]?.[x])&&support(world[y+1]?.[x]);
+ if(!can(start))return null;
+ const id=kind==='charcoal'?20:51,queue=[[start]],seen=new Set([start]);
+ for(let i=0;i<queue.length;i++){
+  const path=queue[i],x=path.at(-1);
+  if([x-1,x+1].some(n=>world[y]?.[n]===id))return {y,path};
+  for(const n of [x-1,x+1])if(can(n)&&!seen.has(n)){seen.add(n);queue.push([...path,n]);}
+ }
+ return null;
+}
+function setAuto(s,enabled){
+ if(!s?.economy?.worker||s.economy.tier!==2||typeof enabled!=='boolean'||!!s.economy.auto===enabled)return null;
+ const e={...s.economy};if(enabled)e.auto=true;else delete e.auto;
+ return {...s,economy:e};
+}
+function autoOrder(s,construction,scene){
+ if(!s?.economy?.auto||s.economy.order)return null;
+ for(const [kind,target,reserve] of [['saw',16,4],['sticks',8,4],['charcoal',8,4]]){
+  const r=recipes[kind];
+  if((s.stock[r.output]??0)>=target||(s.stock[r.input]??0)<r.amount+reserve||!residentRoute(s,construction,scene,kind))continue;
+  const next=commission(s,kind);if(next)return next;
+ }
+ return null;
+}
 function advance(s,seconds,working){
  if(!s?.economy?.order||!working||!Number.isInteger(seconds)||seconds<1||seconds>5)return null;
  const o=s.economy.order,r=recipes[o.kind],remaining=Math.max(0,o.remaining-seconds);
@@ -94,11 +123,11 @@ function nextGoal(camp,{creative=false,construction=null}={}){
  const e=camp.economy;
  if(!e.worker){const need=missing(camp.stock,recruitCost);return goal(Object.keys(need).length?'recruit-supplies':'recruit','Recruit Rowan','Deposit the required planks and trail food, then recruit your carpenter.',need);}
  if(e.order)return goal('production','Finish the current order',e.order.remaining===0?'Make room in the shared depot.':'Keep playing in the camp realm while your carpenter works.');
- if(e.tier===2){if(!camp.furnace)return goal('furnace','Restore the furnace','Place a furnace near your workshop to resume charcoal production.');return goal('village','Develop Forest Village','Make charcoal, supply your depot and explore together.',missing(camp.stock,{4:recipes.charcoal.amount}));}
+ if(e.tier===2){if(!camp.furnace)return goal('furnace','Restore the furnace','Place a furnace near your workshop to resume charcoal production.');return goal('village','Develop Forest Village',e.auto?'Keep Rowan supplied and maintain clear routes to stations.':'Enable automatic restocking, make charcoal and explore together.',missing(camp.stock,{4:recipes.charcoal.amount}));}
  if(e.completed<3)return goal('orders','Complete three workshop orders',(3-e.completed)+' more order(s) needed. Saw wood or cut sticks.',camp.stock[7]>=2?{}:missing(camp.stock,{4:recipes.saw.amount}));
  if(!camp.furnace)return goal('furnace','Build a furnace','Place a furnace near the workshop before upgrading.');
  const need=missing(camp.stock,upgradeCost);
  return goal(Object.keys(need).length?'upgrade-supplies':'upgrade','Establish Forest Village','Deposit the required supplies, then upgrade your camp.',need);
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,nextGoal,recipes,items:Object.freeze(items)});
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,nextGoal,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);

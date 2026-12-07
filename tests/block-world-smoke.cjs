@@ -288,3 +288,13 @@ rw.players[1].x=90*40;rw.players[1].y=40*40-35;
 rw.friends=[{x:58*40,y:40*40-16,home:58*40,vx:0,c:3,phase:0,hp:45}];
 assert.equal(rg.useWorld(rw),true);respawn.advance(90);assert.equal(rg.getWorld().players[0].health,100,'respawn protected even beside a hostile creature');assert.equal(Math.floor(rg.getWorld().players[0].x/40),58);
 respawn.advance(240);assert.ok(rg.getWorld().players[0].health<100,'ordinary contact becomes dangerous again after spawn protection');console.log('Guardian-independent respawn and bounded spawn protection PASS');
+
+const autoWorld=workshop.getWorld();autoWorld.settlement.stock={4:12,7:0,19:8,25:8};autoWorld.settlement.economy.order=null;
+autoWorld.players[0].x=(wp.project.x+2)*40;autoWorld.players[0].y=(wp.project.y-1)*40;
+assert.equal(workshop.useWorld(autoWorld),true);assert.equal(workshop.campWork(0,'auto-on'),true);
+workshopTest.advance(120);assert.equal(workshop.getWorld().settlement.economy.order.kind,'saw');
+workshop.useEdit(wp.project.x+2,wp.project.y-1,3);const beforeBlock=workshop.getWorld().settlement.economy.order.remaining;
+workshopTest.advance(240);assert.equal(workshop.getWorld().settlement.economy.order.remaining,beforeBlock,'blocked resident route pauses autonomous production');
+workshop.useEdit(wp.project.x+2,wp.project.y-1,0);workshopTest.advance(1080);
+assert.equal(workshop.getWorld().settlement.stock[7],8);
+workshop.saveHost();const autoReload=boot(workshopTest.storage).window.BlockWorld2D;assert.equal(autoReload.getWorld().settlement.economy.auto,true);assert.equal(autoReload.campWork(0,'auto-off'),true);assert.equal(autoReload.getWorld().settlement.economy.auto,undefined);console.log('Autonomous village restocking, physical route blocking and reload PASS');

@@ -44,3 +44,18 @@ test('repeat orders stop on shortages; cancel refunds only current reservation',
 });
 
 test('next goal follows the actual settlement lifecycle and exact missing materials',()=>{assert.equal(S.nextGoal(null).id,'build');assert.equal(S.nextGoal(null,{construction:{project:site,complete:true}}).id,'found');let s={...initial(),available:true,workshop:true,furnace:true};assert.equal(S.nextGoal(s,{creative:true}).id,'survival');assert.equal(S.nextGoal({...s,available:false}).id,'return');assert.equal(S.nextGoal({...s,workshop:false}).id,'workshop');assert.deepEqual(S.nextGoal(s).missing,{7:4,59:3});s={...S.recruit({...s,stock:{7:4,59:3,4:6}}),available:true,workshop:true,furnace:true};assert.equal(S.nextGoal(s).id,'orders');s=S.commission(s,'saw',3);assert.equal(S.nextGoal(s).id,'production');for(let i=0;i<9;i++)s=S.advance(s,5,true);assert.deepEqual(S.nextGoal(s).missing,{8:8,59:4});assert.equal(S.nextGoal({...s,furnace:false}).id,'furnace');s={...s,stock:{...s.stock,8:8,59:4}};assert.equal(S.nextGoal(s).id,'upgrade');s=S.upgrade(s);assert.equal(S.nextGoal(s).id,'village');assert.deepEqual(S.nextGoal(s).missing,{4:4});});
+
+test('village worker restocks reachable stations and protects reserve supplies',()=>{
+ const world=Array.from({length:110},()=>Array(280).fill(0)),scene={world,seed:42,realm:0},C={assess:()=>({complete:true,away:false})};
+ for(let x=30;x<37;x++)world[30][x]=7;world[29][34]=51;world[29][36]=20;
+ let s={...initial(),stock:{4:10,7:0},economy:{worker:true,completed:3,tier:2,order:null}};
+ assert.equal(S.setAuto(initial(),true),null);s=S.setAuto(s,true);assert.deepEqual(S.normalize(s,280,110),s);
+ assert.deepEqual(S.residentRoute(s,C,scene,'saw'),{y:29,path:[31,32,33]});
+ world[29][32]=3;assert.equal(S.residentRoute(s,C,scene,'saw'),null);assert.equal(S.autoOrder(s,C,scene),null);
+ world[29][32]=0;s=S.autoOrder(s,C,scene);assert.equal(s.economy.order.kind,'saw');assert.equal(s.stock[4],8);
+ for(let i=0;i<3;i++)s=S.advance(s,5,true);
+ assert.equal(s.stock[7],8);s=S.autoOrder(s,C,scene);for(let i=0;i<3;i++)s=S.advance(s,5,true);
+ assert.equal(s.stock[7],16);s=S.autoOrder(s,C,scene);assert.equal(s.economy.order.kind,'sticks');
+ assert.equal(S.setAuto(s,false).economy.auto,undefined);
+ assert.equal(S.normalize({...s,economy:{...s.economy,auto:'true'}},280,110),false);
+});

@@ -185,6 +185,8 @@ function save(){
  catch(err){say('Storage full: progress could not be saved',4000);}
 }
 let durableNotificationQueued=false,campSeconds=0;
+let residentVisualKey='',residentVisualRoute=null;
+function residentVisual(s){const site=s.site,kind=s.economy.order?.kind||'saw',y=site.y-1;const key=[site.seed,site.realm,site.x,site.y,kind,...Array.from({length:7},(_,i)=>world[y-5+i]?.slice(Math.max(0,site.x-2),site.x+9).join(',')||'')].join(':');if(key!==residentVisualKey){residentVisualKey=key;residentVisualRoute=window.JWSettlement.residentRoute(s,window.JWConstruction,{world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0},kind);}return residentVisualRoute;}
 function queueSave(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(save,1700);if(window.BlockWorld2D?.onDurableChange&&!durableNotificationQueued){durableNotificationQueued=true;Promise.resolve().then(()=>{durableNotificationQueued=false;window.BlockWorld2D?.onDurableChange?.();});}}
 function collision(p,x,y){
  if(x<0||x+p.w>W*TILE||y+p.h>H*TILE)return true;
@@ -466,7 +468,7 @@ function draw(){
  }
  drawSportsEntrances();
  // A resident and village sign are visible in the actual world, not just a menu.
- if(settlement?.site.seed===adventureSeed&&settlement.site.realm===(window.__bw2dRealm?.get()??0)&&settlement.site.x>=sx-8&&settlement.site.x<=ex){const camp=settlement.site,px=(camp.x+3.5)*TILE-camX,py=(camp.y-4.4)*TILE-camY;ctx.save();ctx.textAlign='center';ctx.font='bold 11px system-ui';ctx.fillStyle='#132b3d';ctx.fillRect(px-51,py-15,102,21);ctx.fillStyle='#ffe1a0';ctx.fillText(settlement.economy.tier===2?'FOREST VILLAGE':'FOREST CAMP',px,py);if(settlement.economy.worker){const y=camp.y*TILE-camY-37,x=px-12;ctx.fillStyle='#edbc8b';ctx.fillRect(x+3,y,18,15);ctx.fillStyle='#7b4c30';ctx.fillRect(x+2,y-3,20,5);ctx.fillStyle='#b88140';ctx.fillRect(x,y+16,24,17);ctx.fillStyle='#29364b';ctx.fillRect(x+3,y+31,7,8);ctx.fillRect(x+15,y+31,7,8);ctx.fillStyle='#fff4ce';ctx.fillText(settlement.economy.order?'Rowan · working':'Rowan',x+12,y-8);if(settlement.economy.order){const o=settlement.economy.order,d=window.JWSettlement.recipes[o.kind].seconds;ctx.fillStyle='#203348';ctx.fillRect(x-4,y+43,32,4);ctx.fillStyle='#76e4ad';ctx.fillRect(x-4,y+43,32*(1-o.remaining/d),4);}}ctx.restore();}
+ if(settlement?.site.seed===adventureSeed&&settlement.site.realm===(window.__bw2dRealm?.get()??0)&&settlement.site.x>=sx-8&&settlement.site.x<=ex){const camp=settlement.site,px=(camp.x+3.5)*TILE-camX,py=(camp.y-4.4)*TILE-camY;ctx.save();ctx.textAlign='center';ctx.font='bold 11px system-ui';ctx.fillStyle='#132b3d';ctx.fillRect(px-51,py-15,102,21);ctx.fillStyle='#ffe1a0';ctx.fillText(settlement.economy.tier===2?'FOREST VILLAGE':'FOREST CAMP',px,py);if(settlement.economy.worker){const route=residentVisual(settlement),o=settlement.economy.order,elapsed=o?window.JWSettlement.recipes[o.kind].seconds-o.remaining:0,step=route&&o?Math.min(route.path.length-1,elapsed):0,workerX=route?route.path[step]*TILE+TILE*.5:(camp.x+1.5)*TILE;const y=camp.y*TILE-camY-37,x=workerX-camX-12;ctx.fillStyle='#edbc8b';ctx.fillRect(x+3,y,18,15);ctx.fillStyle='#7b4c30';ctx.fillRect(x+2,y-3,20,5);ctx.fillStyle='#b88140';ctx.fillRect(x,y+16,24,17);ctx.fillStyle='#29364b';ctx.fillRect(x+3,y+31,7,8);ctx.fillRect(x+15,y+31,7,8);ctx.fillStyle='#fff4ce';ctx.fillText(settlement.economy.order?(settlement.economy.auto&&!route?'Rowan · blocked':route&&step<route.path.length-1?'Rowan · walking':'Rowan · working'):'Rowan · idle',x+12,y-8);if(settlement.economy.order){const o=settlement.economy.order,d=window.JWSettlement.recipes[o.kind].seconds;ctx.fillStyle='#203348';ctx.fillRect(x-4,y+43,32,4);ctx.fillStyle='#76e4ad';ctx.fillRect(x-4,y+43,32*(1-o.remaining/d),4);}}ctx.restore();}
  const project=window.JWConstruction?.assess(constructionProject,{world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0});
  if(project&&!project.away&&!project.complete){ctx.save();ctx.lineWidth=1.5;ctx.setLineDash([4,3]);for(const cell of project.cells){if(cell.actual===cell.id||cell.x<sx||cell.x>=ex||cell.y<sy||cell.y>=ey)continue;ctx.strokeStyle=cell.actual?'#ff8e72':'#85fff2';const px=cell.x*TILE-camX,py=cell.y*TILE-camY;ctx.strokeRect(px+2,py+2,TILE-4,TILE-4);ctx.fillStyle='#d9fff5';ctx.font='bold 8px system-ui';ctx.fillText(names[cell.id],px+2,py+12);}ctx.restore();}
  if(window.BlockWorldArt)window.BlockWorldArt.embellish(ctx,{world,surface,camX,camY,tileSize:TILE,w:viewW,h:viewH,time:clock});
@@ -743,7 +745,11 @@ update=function(dt){
  const x=Math.floor(players[active].x/TILE),zones=new Set(players.map(p=>biome(Math.floor(p.x/TILE))));
  for(const z of zones)if(!explored[z]){explored[z]=1;if(z>=2)gain('explore');else queueSave();say('DISCOVERED · '+zoneNames[z],2200);}
  combatUpdate(dt);
- if(settlement?.economy?.order&&!creative){campSeconds+=dt;if(campSeconds>=1){campSeconds-=1;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0};const working=settlement.economy.order.kind==='charcoal'?window.JWSettlement?.furnace(settlement,window.JWConstruction,scene):window.JWSettlement?.workshop(settlement,window.JWConstruction,scene);const next=window.JWSettlement?.advance(settlement,1,working);if(next){const done=next.economy.completed>settlement.economy.completed;settlement=next;queueSave();if(done)say('CAMP WORKSHOP · ORDER COMPLETE',2400);}}}else campSeconds=0;
+ if(settlement?.economy?.worker&&!creative&&(settlement.economy.order||settlement.economy.auto)){campSeconds+=dt;if(campSeconds>=1){campSeconds-=1;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0},S=window.JWSettlement,C=window.JWConstruction,o=settlement.economy.order;let next=null;
+  if(o){const station=o.kind==='charcoal'?S.furnace(settlement,C,scene):S.workshop(settlement,C,scene);const reachable=!settlement.economy.auto||!!S.residentRoute(settlement,C,scene,o.kind);next=S.advance(settlement,1,station&&reachable);}
+  else next=S.autoOrder(settlement,C,scene);
+  if(next){const done=next.economy.completed>settlement.economy.completed,started=!o&&next.economy.order;settlement=next;queueSave();if(done)say('CAMP WORKSHOP · ORDER COMPLETE',2400);else if(started)say('ROWAN · '+S.recipes[next.economy.order.kind].title,1800);}
+ }}else campSeconds=0;
  if(ticks%90===0){questHud();lastWorldX=x;}
 };
 const baseDraw=draw;
@@ -1232,9 +1238,9 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    settlement=change.settlement;players[player].inventory=change.inventory;
    if(op){craftOperations.push(op);if(craftOperations.length>window.JWBasicCraft.MAX)craftOperations.shift();}
    queueSave();renderHotbar();return true;},
-  campWork:(player,kind,batches=1)=>{if(API.isGuest()||creative||![0,1].includes(player)||!settlement)return false;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0};if(!window.JWSettlement.available(settlement,window.JWConstruction,scene,players[player])||!window.JWSettlement.workshop(settlement,window.JWConstruction,scene))return false;
+  campWork:(player,kind,batches=1)=>{if(API.isGuest()||creative||![0,1].includes(player)||!settlement)return false;const scene={world,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0};if(!window.JWSettlement.available(settlement,window.JWConstruction,scene,players[player])||(!['auto-off','cancel'].includes(kind)&&!window.JWSettlement.workshop(settlement,window.JWConstruction,scene)))return false;
    if(['upgrade','charcoal'].includes(kind)&&!window.JWSettlement.furnace(settlement,window.JWConstruction,scene))return false;
-   const next=kind==='upgrade'?window.JWSettlement.upgrade(settlement):kind==='recruit'?window.JWSettlement.recruit(settlement):kind==='cancel'?window.JWSettlement.cancel(settlement):window.JWSettlement.commission(settlement,kind,batches);if(!next)return false;settlement=next;campSeconds=0;queueSave();return true;},
+   const S=window.JWSettlement;let next=kind==='auto-on'?S.setAuto(settlement,true):kind==='auto-off'?S.setAuto(settlement,false):kind==='upgrade'?S.upgrade(settlement):kind==='recruit'?S.recruit(settlement):kind==='cancel'?S.cancel(settlement):S.commission(settlement,kind,batches);if(kind==='cancel'&&next?.economy.auto)next=S.setAuto(next,false);if(!next)return false;settlement=next;campSeconds=0;queueSave();return true;},
   setMode:next=>chooseGameMode(next),
   getState:()=>({
    players:players.map(p=>({x:p.x,y:p.y,vx:p.vx,vy:p.vy,facing:p.facing,ground:p.ground,health:p.health,hunger:p.hunger,weapon:p.weapon,armor:p.armor,action:p.action,actionT:p.actionT||0,inventory:{...p.inventory}})),
@@ -1246,7 +1252,7 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
    const ops=window.JWBasicCraft?.normalize(s.craftOperations);if(ops===null)return false;
    const camp=window.JWSettlement?.normalize(s.settlement,W,H);if(camp===false)return false;
    if(window.__bw2dRealm?.acceptArchive(s.realmArchive,s.realmIndex)===false)return false;
-   settlement=camp||null;campSeconds=0;craftOperations=ops||[];changedBlocks=[];world=s.world.map(r=>r.slice());surface=s.surface.slice();constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;
+   settlement=camp||null;campSeconds=0;residentVisualKey='';residentVisualRoute=null;craftOperations=ops||[];changedBlocks=[];world=s.world.map(r=>r.slice());surface=s.surface.slice();constructionProject=window.JWConstruction?.normalize(s.constructionProject,W,H)||null;
    players.forEach((p,i)=>{
     const q=s.players[i];if(!q)return;
     for(const k of ['x','y','vx','vy','facing','health','hunger','weapon','armor','actionT'])if(Number.isFinite(q[k]))p[k]=q[k];

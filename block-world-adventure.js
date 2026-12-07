@@ -78,6 +78,7 @@ function refreshSettlement(){
  const supplies=Object.entries(camp.stock).filter(([,n])=>n>0).map(([id,n])=>names[id]+' ×'+n).join(' · ');
  status.textContent=(camp.economy?.tier===2?'Forest Village':'Forest Camp')+' · '+(camp.available?'Nearby':'Return to the intact cabin')+' · '+(supplies||'Depot empty')+' · Transfers in Survival only.';
  const village=$('bw-village-status');if(village)village.textContent=camp.economy?.tier===2?'Village established · charcoal production unlocked.':'Village goal: complete 3 workshop orders, place a furnace, deposit 12 planks, 8 cobblestone and 4 food. Orders: '+(camp.economy?.completed??0)+'/3.';
+ const auto=$('bw-village-auto-status');if(auto)auto.textContent=camp.economy?.auto?'Automatic restocking enabled · keeps 4 input units in reserve. Clear a walkable path from Rowan to each station.':'Automatic restocking disabled · unlock Forest Village to enable.';
  const work=$('bw-camp-work-status');if(work){const e=camp.economy;work.textContent=!camp.workshop?'Place a crafting table inside or beside the intact cabin.':!e?.worker?'Recruit Rowan the carpenter: 4 planks + 3 trail food from depot.':e.order?'Rowan · '+e.order.kind+' · '+(e.order.remaining===0?'Waiting for depot space':e.order.remaining+' active seconds remaining')+' · '+(e.order.batches??1)+' batch(es) left':'Rowan · Ready for work · '+e.completed+' orders completed';}
 }
 $('bw-camp-found')?.addEventListener('click',()=>{if(isGuest()){g.requestConstruction?.('found');g.setStatus?.('Requesting Forest Camp…');return;}if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete and approach the intact cabin before founding camp.');});
@@ -95,6 +96,8 @@ $('bw-camp-saw')?.addEventListener('click',()=>work('saw'));
 $('bw-camp-sticks')?.addEventListener('click',()=>work('sticks'));
 $('bw-village-upgrade')?.addEventListener('click',()=>{if(confirm('Invest 12 planks, 8 cobblestone and 4 food to establish Forest Village?'))work('upgrade');});
 $('bw-village-charcoal')?.addEventListener('click',()=>work('charcoal'));
+$('bw-village-auto-on')?.addEventListener('click',()=>work('auto-on'));
+$('bw-village-auto-off')?.addEventListener('click',()=>work('auto-off'));
 $('bw-camp-cancel')?.addEventListener('click',()=>{if(confirm('Cancel the current order and return its reserved materials?'))work('cancel');});
 setInterval(()=>{update();if($('bw-adventure').open){refreshChallenge();refreshSettlement();}},1500);
 })();

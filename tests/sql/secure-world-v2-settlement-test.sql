@@ -2,6 +2,8 @@
 \ir ../../supabase/recovery/secure-world-v2-settlement.sql
 \ir ../../supabase/recovery/secure-world-v2-settlement-batches.sql
 \ir ../../supabase/recovery/secure-world-v2-settlement-batches.sql
+\ir ../../supabase/recovery/secure-world-v2-settlement-auto.sql
+\ir ../../supabase/recovery/secure-world-v2-settlement-auto.sql
 do $$ declare w jsonb:=public.test_world();begin
  w:=w||'{"settlement":{"version":1,"site":{"id":"cabin","x":30,"y":30,"seed":42,"realm":0},"stock":{"7":3},"economy":{"worker":true,"completed":0,"order":{"kind":"saw","remaining":15}}}}'::jsonb;
  if not jw_v2_private.valid_world(w) then raise exception 'valid production snapshot rejected';end if;
@@ -14,6 +16,9 @@ do $$ declare w jsonb:=public.test_world();begin
  if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy,order,batches}','null')) then raise exception 'null repeat order accepted';end if;
  if not jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy}','{"worker":true,"completed":3,"tier":2,"order":{"kind":"charcoal","remaining":20,"batches":2}}')) then raise exception 'valid village charcoal repeat rejected';end if;
  if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy}','{"worker":true,"completed":2,"tier":2,"order":null}')) then raise exception 'unearned village accepted';end if;
+ if not jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy}','{"worker":true,"completed":3,"tier":2,"order":null,"auto":true}')) then raise exception 'valid auto village rejected';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy}','{"worker":true,"completed":3,"tier":1,"order":null,"auto":true}')) then raise exception 'camp auto accepted';end if;
+ if jw_v2_private.valid_world(jsonb_set(w,'{settlement,economy}','{"worker":true,"completed":3,"tier":2,"order":null,"auto":"true"}')) then raise exception 'invalid auto flag accepted';end if;
  if not jw_v2_private.valid_world(w#-'{settlement,economy}') then raise exception 'old camp rejected';end if;
  if has_function_privilege('anon','jw_v2_private.valid_camp_economy(jsonb)','EXECUTE') then raise exception 'unexpected anonymous grant';end if;
 end $$;
