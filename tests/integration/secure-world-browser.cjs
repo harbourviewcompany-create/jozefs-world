@@ -166,6 +166,7 @@ const server=http.createServer((req,res)=>{
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===11);
    assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getWorld().players[1].inventory[7]),5);
    assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
+   const reward=await daddy.page.evaluate(()=>__secureTest.client.progress());assert.ok(reward.completed['block:build:cabin']);assert.equal(reward.completed['block:build:cabin'].stars,5);await jozef.page.evaluate(()=>__secureTest.session.tick());assert.equal(await jozef.page.locator('#jw-family-progress [role=status]').textContent(),reward.stars+' stars · '+reward.xp+' shared XP');assert.ok((await daddy.page.locator('#jw-family-progress').textContent()).includes('Forest Cabin'));console.log('Canonical family achievement ledger matches on both devices PASS');
    console.log('Actual shared entrypoint guest depot, workshop recruitment, timed order and withdrawal PASS');
   }
   if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());if(entry){await daddy.page.route('**/jozefworld-sports.html?from=shared',route=>route.fulfill({contentType:'text/html',body:'<a href="/jozefworld-shared.html">Return to our world</a>'}));await daddy.page.evaluate(()=>document.querySelector('a[href="./jozefworld-sports.html?from=shared"]').click());await daddy.page.waitForURL('**/jozefworld-sports.html?from=shared',{timeout:20000});}else await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
@@ -174,7 +175,7 @@ const server=http.createServer((req,res)=>{
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
-  if(entry){assert.equal(saved.world.settlement.economy.completed,2);assert.equal(saved.world.settlement.stock[7],11);assert.equal(saved.world.players[1].inventory[7],5);console.log('Workshop progress survives ownership transfer PASS');}
+  if(entry){assert.equal(saved.world.settlement.economy.completed,2);assert.equal(saved.world.settlement.stock[7],11);assert.equal(saved.world.players[1].inventory[7],5);const dadProgress=await daddy.page.evaluate(()=>__secureTest.client.progress()),joProgress=await jozef.page.evaluate(()=>__secureTest.client.progress());assert.deepEqual(dadProgress,joProgress);assert.equal(dadProgress.completed['block:build:cabin'].stars,5);console.log('Workshop progress and canonical achievement survive ownership transfer PASS');}
   if(sdk){
    if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
    const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');

@@ -71,6 +71,8 @@ setInterval(()=>{if(!document.hidden){refreshChallenge();if(!secure&&hostCanSave
 
 function refreshSettlement(){
  const status=$('bw-camp-status'),camp=g.getSettlement?.();if(!status)return;
+ const objective=$('bw-camp-next'),next=window.JWSettlement?.nextGoal(camp,{creative:g.getState?.().creative,construction:g.getConstruction?.()});
+ if(objective&&next){const names={...materialNames,19:'Sticks',25:'Coal',26:'Iron',59:'Trail food'};const needs=Object.entries(next.missing).map(([id,n])=>n+' '+(names[id]||id)).join(', ');const text='NEXT · '+next.title+' — '+next.detail+(needs?' Missing: '+needs+'.':'');if(objective.textContent!==text)objective.textContent=text;}
  if(!camp){status.textContent='Complete the Forest Cabin, then establish your settlement.';return;}
  const names={4:'Wood',7:'Planks',8:'Cobblestone',19:'Sticks',25:'Coal',26:'Iron',12:'Glass',59:'Trail food'};
  const supplies=Object.entries(camp.stock).filter(([,n])=>n>0).map(([id,n])=>names[id]+' ×'+n).join(' · ');

@@ -4,6 +4,8 @@
 const items=[4,7,8,19,25,26,12,59], MAX=999999999;
 const validQty=n=>Number.isSafeInteger(n)&&n>=0&&n<=MAX;
 const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,yield:8,seconds:15},sticks:{title:'Cut sticks',input:7,amount:2,output:19,yield:4,seconds:10},charcoal:{title:'Make charcoal',input:4,amount:4,output:25,yield:4,seconds:20,tier:2}});
+const recruitCost=Object.freeze({7:4,59:3}),upgradeCost=Object.freeze({7:12,8:8,59:4});
+const missing=(stock,cost)=>Object.fromEntries(Object.entries(cost).filter(([id,n])=>(stock[id]??0)<n).map(([id,n])=>[id,n-(stock[id]??0)]));
 const freshEconomy=()=>({worker:false,order:null,completed:0,tier:1});
 function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}return {worker:raw.worker,order,completed:raw.completed,tier};}
 function normalize(s,w,h){
@@ -46,14 +48,15 @@ function furnace(s,construction,scene){
 }
 function upgrade(s){
  const e=s?.economy;if(!e?.worker||e.tier!==1||e.order||e.completed<3)return null;
- const cost={7:12,8:8,59:4};
+ const cost=upgradeCost;
  if(Object.entries(cost).some(([id,n])=>(s.stock[id]??0)<n))return null;
  const stock={...s.stock};for(const [id,n] of Object.entries(cost))stock[id]-=n;
  return {...s,stock,economy:{...e,tier:2}};
 }
 function recruit(s){
- if(!s||!s.economy||s.economy.worker||((s.stock[7]??0)<4)||((s.stock[59]??0)<3))return null;
- return {...s,stock:{...s.stock,7:s.stock[7]-4,59:s.stock[59]-3},economy:{...s.economy,worker:true}};
+ if(!s||!s.economy||s.economy.worker||Object.keys(missing(s.stock,recruitCost)).length)return null;
+ const stock={...s.stock};for(const [id,n] of Object.entries(recruitCost))stock[id]-=n;
+ return {...s,stock,economy:{...s.economy,worker:true}};
 }
 function commission(s,kind,batches=1){
  if(!Number.isSafeInteger(batches)||batches<1||batches>3)return null;
@@ -77,5 +80,25 @@ function advance(s,seconds,working){
  if(remaining===o.remaining)return null; // Full depot: no duplicate checkpoint or revision.
  return {...s,economy:{...s.economy,order:{...o,remaining}}};
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,recipes,items:Object.freeze(items)});
+// Read-only next objective derived from the same economy and station checks as gameplay.
+function nextGoal(camp,{creative=false,construction=null}={}){
+ const goal=(id,title,detail,requirements={})=>({id,title,detail,missing:requirements});
+ if(!camp){
+  if(construction?.project?.id==='cabin'&&construction.away)return goal('return','Return to the cabin realm','Continue your original construction site.');
+  if(construction?.project?.id==='cabin'&&construction.complete)return goal('found','Establish Forest Camp','Approach the completed cabin and tap Establish Camp.');
+  return goal('build','Build a forest cabin','Choose the cabin blueprint, gather the missing materials and complete its marked blocks.',construction?.project?.id==='cabin'?construction.remaining:{});
+ }
+ if(creative)return goal('survival','Switch to Survival','The settlement economy uses earned resources.');
+ if(!camp.available)return goal('return','Return to Forest Camp','Approach the intact cabin in its original realm.');
+ if(!camp.workshop)return goal('workshop','Build a workshop','Place a crafting table inside or beside the cabin.');
+ const e=camp.economy;
+ if(!e.worker){const need=missing(camp.stock,recruitCost);return goal(Object.keys(need).length?'recruit-supplies':'recruit','Recruit Rowan','Deposit the required planks and trail food, then recruit your carpenter.',need);}
+ if(e.order)return goal('production','Finish the current order',e.order.remaining===0?'Make room in the shared depot.':'Keep playing in the camp realm while your carpenter works.');
+ if(e.tier===2){if(!camp.furnace)return goal('furnace','Restore the furnace','Place a furnace near your workshop to resume charcoal production.');return goal('village','Develop Forest Village','Make charcoal, supply your depot and explore together.',missing(camp.stock,{4:recipes.charcoal.amount}));}
+ if(e.completed<3)return goal('orders','Complete three workshop orders',(3-e.completed)+' more order(s) needed. Saw wood or cut sticks.',camp.stock[7]>=2?{}:missing(camp.stock,{4:recipes.saw.amount}));
+ if(!camp.furnace)return goal('furnace','Build a furnace','Place a furnace near the workshop before upgrading.');
+ const need=missing(camp.stock,upgradeCost);
+ return goal(Object.keys(need).length?'upgrade-supplies':'upgrade','Establish Forest Village','Deposit the required supplies, then upgrade your camp.',need);
+}
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,nextGoal,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);
