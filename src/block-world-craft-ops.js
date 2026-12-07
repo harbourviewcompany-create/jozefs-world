@@ -10,6 +10,11 @@ const missions=Object.freeze([
  ['The Hidden Treasure','Mine a diamond ore deep underground','diamond',1],
  ['The Team Portal','Bring both heroes to the portal and activate it','portal',1]
 ].map(Object.freeze));
+const miningDrops=Object.freeze({1:2,3:8,10:25,22:29,23:30,24:31});
+function miningYield(tile,player){
+ if(!Number.isInteger(tile)||tile<1||tile>62||tile===14||![0,1].includes(player))return null;
+ return {item:miningDrops[tile]??tile,quantity:player===0&&tile===3?2:1,goal:tile===4?'wood':tile===18?'diamond':null};
+}
 const recipes={0:[{4:1},{7:4}],1:[{7:2},{19:4}],2:[{19:1,25:1},{46:4}],3:[{7:4},{51:1}],8:[{8:8},{20:1}]};
 const getRecipe=id=>Number.isInteger(id)&&Object.hasOwn(recipes,id)?recipes[id]:null;
 const keys=r=>[...new Set([...Object.keys(r[0]),...Object.keys(r[1])])].sort();
@@ -22,7 +27,11 @@ function validDepot(op){
 function validPlace(op){
  return !!(op?.kind==='place'&&typeof op.id==='string'&&uuid.test(op.id)&&[0,1].includes(op.player)&&Number.isInteger(op.seed)&&op.seed>=1&&op.seed<=999999&&Number.isInteger(op.realm)&&op.realm>=0&&op.realm<=3&&typeof op.creative==='boolean'&&Number.isInteger(op.x)&&op.x>=0&&op.x<280&&Number.isInteger(op.y)&&op.y>=0&&op.y<110&&placeable.includes(op.tile)&&(op.creative?op.held===null:amount(op.held)&&op.held>0));
 }
+function validMine(op){
+ return !!(op?.kind==='mine'&&typeof op.id==='string'&&uuid.test(op.id)&&miningYield(op.tile,op.player)&&Number.isInteger(op.seed)&&op.seed>=1&&op.seed<=999999&&Number.isInteger(op.realm)&&op.realm>=0&&op.realm<=3&&typeof op.creative==='boolean'&&Number.isInteger(op.x)&&op.x>=0&&op.x<280&&Number.isInteger(op.y)&&op.y>=0&&op.y<110&&(op.held===null||amount(op.held)));
+}
 function valid(op){
+ if(op?.kind==='mine')return validMine(op);
  if(op?.kind==='place')return validPlace(op);
  if(op?.kind==='depot')return validDepot(op);
  if(op?.kind!==undefined)return false;
@@ -43,6 +52,25 @@ function makeDepot({id,player,seed,realm,creative,settlement,inventory,item,dire
 function makePlace({id,player,seed,realm,creative,x,y,tile,inventory}){
  const op={kind:'place',id,player,seed,realm,creative,x,y,tile,held:creative?null:inventory?.[tile]};
  return validPlace(op)?op:null;
+}
+function makeMine({id,player,seed,realm,creative,x,y,tile,inventory}){
+ const reward=miningYield(tile,player);if(!reward||!inventory)return null;
+ const op={kind:'mine',id,player,seed,realm,creative,x,y,tile,held:value(inventory,reward.item)};
+ return validMine(op)?op:null;
+}
+function applyMine(world,op){
+ const p=world.players?.[op.player],reward=miningYield(op.tile,op.player);
+ if(!p?.inventory||world.world?.[op.y]?.[op.x]!==op.tile||value(p.inventory,reward.item)!==op.held)return false;
+ const next=(op.held??0)+reward.quantity;if(!amount(next))return false;
+ if(reward.goal&&(!world.goals||!amount(world.goals[reward.goal])||world.goals[reward.goal]>=999999999||!Number.isInteger(world.questStage)||world.questStage<0||world.questStage>missions.length||!Array.isArray(world.achievements)))return false;
+ world.world[op.y][op.x]=0;p.inventory={...p.inventory,[reward.item]:next};
+ if(reward.goal){
+  world.goals={...world.goals,[reward.goal]:world.goals[reward.goal]+1};
+  while(world.questStage<missions.length&&world.goals[missions[world.questStage][2]]>=missions[world.questStage][3]){
+   world.achievements.push(missions[world.questStage][0]);world.questStage++;
+  }
+ }
+ return true;
 }
 function applyPlace(world,op){
  const p=world.players?.[op.player],g=world.goals;
@@ -65,6 +93,7 @@ function applyDepot(world,op){
 }
 function apply(world,op){
  if(!valid(op)||world.adventureSeed!==op.seed||world.realmIndex!==op.realm||world.creative!==op.creative)return false;
+ if(op.kind==='mine')return applyMine(world,op);
  if(op.kind==='place')return applyPlace(world,op);
  if(op.kind==='depot')return applyDepot(world,op);
  const p=world.players?.[op.player],r=getRecipe(op.recipe);
@@ -77,7 +106,7 @@ function apply(world,op){
 function normalize(list){
  if(list===undefined)return [];
  if(!Array.isArray(list)||list.length>MAX||!list.every(valid)||new Set(list.map(o=>o.id)).size!==list.length)return null;
- return list.map(o=>o.kind==='place'?{kind:'place',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:o.creative,x:o.x,y:o.y,tile:o.tile,held:o.held}:o.kind==='depot'?{kind:'depot',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:false,site:{id:o.site.id,x:o.site.x,y:o.site.y,seed:o.site.seed,realm:o.site.realm},item:o.item,direction:o.direction,quantity:o.quantity,held:o.held,stock:o.stock}:{id:o.id,player:o.player,recipe:o.recipe,seed:o.seed,realm:o.realm,creative:o.creative,before:{...o.before}});
+ return list.map(o=>o.kind==='mine'?{kind:'mine',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:o.creative,x:o.x,y:o.y,tile:o.tile,held:o.held}:o.kind==='place'?{kind:'place',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:o.creative,x:o.x,y:o.y,tile:o.tile,held:o.held}:o.kind==='depot'?{kind:'depot',id:o.id,player:o.player,seed:o.seed,realm:o.realm,creative:false,site:{id:o.site.id,x:o.site.x,y:o.site.y,seed:o.site.seed,realm:o.site.realm},item:o.item,direction:o.direction,quantity:o.quantity,held:o.held,stock:o.stock}:{id:o.id,player:o.player,recipe:o.recipe,seed:o.seed,realm:o.realm,creative:o.creative,before:{...o.before}});
 }
-root.JWBasicCraft=Object.freeze({MAX,make,makeDepot,makePlace,apply,normalize,placeable,missions});
+root.JWBasicCraft=Object.freeze({MAX,make,makeDepot,makePlace,makeMine,miningYield,apply,normalize,placeable,missions});
 })(typeof window!=='undefined'?window:globalThis);

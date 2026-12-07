@@ -42,7 +42,7 @@ export function reconcileWorld(base,local,remote){
  const a=canonical(durable(base,true)),l=canonical(durable(local,true)),r=canonical(durable(remote,true));
  if(l===a)return {status:'remote',world:copy(remote)};
  if(r===a)return {status:'rebase',world:copy(local)};
- const merged=operationMerge(base,local,remote);if(merged)return {status:'rebase',world:merged,reason:merged.craftOperations.some(o=>o.kind==='depot'||o.kind==='place')?'verified-gameplay-operation-replay':'verified-craft-operation-replay'};
+ const merged=operationMerge(base,local,remote);if(merged)return {status:'rebase',world:merged,reason:merged.craftOperations.some(o=>o.kind==='depot'||o.kind==='place'||o.kind==='mine')?'verified-gameplay-operation-replay':'verified-craft-operation-replay'};
  // Even identical changes may be two independent consumptions/rewards. Never infer event identity from snapshot equality.
  return {status:'conflict',reason:'concurrent-coupled-gameplay-changes'};
 }

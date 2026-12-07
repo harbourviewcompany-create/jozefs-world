@@ -240,13 +240,15 @@ function mine(){
  if(!id){for(let dy=1;dy<=2&&!id;dy++){const test=get(x,y+dy);if(test&&reachable(x,y+dy)){id=test;y+=dy;}}}
  if(!id||id===14){say('Aim at a nearby block to mine');return;}
  if(!reachable(x,y)){say('Move closer to mine');return;}
+ const p=players[active],reward=window.JWBasicCraft.miningYield(id,active);
+ if(!reward)return false;
+ const {item:drop,quantity:amount,goal}=reward,next=(p.inventory[drop]??0)+amount;
+ if(!Number.isSafeInteger(next)||next>999999999){say('Inventory limit reached');return false;}
+ const operation=window.JWBasicCraft.makeMine({id:globalThis.crypto?.randomUUID?.(),player:active,seed:adventureSeed,realm:window.__bw2dRealm?.get()??0,creative,x,y,tile:id,inventory:p.inventory});
  if(set(x,y,0)){
-  const p=players[active];p.action='mine';p.actionT=.4;
-   const drop=({1:2,3:8,10:25,11:11,17:17,18:18,21:21,22:29,23:30,24:31,32:32,33:33,34:34,35:35,36:36,37:37,38:38,39:39,60:60,61:61,62:62})[id]||id;
-  const amount=active===0&&id===3?2:1;
-  p.inventory[drop]=(p.inventory[drop]||0)+amount;
-  if(drop===4)gain('wood',1);
-  if(id===18)gain('diamond',1);
+  p.action='mine';p.actionT=.4;p.inventory[drop]=next;
+  if(goal)gain(goal,1);
+  if(operation){craftOperations.push(operation);if(craftOperations.length>window.JWBasicCraft.MAX)craftOperations.shift();}
   spark(x*TILE+20,y*TILE+20,9);chime();
   focus=null;renderHotbar();say('+'+amount+' '+names[drop],900);return true;
  }
