@@ -105,10 +105,21 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   return {...report,heldWorld:heldWorld?structuredClone(heldWorld):null};
  }
  async function stop(){
+  if(stopped)return;
   if(busy)throw Error('Session operation in progress');
-  busy=true;try{if(mode==='host'){const snapshot=game.getWorld();client.stageDraft?.(snapshot);await client.save(snapshot);if(hasRecovery())throw Error('Newer progress pending');await client.release();}}
-  catch(error){freeze('Save before exit interrupted; progress retained');throw error;}
-  finally{if(mode!=='held'){stopped=true;installRelay(null);await client.closeRelay();coop.automaticJoin();status('stopped');}busy=false;}
+  if(mode==='held'||(hasRecovery()&&mode!=='host'))throw Error('Resolve retained progress before leaving');
+  busy=true;
+  try{
+   if(mode==='host'){
+    heldWorld=game.getWorld();status('leaving','Saving before travel');installRelay(null);coop.automaticJoin();
+    client.stageDraft?.(heldWorld);await client.save(heldWorld);
+    if(hasRecovery())throw Error('Newer progress pending');
+    if(await client.release()!==true)throw Error('World ownership could not be released');
+    heldWorld=null;
+   }
+   stopped=true;installRelay(null);await client.closeRelay();coop.automaticJoin();status('stopped');
+  }catch(error){stopped=false;freeze('Save before exit interrupted; progress retained');throw error;}
+  finally{busy=false;}
  }
  return {start,tick,stop,inspectHistory,restore,exportRecovery,checkpoint,status:()=>({mode,player:identity?.player??null})};
 }

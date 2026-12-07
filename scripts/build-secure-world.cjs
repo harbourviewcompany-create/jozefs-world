@@ -7,7 +7,7 @@ function renderSharedPage(source){
  const entry=[
  '<script>window.JWSecureOnly=true;window.JWSharedEntrypoint=true;</script>',
  '<style>#jw-shared-gate{position:fixed;inset:0;z-index:100000;background:#071d31;display:grid;place-items:center;padding:24px;color:white;font:16px system-ui}#jw-shared-gate[hidden]{display:none!important}#jw-shared-gate article{max-width:400px;border:1px solid #6198bd;border-radius:16px;padding:24px;background:#10364c}#jw-shared-gate button{display:block;margin:12px 0;min-height:44px}#bw-role-chooser,#coop-open,#coop-host,#coop-join,#coop-share,#coop-disconnect,#bw-cloud-login,#bw-cloud-restore,#bw-cloud-panel button[onclick],#reset,#btn-switch,#bw-backup-import,#bw-backup-now,#bw-backup-export,#jw-enter-sports{display:none!important}</style>',
- '<section id="jw-shared-gate" role="dialog" aria-modal="true" aria-label="Private shared world"><article><h1>JozefWorld</h1><p id="jw-shared-gate-status" role="status">Connecting your private world…</p><button id="jw-shared-retry" type="button">Try again</button><a href="./index.html">Return to HQ</a></article></section>',
+ '<section id="jw-shared-gate" role="dialog" aria-modal="true" aria-label="Private shared world"><article><h1>JozefWorld</h1><p id="jw-shared-gate-status" role="status">Connecting your private world…</p><button id="jw-shared-retry" type="button">Try again</button><a href="./index.html">Return to HQ</a><p id="jw-travel-status" role="status" aria-live="polite"></p></article></section>',
  '<script src="./secure-world-config.js"></script>',
  '<script src="./vendor/jw-supabase-2.118.0.js"></script>',
  '<script src="./block-world-art-engine.js"></script>',

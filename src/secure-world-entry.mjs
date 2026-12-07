@@ -27,5 +27,21 @@ async function enter(){
  }catch(error){gate.hidden=false;gate.dataset.failureStage=stage;gate.dataset.failureCode=String(error.code||error.name||'UNKNOWN').slice(0,40);console.warn('Shared-world initialization failed',stage,String(error.code||error.name||'UNKNOWN').slice(0,40),String(error.message||'').replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,160));message.textContent=error.code==='42501'||error.message==='Private invitation required'||error.message==='Device enrollment required'?'Open your own private invitation link to enroll this device.': 'Unable to connect to the private world. Retry when your connection is available.';}
  finally{starting=false;retry.disabled=false;}
 }
+// Explicit travel must save and hand off before leaving. No private credentials in destinations.
+let travelling=false;
+document.addEventListener('click',async event=>{
+ const link=event.target.closest?.('a[href]');if(!link||!instance?.session.status().player)return;
+ const destination=new URL(link.href,location.href);
+ if(destination.origin!==location.origin||destination.pathname===location.pathname)return;
+ event.preventDefault();if(travelling)return;
+ travelling=true;const travel=$('jw-travel-status');
+ const say=text=>{travel.textContent=text;$('bw-cloud-status').textContent=text;};
+ try{
+  say('Saving your world before leaving…');await instance.stop();
+  if(instance.session.status().mode!=='stopped')throw Error('World not safely closed');
+  location.assign(destination.href);
+ }catch(error){say('Your adventure has not been left. Reconnect or resolve saved progress, then try again.');gate.hidden=false;message.textContent=travel.textContent;}
+ finally{travelling=false;}
+},true);
 window.JWSharedSave=()=>instance?.session.tick();
 retry.addEventListener('click',enter);enter();

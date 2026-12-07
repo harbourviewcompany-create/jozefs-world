@@ -220,3 +220,7 @@ User directed complete gameplay modernization across games. Work prioritized act
 - JW-014/015: either player can initiate site-bound construction and found an intact nearby cabin through host-authorized messages; reject guest replacement of unfinished projects, validate actor and blueprint, preserve camp identity. Add two-engine guest construction/founding tests. No new schema, release remains HOLD. Exact new candidate verification pending.
 
 - Exact c54aa21 deterministic job [146667165521](https://github.com/harbourviewcompany-create/jozefs-world/actions/runs/47830313429/job/146667165521) passed old unit/engine suites but new guest construction assertion failed. VM harness did not load real separately shipped construction module; correct fixture to load it before engine, send fixture edits over actual peer channel, and extend real SDK integration to guest founding. Retest exact new candidate before certification.
+
+## 2026-12-07 — Durable activity departure
+- Baseline 76a2068: deterministic Block World passed; strict WebKit 390 p95 70ms (14.3 FPS) failed; Versus WebKit failed one-result assertion. Prior pass does not certify repeatability.
+- Candidate: secure shared-world navigation freezes host inputs, stages/saves final snapshot, releases ownership after persistence and blocks departure on unresolved recovery. Session regression tests added. Exact-head CI and actual travel browser acceptance pending; physical iPhones, hosted validator and private-only Realtime remain HOLD. No live changes.
