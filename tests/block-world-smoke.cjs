@@ -298,3 +298,13 @@ workshopTest.advance(240);assert.equal(workshop.getWorld().settlement.economy.or
 workshop.useEdit(wp.project.x+2,wp.project.y-1,0);workshopTest.advance(1080);
 assert.equal(workshop.getWorld().settlement.stock[7],8);
 workshop.saveHost();const autoReload=boot(workshopTest.storage).window.BlockWorld2D;assert.equal(autoReload.getWorld().settlement.economy.auto,true);assert.equal(autoReload.campWork(0,'auto-off'),true);assert.equal(autoReload.getWorld().settlement.economy.auto,undefined);console.log('Autonomous village restocking, physical route blocking and reload PASS');
+
+const gardenWorld=workshop.getWorld();gardenWorld.settlement.stock={7:6,19:2,59:4};gardenWorld.settlement.economy.order=null;delete gardenWorld.settlement.economy.auto;
+gardenWorld.players[0].x=(wp.project.x+1)*40;gardenWorld.players[0].y=(wp.project.y-1)*40;
+assert.equal(workshop.useWorld(gardenWorld),true);assert.equal(workshop.campWork(0,'recruit-gardener'),false);
+workshop.useEdit(wp.project.x+2,wp.project.y-1,5);workshop.useEdit(wp.project.x+3,wp.project.y-1,50);
+assert.equal(workshop.campWork(0,'recruit-gardener'),true);assert.equal(workshop.campWork(0,'recruit-gardener'),false);assert.equal(workshop.getWorld().settlement.stock[59],0);
+workshopTest.advance(360);const gardenMid=workshop.getWorld().settlement.economy.gardener.remaining;assert.ok(gardenMid<12&&gardenMid>0);
+workshop.useEdit(wp.project.x+3,wp.project.y-1,0);workshopTest.advance(240);assert.equal(workshop.getWorld().settlement.economy.gardener.remaining,gardenMid);
+workshop.useEdit(wp.project.x+3,wp.project.y-1,50);workshopTest.advance(480);assert.equal(workshop.getWorld().settlement.stock[59],1);
+workshop.saveHost();const gardenReload=boot(workshopTest.storage).window.BlockWorld2D;assert.equal(gardenReload.getWorld().settlement.economy.gardener.harvested,1);assert.equal(gardenReload.campWork(0,'garden-off'),true);assert.equal(gardenReload.getWorld().settlement.economy.gardener.enabled,false);console.log('Independent village garden, physical plot guard and durable food harvest PASS');

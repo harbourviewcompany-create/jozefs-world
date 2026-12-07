@@ -54,7 +54,7 @@ g.isHost=()=>role==='host'&&connected()&&ready;
 g.isGuest=()=>role==='guest'||(window.JWSharedEntrypoint===true&&role!=='host');
 g.connected=()=>role!=='solo'&&connected()&&ready;
 g.remoteInput=lastInput;
-g.requestCampWork=(kind,batches=1)=>{if(role==='guest'&&ready&&['recruit','saw','sticks','cancel','upgrade','charcoal','auto-on','auto-off'].includes(kind)&&Number.isSafeInteger(batches)&&batches>=1&&batches<=3)send({t:'camp-work',kind,batches});};
+g.requestCampWork=(kind,batches=1)=>{if(role==='guest'&&ready&&['recruit','saw','sticks','cancel','upgrade','charcoal','auto-on','auto-off','recruit-gardener','garden-on','garden-off'].includes(kind)&&Number.isSafeInteger(batches)&&batches>=1&&batches<=3)send({t:'camp-work',kind,batches});};
 g.requestDepot=(item,direction,quantity=1)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=99)send({t:'depot',item,direction,quantity});};
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};

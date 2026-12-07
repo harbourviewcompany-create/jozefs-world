@@ -7,7 +7,7 @@ const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,y
 const recruitCost=Object.freeze({7:4,59:3}),upgradeCost=Object.freeze({7:12,8:8,59:4});
 const missing=(stock,cost)=>Object.fromEntries(Object.entries(cost).filter(([id,n])=>(stock[id]??0)<n).map(([id,n])=>[id,n-(stock[id]??0)]));
 const freshEconomy=()=>({worker:false,order:null,completed:0,tier:1});
-function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}if(raw.auto!==undefined&&(typeof raw.auto!=='boolean'||raw.auto&&tier!==2))return false;return {worker:raw.worker,order,completed:raw.completed,tier,...(raw.auto?{auto:true}:{})};}
+function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}if(raw.auto!==undefined&&(typeof raw.auto!=='boolean'||raw.auto&&tier!==2))return false;let gardener;if(raw.gardener!==undefined){const g=raw.gardener;if(tier!==2||!g||typeof g.enabled!=='boolean'||!Number.isInteger(g.remaining)||g.remaining<1||g.remaining>12||!validQty(g.harvested))return false;gardener={enabled:g.enabled,remaining:g.remaining,harvested:g.harvested};}return {worker:raw.worker,order,completed:raw.completed,tier,...(raw.auto?{auto:true}:{}),...(gardener?{gardener}:{})};}
 function normalize(s,w,h){
  if(s==null)return null;
  if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
@@ -98,6 +98,37 @@ function autoOrder(s,construction,scene){
  }
  return null;
 }
+// Mira grows renewable trail food at a reachable leafy plot beside a real chest.
+// No destructive harvesting, passive wall-clock accrual or output above the target.
+const gardenCost=Object.freeze({7:6,19:2,59:4}), gardenTarget=8, gardenSeconds=12;
+function gardenRoute(s,construction,scene){
+ if(!s||!construction||!scene?.world)return null;
+ const status=construction.assess(s.site,scene);if(!status?.complete||status.away)return null;
+ const w=scene.world,y=s.site.y-1,start=s.site.x+1,min=Math.max(1,s.site.x-2),max=Math.min(w[0].length-2,s.site.x+8);
+ const can=x=>x>=min&&x<=max&&[0,5,46,48].includes(w[y]?.[x])&&Number.isInteger(w[y+1]?.[x])&&![0,5,13,46,48].includes(w[y+1]?.[x]);
+ if(!can(start))return null;
+ const queue=[[start]],seen=new Set([start]);
+ for(let i=0;i<queue.length;i++){const path=queue[i],x=path.at(-1);
+  // The plot is a leaf block and its adjacent harvest chest, not a generic timer.
+  if(w[y][x]===5&&[x-1,x+1].some(n=>w[y]?.[n]===50))return {y,path};
+  for(const n of [x-1,x+1])if(can(n)&&!seen.has(n)){seen.add(n);queue.push([...path,n]);}
+ }return null;
+}
+function recruitGardener(s,construction,scene){
+ if(s?.economy?.tier!==2||s.economy.gardener||Object.keys(missing(s.stock,gardenCost)).length||!gardenRoute(s,construction,scene))return null;
+ const stock={...s.stock};for(const [id,n] of Object.entries(gardenCost))stock[id]-=n;
+ return {...s,stock,economy:{...s.economy,gardener:{enabled:true,remaining:gardenSeconds,harvested:0}}};
+}
+function setGarden(s,enabled){
+ const g=s?.economy?.gardener;if(!g||typeof enabled!=='boolean'||g.enabled===enabled)return null;
+ return {...s,economy:{...s.economy,gardener:{...g,enabled}}};
+}
+function advanceGarden(s,seconds,construction,scene){
+ const g=s?.economy?.gardener;if(!g?.enabled||!Number.isInteger(seconds)||seconds<1||seconds>5||(s.stock[59]??0)>=gardenTarget||g.harvested>=MAX||!gardenRoute(s,construction,scene))return null;
+ const remaining=g.remaining-seconds;
+ if(remaining>0)return {...s,economy:{...s.economy,gardener:{...g,remaining}}};
+ return {...s,stock:{...s.stock,59:(s.stock[59]??0)+1},economy:{...s.economy,gardener:{...g,remaining:gardenSeconds,harvested:g.harvested+1}}};
+}
 function advance(s,seconds,working){
  if(!s?.economy?.order||!working||!Number.isInteger(seconds)||seconds<1||seconds>5)return null;
  const o=s.economy.order,r=recipes[o.kind],remaining=Math.max(0,o.remaining-seconds);
@@ -129,5 +160,5 @@ function nextGoal(camp,{creative=false,construction=null}={}){
  const need=missing(camp.stock,upgradeCost);
  return goal(Object.keys(need).length?'upgrade-supplies':'upgrade','Establish Forest Village','Deposit the required supplies, then upgrade your camp.',need);
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,nextGoal,recipes,items:Object.freeze(items)});
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,gardenRoute,recruitGardener,setGarden,advanceGarden,nextGoal,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);

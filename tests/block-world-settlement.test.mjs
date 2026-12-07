@@ -59,3 +59,18 @@ test('village worker restocks reachable stations and protects reserve supplies',
  assert.equal(S.setAuto(s,false).economy.auto,undefined);
  assert.equal(S.normalize({...s,economy:{...s.economy,auto:'true'}},280,110),false);
 });
+
+test('gardener is recruited once, requires a reachable physical plot, and produces bounded food',()=>{
+ const world=Array.from({length:110},()=>Array(280).fill(0)),scene={world,seed:42,realm:0},C={assess:()=>({complete:true,away:false})};
+ for(let x=30;x<37;x++)world[30][x]=7;
+ let s={...initial(),stock:{7:6,19:2,59:4},economy:{worker:true,completed:3,tier:2,order:null}};
+ assert.equal(S.recruitGardener(s,C,scene),null);world[29][33]=5;world[29][34]=50;
+ s=S.recruitGardener(s,C,scene);assert.ok(s);assert.equal(s.stock[7],0);assert.equal(s.stock[59],0);assert.equal(S.recruitGardener(s,C,scene),null);
+ s=S.advanceGarden(s,5,C,scene);assert.equal(s.economy.gardener.remaining,7);assert.deepEqual(S.normalize(s,280,110),s);
+ world[29][32]=3;assert.equal(S.advanceGarden(s,5,C,scene),null);world[29][32]=0;
+ s=S.advanceGarden(s,5,C,scene);s=S.advanceGarden(s,2,C,scene);assert.equal(s.stock[59],1);assert.equal(s.economy.gardener.harvested,1);
+ assert.equal(S.advanceGarden({...s,stock:{...s.stock,59:8}},1,C,scene),null);
+ assert.equal(S.advanceGarden(S.setGarden(s,false),1,C,scene),null);
+ assert.equal(S.normalize({...s,economy:{...s.economy,gardener:{enabled:true,remaining:0,harvested:1}}},280,110),false);
+ assert.equal(S.normalize({...s,economy:{...s.economy,tier:1}},280,110),false);
+});
