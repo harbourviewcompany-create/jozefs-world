@@ -3,7 +3,7 @@
 import {createSecureWorldClient} from './secure-world-client.mjs';
 import {createSecureGameSession} from './secure-game-session.mjs';
 import {mountSecureRecovery} from './secure-recovery-panel.mjs';
-export function createSecureBrowserGame({createClient,url,publishableKey,game,coop,storage,installRelay,setPlayer,onStatus,namespace='jw-secure-v2',recoveryRoot=null,intervalMs=5000}){
+export function createSecureBrowserGame({createClient,url,publishableKey,game,coop,storage,installRelay,setPlayer,onStatus,onProgress,namespace='jw-secure-v2',recoveryRoot=null,intervalMs=5000}){
  if(typeof createClient!=='function'||!storage||!game||!coop)throw Error('Explicit secure browser dependencies required');
  const endpoint=new URL(url);
  const local=endpoint.protocol==='http:'&&['localhost','127.0.0.1'].includes(endpoint.hostname);
@@ -14,7 +14,7 @@ export function createSecureBrowserGame({createClient,url,publishableKey,game,co
  else if(!publishableKey.startsWith('sb_publishable_'))throw Error('Public client key required');
  const db=createClient(endpoint.origin,publishableKey,{auth:{storage,storageKey:namespace+':auth:'+endpoint.origin,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
  const client=createSecureWorldClient({db,storage,namespace});
- const session=createSecureGameSession({client,game,coop,setPlayer,installRelay,onStatus});
+ const session=createSecureGameSession({client,game,coop,setPlayer,installRelay,onStatus,onProgress});
  const recovery=recoveryRoot?mountSecureRecovery({root:recoveryRoot,client,session}):null;
  let timer=null,inFlight=null,active=false;
  const run=()=>{if(!active||inFlight)return inFlight;inFlight=session.tick({background:true}).catch(()=>{}).finally(()=>{inFlight=null;});return inFlight;};

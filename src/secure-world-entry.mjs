@@ -3,6 +3,23 @@ import {createSecureBrowserGame} from './secure-browser-game.mjs';
 const $=id=>document.getElementById(id),gate=$('jw-shared-gate'),message=$('jw-shared-gate-status'),retry=$('jw-shared-retry');
 let invitation=window.JWConsumeInvitation?.()??null,instance=null,starting=false;
 let stage='bootstrap';
+// Display server-confirmed family trophies, with no local-storage reward fallback.
+const ledger=document.createElement('section');
+ledger.id='jw-family-progress';ledger.setAttribute('aria-label','Our shared achievements');
+const title=document.createElement('h3');title.textContent='Our shared achievements';
+const totals=document.createElement('p');totals.setAttribute('role','status');totals.textContent='Checking saved achievements…';
+const list=document.createElement('ul');list.style.paddingLeft='18px';
+ledger.append(title,totals,list);$('bw-cloud-panel').append(ledger);
+function showProgress(progress){
+ list.replaceChildren();
+ if(!progress){totals.textContent='Shared achievements temporarily unavailable';return;}
+ totals.textContent=progress.stars+' stars · '+progress.xp+' shared XP';
+ for(const reward of Object.values(progress.completed)){
+  if(!reward||typeof reward.kind!=='string')continue;
+  const li=document.createElement('li');li.textContent=reward.kind;list.append(li);
+ }
+ if(!list.children.length){const li=document.createElement('li');li.textContent='Build your first completed cabin, bridge or tower.';list.append(li);}
+}
 // Non-secret diagnostics only. The token was captured in the first head script.
 gate.dataset.invitation=invitation?'present':'absent';
 if(invitation!==null&&!/^[a-f0-9]{64}$/.test(invitation))invitation=null;
@@ -18,7 +35,7 @@ async function enter(){
   if(!instance){stage='assets';
    if(!window.BlockWorld2D||!window.BlockWorldCoop||!window.supabase?.createClient)throw Error('Game assets unavailable; refresh this page');
    const config=window.JW_FAMILY_CLOUD;if(!config)throw Error('Shared world configuration unavailable');
-   stage='client';instance=createSecureBrowserGame({createClient:window.supabase.createClient,url:config.url,publishableKey:config.publishableKey,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-shared-production-v2',recoveryRoot:$('bw-cloud-panel'),setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:explain});
+   stage='client';instance=createSecureBrowserGame({createClient:window.supabase.createClient,url:config.url,publishableKey:config.publishableKey,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-shared-production-v2',recoveryRoot:$('bw-cloud-panel'),setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:explain,onProgress:showProgress});
    window.JWSharedGame=instance;
   }
   stage='enrollment';const status=instance.session.status();
