@@ -66,6 +66,7 @@ function boot(store=new Map(),tabStore=new Map()){
   URL,Blob:class{},setTimeout:()=>1,clearTimeout(){},setInterval:(fn,ms)=>{const id=++timerId;intervals.set(id,{fn,ms,next:clock.now+ms});return id;},clearInterval:id=>intervals.delete(id),
   console:{warn:msg=>trace.push(String(msg)),error:msg=>trace.push(String(msg))}
  };
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../block-world-construction.js'),'utf8'),sandbox,{filename:'block-world-construction.js',timeout:10000});
  vm.runInNewContext(core,sandbox,{timeout:10000});
  vm.runInNewContext(coop,sandbox,{timeout:10000});
  const doc=sandbox.document;
@@ -309,7 +310,7 @@ assert.equal(adventGuest.game().getConstruction().project.x,guestPlan.project.x,
 adventGuest.game().requestConstruction('start','tower');tickAdventure();
 assert.equal(adventHost.game().getConstruction().project.id,'cabin','guest cannot replace unfinished project');
 adventGuest.game().requestConstruction('found');tickAdventure();assert.equal(adventHost.game().getSettlement(),null,'incomplete cabin cannot found camp');
-for(const cell of guestPlan.cells)adventHost.game().useEdit(cell.x,cell.y,cell.id);
+for(const cell of guestPlan.cells){adventHost.game().useEdit(cell.x,cell.y,cell.id);adventHost.game().onBlockChanged(cell.x,cell.y,cell.id);}
 adventGuest.game().requestConstruction('found');tickAdventure();
 assert.equal(adventHost.game().getSettlement().site.x,guestPlan.project.x);
 assert.equal(adventGuest.game().getSettlement().site.x,guestPlan.project.x);

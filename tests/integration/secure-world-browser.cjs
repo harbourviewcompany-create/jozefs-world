@@ -140,11 +140,15 @@ const server=http.createServer((req,res)=>{
     w.world[38][154]=51;w.constructionProject=site;w.settlement=null;w.creative=false;
     w.players[0].x=152*40;w.players[0].y=39*40-46;w.players[0].inventory={7:4,59:3};
     w.players[1].x=156*40;w.players[1].y=39*40-46;w.players[1].inventory={4:4};
-    if(!g.useWorld(w)||!g.foundSettlement())throw Error('Synthetic camp fixture failed');
-    for(const [id,n] of [[7,4],[59,3]])for(let i=0;i<n;i++)if(!g.depotTransfer(0,id,'deposit'))throw Error('Camp funding failed');
+    if(!g.useWorld(w))throw Error('Synthetic camp fixture failed');
     BlockWorldCoop.relayOnline();
    });
-   await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getSettlement()?.workshop,null,{timeout:20000});
+   await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getConstruction()?.complete,null,{timeout:20000});
+   await jozef.page.evaluate(()=>BlockWorld2D.requestConstruction('found'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.workshop,null,{timeout:20000});
+   await daddy.page.evaluate(()=>{for(const [id,n] of [[7,4],[59,3]])if(!BlockWorld2D.depotTransfer(0,id,'deposit',n))throw Error('Camp funding failed');});
+   await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[7]===4,null,{timeout:20000});
+   await jozef.page.waitForTimeout(250);
    // Exercise a real bulk guest request through the existing host-authoritative protocol.
    await jozef.page.evaluate(()=>BlockWorld2D.requestDepot(4,'deposit',4));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.stock[4]===4);
