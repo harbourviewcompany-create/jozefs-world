@@ -67,6 +67,7 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-settlement-batches.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-settlement-auto.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-settlement-garden.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/recovery/secure-world-v2-settlement-logger.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           insert into jw_v2_private.worlds(family_id) values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002'),('00000000-0000-4000-8000-000000000003'),('00000000-0000-4000-8000-000000000004');
           insert into jw_v2_private.invites(token_hash,family_id,player,expires_at) values

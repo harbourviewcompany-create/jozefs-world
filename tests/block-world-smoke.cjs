@@ -313,3 +313,13 @@ const parallel=workshop.getWorld();parallel.settlement.stock={4:2,7:0,59:0};para
 assert.equal(workshop.useWorld(parallel),true);assert.equal(workshop.campWork(0,'saw'),true);workshopTest.advance(780);
 assert.equal(workshop.getWorld().settlement.stock[59],1);assert.ok(workshop.getWorld().settlement.economy.order.remaining>0,'garden harvest precedes saw completion');
 workshopTest.advance(240);assert.equal(workshop.getWorld().settlement.stock[7],8);assert.equal(workshop.getWorld().settlement.stock[59],1);console.log('Concurrent independent resident clocks and resource accounting PASS');
+
+const timber=workshop.getWorld(),lp=wp.project;timber.settlement.stock={7:8,19:4,59:4};timber.settlement.economy.order=null;delete timber.settlement.economy.auto;delete timber.settlement.economy.gardener;
+for(let x=lp.x-8;x<=lp.x+1;x++){timber.world[lp.y][x]=7;timber.world[lp.y-1][x]=0;}
+timber.world[lp.y-1][lp.x+2]=50;timber.world[lp.y-1][lp.x-4]=4;
+timber.players[0].x=(lp.x-3)*40;timber.players[0].y=(lp.y-1)*40;
+assert.equal(workshop.useWorld(timber),true);assert.equal(workshop.campWork(0,'recruit-logger'),true);
+assert.equal(workshop.markLogger(0,{x:lp.x+6,y:lp.y-1}),false);
+assert.equal(workshop.markLogger(0,{x:lp.x-4,y:lp.y-1}),true);
+workshopTest.advance(600);const carrying=workshop.getWorld();assert.equal(carrying.world[lp.y-1][lp.x-4],0);assert.equal(carrying.settlement.economy.logger.cargo,1);assert.equal(carrying.settlement.stock[4]??0,0);
+assert.equal(workshop.useWorld(carrying),true);workshopTest.advance(600);assert.equal(workshop.getWorld().settlement.stock[4],1);assert.equal(workshop.getWorld().settlement.economy.logger.delivered,1);console.log('Actual designated timber removal, carried inventory, reload and depot delivery PASS');

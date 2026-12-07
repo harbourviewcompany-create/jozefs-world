@@ -108,6 +108,7 @@ function refreshSettlement(){
  const village=$('bw-village-status');if(village)village.textContent=camp.economy?.tier===2?'Village established · charcoal production unlocked.':'Village goal: complete 3 workshop orders, place a furnace, deposit 12 planks, 8 cobblestone and 4 food. Orders: '+(camp.economy?.completed??0)+'/3.';
  const auto=$('bw-village-auto-status');if(auto)auto.textContent=camp.economy?.auto?'Automatic restocking enabled · keeps 4 input units in reserve. Clear a walkable path from Rowan to each station.':'Automatic restocking disabled · unlock Forest Village to enable.';
  const garden=$('bw-garden-status');if(garden){const m=camp.economy?.gardener;const msg=!m?'Recruit Mira: 6 planks, 2 sticks, 4 food. Place leaves beside a chest on the cabin floor with a clear path.':!m.enabled?'Mira · resting':!camp.garden?'Mira · restore the leafy plot, chest and clear path':(camp.stock[59]??0)>=8?'Mira · food depot stocked':'Mira · '+m.remaining+'s to harvest · '+m.harvested+' delivered';if(garden.textContent!==msg)garden.textContent=msg;}
+ const logger=$('bw-logger-status');if(logger){const l=camp.economy?.logger,msg=!l?'Recruit Finn: 8 planks, 4 sticks, 4 food and accessible chest.':!l.enabled?'Finn · resting':l.cargo?'Finn · carrying wood to depot':l.target?'Finn · designated wood · '+l.work+' work steps left':'Finn · select a wood block outside cabin, then Mark wood. Delivered: '+l.delivered;if(logger.textContent!==msg)logger.textContent=msg;}
  const work=$('bw-camp-work-status');if(work){const e=camp.economy;work.textContent=!camp.workshop?'Place a crafting table inside or beside the intact cabin.':!e?.worker?'Recruit Rowan the carpenter: 4 planks + 3 trail food from depot.':e.order?'Rowan · '+e.order.kind+' · '+(e.order.remaining===0?'Waiting for depot space':e.order.remaining+' active seconds remaining')+' · '+(e.order.batches??1)+' batch(es) left':'Rowan · Ready for work · '+e.completed+' orders completed';}
 }
 $('bw-camp-found')?.addEventListener('click',()=>{if(isGuest()){g.requestConstruction?.('found');g.setStatus?.('Requesting Forest Camp…');return;}if(g.foundSettlement?.()){g.setStatus?.('FOREST CAMP ESTABLISHED');refreshSettlement();}else g.setStatus?.('Complete and approach the intact cabin before founding camp.');});
@@ -125,6 +126,10 @@ $('bw-camp-saw')?.addEventListener('click',()=>work('saw'));
 $('bw-camp-sticks')?.addEventListener('click',()=>work('sticks'));
 $('bw-village-upgrade')?.addEventListener('click',()=>{if(confirm('Invest 12 planks, 8 cobblestone and 4 food to establish Forest Village?'))work('upgrade');});
 $('bw-village-charcoal')?.addEventListener('click',()=>work('charcoal'));
+$('bw-logger-recruit')?.addEventListener('click',()=>work('recruit-logger'));
+$('bw-logger-on')?.addEventListener('click',()=>work('logger-on'));
+$('bw-logger-off')?.addEventListener('click',()=>work('logger-off'));
+$('bw-logger-mark')?.addEventListener('click',()=>{const t=g.loggerTarget?.();if(isGuest())g.requestLoggerMark?.(t);else {const player=localStorage.getItem('jw2d-family-role-v4')==='Jozef'?1:0;g.setStatus?.(g.markLogger?.(player,t)?'Wood marked for Finn':'Select reachable wood outside protected buildings; Finn must be idle.');}refreshSettlement();});
 $('bw-garden-recruit')?.addEventListener('click',()=>work('recruit-gardener'));
 $('bw-garden-on')?.addEventListener('click',()=>work('garden-on'));
 $('bw-garden-off')?.addEventListener('click',()=>work('garden-off'));

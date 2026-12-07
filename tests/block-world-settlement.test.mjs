@@ -77,3 +77,19 @@ test('gardener is recruited once, requires a reachable physical plot, and produc
 
 test('stadium requires tier-2 village and a physical site, and survives normalization',()=>{const C={assess:()=>({complete:true}),start:()=>({id:'stadium',x:60,y:30,seed:42,realm:0})},scene={world:Array.from({length:110},()=>Array(280).fill(0))};let s=initial();assert.equal(S.planStadium(s,C,scene,{x:2400}),null);s={...s,economy:{worker:true,tier:2,completed:3,order:null}};s=S.planStadium(s,C,scene,{x:2400});assert.ok(s);assert.equal(S.planStadium(s,C,scene,{x:2400}),null);assert.deepEqual(S.normalize(s,280,110),s);assert.equal(S.normalize({...s,stadium:{...s.stadium,x:30}},280,110),false);});
 test('ten alternating penalties use both players, reject duplicate actions and persist the first trophy',()=>{let s={...initial(),economy:{worker:true,tier:2,completed:3,order:null},stadium:{id:'stadium',x:60,y:30,seed:42,realm:0}};s=S.startFootball(s,0);assert.equal(S.startFootball(s,1),null);for(let r=0;r<10;r++){s=S.footballChoice(s,0,1,r,0);assert.equal(S.footballChoice(s,0,1,r,1),null);assert.equal(S.footballChoice(s,1,1,r-1,1),null);assert.deepEqual(S.normalize(s,280,110),s);s=S.footballChoice(s,1,1,r,r%2===0?1:0);}assert.deepEqual(S.footballScore(s.football.rounds),[5,0]);assert.equal(s.football.first.length,10);assert.equal(S.footballChoice(s,0,1,10,1),null);const trophy=structuredClone(s.football.first);s=S.startFootball(s,1);assert.deepEqual(s.football.first,trophy);assert.equal(S.footballChoice(s,1,1,0,1),null);assert.deepEqual(S.normalize(s,280,110),s);assert.equal(S.normalize({...s,football:{...s.football,pending:[0,1]}},280,110),false);});
+
+test('designated wood is removed once, carried persistently, and deposited only at a real chest',()=>{
+ const world=Array.from({length:110},()=>Array(280).fill(0)),scene={world,seed:42,realm:0},C={assess:()=>({complete:true,away:false}),plan:()=>[]};
+ for(let x=20;x<49;x++)world[30][x]=7;world[29][32]=50;world[29][26]=4;
+ let s={...initial(),stock:{7:8,19:4,59:4},economy:{worker:true,completed:3,tier:2,order:null}};
+ s=S.recruitLogger(s,C,scene);assert.ok(s);assert.equal(s.stock[7],0);assert.equal(S.recruitLogger(s,C,scene),null);
+ const target={x:26,y:29},player={x:26*40,y:29*40};
+ assert.equal(S.markLogger(s,C,scene,target,{x:200*40,y:0}),null);
+ s=S.markLogger(s,C,scene,target,player);assert.ok(s);assert.equal(S.markLogger(s,C,scene,target,player),null);
+ let edits=0;for(let i=0;i<20&&!s.economy.logger.cargo;i++){const n=S.advanceLogger(s,C,scene);assert.ok(n);if(n.edit){assert.equal(world[n.edit.y][n.edit.x],4);world[n.edit.y][n.edit.x]=0;edits++;}s=n.settlement;}
+ assert.equal(edits,1);assert.equal(s.stock[4]??0,0);assert.equal(s.economy.logger.cargo,1);assert.deepEqual(S.normalize(s,280,110),s);
+ world[29][32]=0;assert.equal(S.advanceLogger(s,C,scene),null);world[29][32]=50;
+ for(let i=0;i<20&&s.economy.logger.cargo;i++)s=S.advanceLogger(s,C,scene).settlement;
+ assert.equal(s.stock[4],1);assert.equal(s.economy.logger.delivered,1);assert.equal(S.advanceLogger(s,C,scene),null);assert.equal(S.markLogger(s,C,scene,target,player),null);
+ assert.equal(S.normalize({...s,economy:{...s.economy,logger:{...s.economy.logger,cargo:2}}},280,110),false);
+});

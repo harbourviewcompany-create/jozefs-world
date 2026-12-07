@@ -7,7 +7,12 @@ const recipes=Object.freeze({saw:{title:'Saw timber',input:4,amount:2,output:7,y
 const recruitCost=Object.freeze({7:4,59:3}),upgradeCost=Object.freeze({7:12,8:8,59:4});
 const missing=(stock,cost)=>Object.fromEntries(Object.entries(cost).filter(([id,n])=>(stock[id]??0)<n).map(([id,n])=>[id,n-(stock[id]??0)]));
 const freshEconomy=()=>({worker:false,order:null,completed:0,tier:1});
-function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}if(raw.auto!==undefined&&(typeof raw.auto!=='boolean'||raw.auto&&tier!==2))return false;let gardener;if(raw.gardener!==undefined){const g=raw.gardener;if(tier!==2||!g||typeof g.enabled!=='boolean'||!Number.isInteger(g.remaining)||g.remaining<1||g.remaining>12||!validQty(g.harvested))return false;gardener={enabled:g.enabled,remaining:g.remaining,harvested:g.harvested};}return {worker:raw.worker,order,completed:raw.completed,tier,...(raw.auto?{auto:true}:{}),...(gardener?{gardener}:{})};}
+const localCell=p=>!!p&&Number.isInteger(p.x)&&p.x>=-12&&p.x<=18&&Number.isInteger(p.y)&&p.y>=-5&&p.y<=3;
+function normalizeLogger(l){if(!l||!localCell(l)||![0,1].includes(l.cargo)||typeof l.enabled!=='boolean'||!validQty(l.delivered)||!Number.isInteger(l.work)||l.work<0||l.work>3)return false;
+ if(l.target!==null&&(!localCell(l.target)||l.target.x>=0&&l.target.x<=6||l.cargo!==0||l.work===0))return false;
+ if(l.target===null&&l.work!==0)return false;
+ return {enabled:l.enabled,x:l.x,y:l.y,cargo:l.cargo,target:l.target===null?null:{x:l.target.x,y:l.target.y},work:l.work,delivered:l.delivered};}
+function economy(raw){if(raw===undefined)return freshEconomy();if(!raw||typeof raw.worker!=='boolean'||!validQty(raw.completed))return false;const tier=raw.tier??1;if(![1,2].includes(tier)||(tier===2&&(!raw.worker||raw.completed<3)))return false;let order=null;if(raw.order!==null){const o=raw.order,r=o&&Object.hasOwn(recipes,o.kind)?recipes[o.kind]:null;if(!raw.worker||!r||(r.tier??1)>tier||!Number.isInteger(o.remaining)||o.remaining<0||o.remaining>r.seconds)return false;const batches=o.batches??1;if(!Number.isSafeInteger(batches)||batches<1||batches>3||('batches'in o&&o.batches===null))return false;order={kind:o.kind,remaining:o.remaining,...(batches>1?{batches}: {})};}if(raw.auto!==undefined&&(typeof raw.auto!=='boolean'||raw.auto&&tier!==2))return false;let gardener;if(raw.gardener!==undefined){const g=raw.gardener;if(tier!==2||!g||typeof g.enabled!=='boolean'||!Number.isInteger(g.remaining)||g.remaining<1||g.remaining>12||!validQty(g.harvested))return false;gardener={enabled:g.enabled,remaining:g.remaining,harvested:g.harvested};}const logger=raw.logger===undefined?undefined:normalizeLogger(raw.logger);if(logger===false||logger&&tier!==2)return false;return {worker:raw.worker,order,completed:raw.completed,tier,...(raw.auto?{auto:true}:{}),...(gardener?{gardener}:{}),...(logger?{logger}:{})};}
 const lane=n=>Number.isInteger(n)&&n>=0&&n<=2;
 const roundsValid=r=>Array.isArray(r)&&r.length<=10&&r.every(x=>Array.isArray(x)&&x.length===2&&x.every(lane));
 function footballState(f){
@@ -33,6 +38,7 @@ function normalize(s,w,h){
  if(s==null)return null;
  if(s.version!==1||!s.site||s.site.id!=='cabin'||!Number.isInteger(s.site.x)||s.site.x<1||s.site.x+7>=w||!Number.isInteger(s.site.y)||s.site.y<5||s.site.y>=h-1||!Number.isInteger(s.site.seed)||s.site.seed<1||s.site.seed>999999||!Number.isInteger(s.site.realm)||s.site.realm<0||s.site.realm>3||!s.stock||typeof s.stock!=='object'||Array.isArray(s.stock)||Object.entries(s.stock).some(([id,n])=>!items.includes(Number(id))||String(Number(id))!==id||!validQty(n)))return false;
  const state=economy(s.economy);if(state===false)return false;
+ if(state.logger&&[state.logger,state.logger.target].filter(Boolean).some(p=>s.site.x+p.x<1||s.site.x+p.x>=w-1||s.site.y-1+p.y<1||s.site.y-1+p.y>=h-1))return false;
  let stadium;
  if(s.stadium!==undefined){
   const t=s.stadium;if(state.tier!==2||!t||t.id!=='stadium'||t.seed!==s.site.seed||t.realm!==s.site.realm||!Number.isInteger(t.x)||t.x<1||t.x+19>w-1||!Number.isInteger(t.y)||t.y<5||t.y>=h-1||Math.abs(t.x-s.site.x)<19&&t.x<s.site.x+7&&t.x+19>s.site.x)return false;
@@ -168,6 +174,55 @@ function advanceGarden(s,seconds,construction,scene){
  if(remaining>0)return {...s,economy:{...s.economy,gardener:{...g,remaining}}};
  return {...s,stock:{...s.stock,59:(s.stock[59]??0)+1},economy:{...s.economy,gardener:{...g,remaining:gardenSeconds,harvested:g.harvested+1}}};
 }
+// Bounded local graph and persistent one-unit hauling inventory. Only explicitly
+// designated blocks can be harvested; protect cabin and all active blueprints.
+const loggerCost=Object.freeze({7:8,19:4,59:4}),woodTarget=12;
+const loggerPos=(s,p)=>({x:s.site.x+p.x,y:s.site.y-1+p.y});
+function loggerGraph(s,C,scene){
+ if(!scene?.world||!C||!s||!C.assess(s.site,scene)?.complete)return null;
+ const w=scene.world,clear=id=>[0,5,46,48].includes(id);
+ const tile=p=>{const q=loggerPos(s,p);return w[q.y]?.[q.x];};
+ const can=p=>localCell(p)&&clear(tile(p))&&Number.isInteger(tile({x:p.x,y:p.y+1}))&&![0,5,13,46,48].includes(tile({x:p.x,y:p.y+1}));
+ const near=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;
+ const protectedTile=p=>[s.site,s.stadium,scene.project].filter(Boolean).some(q=>q.seed===s.site.seed&&q.realm===s.site.realm&&C.plan(q,w[0].length,w.length).some(c=>{const t=loggerPos(s,p);return c.x===t.x&&c.y===t.y;}));
+ function route(start,goal){if(!can(start))return null;const key=p=>p.x+','+p.y,queue=[{p:start,path:[]}],seen=new Set([key(start)]);
+  for(let i=0;i<queue.length;i++){const {p,path}=queue[i];if(goal(p))return path;
+   for(const dx of [-1,1])for(const dy of [0,-1,1]){const q={x:p.x+dx,y:p.y+dy};if(!can(q)||seen.has(key(q)))continue;
+    if(dy===-1&&!clear(tile({x:p.x,y:p.y-1}))||dy===1&&!clear(tile({x:q.x,y:q.y-1})))continue;
+    seen.add(key(q));queue.push({p:q,path:[...path,q]});
+   }
+  }return null;}
+ const atDepot=p=>[-1,1].some(dx=>p.x+dx>=-2&&p.x+dx<=8&&p.y>=-3&&p.y<=1&&tile({x:p.x+dx,y:p.y})===50);
+ return {tile,can,near,protectedTile,route,atDepot};
+}
+function recruitLogger(s,C,scene){
+ if(s?.economy?.tier!==2||s.economy.logger||Object.keys(missing(s.stock,loggerCost)).length)return null;
+ const graph=loggerGraph(s,C,scene),start={x:1,y:0};if(!graph?.route(start,graph.atDepot))return null;
+ const stock={...s.stock};for(const [id,n] of Object.entries(loggerCost))stock[id]-=n;
+ return {...s,stock,economy:{...s.economy,logger:{enabled:true,...start,cargo:0,target:null,work:0,delivered:0}}};
+}
+function loggerState(s,l){return {...s,economy:{...s.economy,logger:l}};}
+function setLogger(s,enabled){const l=s?.economy?.logger;if(!l||typeof enabled!=='boolean'||enabled===l.enabled)return null;return loggerState(s,{...l,enabled});}
+function markLogger(s,C,scene,target,player){
+ const l=s?.economy?.logger;if(!l||l.cargo||l.target||!player||!target||!Number.isInteger(target.x)||!Number.isInteger(target.y))return null;
+ const p={x:target.x-s.site.x,y:target.y-s.site.y+1},g=loggerGraph(s,C,scene);
+ if(!localCell(p)||p.x>=0&&p.x<=6||!g||g.tile(p)!==4||g.protectedTile(p)||Math.hypot((target.x+.5)*40-player.x-10,(target.y+.5)*40-player.y-17)>172)return null;
+ if(!g.route(l,q=>g.near(q,p)))return null;
+ return loggerState(s,{...l,target:p,work:3});
+}
+function advanceLogger(s,C,scene){
+ const l=s?.economy?.logger,g=l?.enabled&&loggerGraph(s,C,scene);if(!g||!g.can(l))return null;
+ const change=(patch,edit=null,stock=s.stock)=>({settlement:{...loggerState(s,{...l,...patch}),stock},edit});
+ if(l.cargo){const path=g.route(l,g.atDepot);if(!path)return null;if(path.length)return change(path[0]);
+  if((s.stock[4]??0)>=woodTarget||l.delivered>=MAX)return null;
+  return change({cargo:0,delivered:l.delivered+1},null,{...s.stock,4:(s.stock[4]??0)+1});}
+ if(!l.target)return null;
+ if(g.tile(l.target)!==4||g.protectedTile(l.target))return change({target:null,work:0});
+ if((s.stock[4]??0)>=woodTarget)return null;
+ const path=g.route(l,q=>g.near(q,l.target));if(!path)return null;if(path.length)return change({...path[0],work:3});
+ if(l.work>1)return change({work:l.work-1});
+ return change({cargo:1,target:null,work:0},{...loggerPos(s,l.target),before:4,after:0});
+}
 function advance(s,seconds,working){
  if(!s?.economy?.order||!working||!Number.isInteger(seconds)||seconds<1||seconds>5)return null;
  const o=s.economy.order,r=recipes[o.kind],remaining=Math.max(0,o.remaining-seconds);
@@ -199,5 +254,5 @@ function nextGoal(camp,{creative=false,construction=null}={}){
  const need=missing(camp.stock,upgradeCost);
  return goal(Object.keys(need).length?'upgrade-supplies':'upgrade','Establish Forest Village','Deposit the required supplies, then upgrade your camp.',need);
 }
-root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,gardenRoute,recruitGardener,setGarden,advanceGarden,nextGoal,planStadium,stadiumStatus,startFootball,footballChoice,footballScore,recipes,items:Object.freeze(items)});
+root.JWSettlement=Object.freeze({normalize,found,available,transfer,workshop,furnace,upgrade,recruit,commission,cancel,advance,residentRoute,setAuto,autoOrder,gardenRoute,recruitGardener,setGarden,advanceGarden,recruitLogger,setLogger,markLogger,advanceLogger,loggerPos,nextGoal,planStadium,stadiumStatus,startFootball,footballChoice,footballScore,recipes,items:Object.freeze(items)});
 })(typeof window!=='undefined'?window:globalThis);
