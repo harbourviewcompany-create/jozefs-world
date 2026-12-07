@@ -84,7 +84,7 @@ function refreshFootball(){
  $('bw-football-score').textContent='Daddy '+m.score[0]+' — '+m.score[1]+' Jozef';
  const last=m.last?(m.last[0]===m.last[1]?'Last shot saved! ':'Last shot scored! '):'';
  $('bw-football-message').textContent=!m.ready?'Both players must be connected and at the intact pitch.':active?last+'Penalty '+(m.round+1)+'/10 · '+(m.chosen[me]?'Waiting for partner…':shoot?'Choose where to shoot.':'Choose where to dive.'):m.sequence?last+(m.score[0]===m.score[1]?'Draw!':(m.score[0]>m.score[1]?'Daddy':'Jozef')+' wins!'):'Start your first ten-penalty match.';
- $('bw-football-trophy').textContent=m.trophy?'Village Cup earned · first match saved in shared world.':'Finish your first match together to earn the Village Cup.';
+ $('bw-football-trophy').textContent=m.trophy?'Village Cup completed · shared trophy confirms after cloud save.':'Finish your first match together to earn the Village Cup.';
  $('bw-football-start').disabled=!m.ready||active;
  for(let i=0;i<3;i++){const b=$('bw-football-lane-'+i);b.textContent=(shoot?'Shoot ':'Dive ')+footballLanes[i];b.disabled=!m.ready||!active||m.chosen[me];}
 }

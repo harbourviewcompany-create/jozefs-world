@@ -211,6 +211,51 @@ const server=http.createServer((req,res)=>{
    await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.delivered===1);
    assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
    console.log('Guest designated timber, actual shared terrain removal, carry and depot delivery PASS');
+   // A prepared flat terrain fixture makes the stadium placement reproducible.
+   // The actual guest plan request, physical completion checks, UI match commands,
+   // durable session save, private relay and canonical awards are exercised.
+   await daddy.page.evaluate(()=>{
+    const g=BlockWorld2D,w=g.getWorld();
+    for(let x=195;x<249;x++){w.surface[x]=40;for(let y=30;y<40;y++)w.world[y][x]=0;w.world[40][x]=2;}
+    w.players[0].x=207*40;w.players[0].y=39*40-46;w.players[1].x=209*40;w.players[1].y=39*40-46;
+    if(!g.useWorld(w))throw Error('Stadium site fixture failed');BlockWorldCoop.relayOnline();
+   });
+   await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getState().players[1].x>200*40,null,{timeout:20000});
+   await jozef.page.evaluate(()=>BlockWorld2D.requestConstruction('stadium'));
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getStadium()?.project.id==='stadium',null,{timeout:20000});
+   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.getFootball().ready),false);
+   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.footballAction(0,'start',0,0)),false);
+   // Fill the marked 32-block structure as a fixture; player construction and
+   // material accounting are separately tested by the actual engine suites.
+   await daddy.page.evaluate(()=>{
+    const g=BlockWorld2D,w=g.getWorld(),p=w.settlement.stadium;
+    for(const cell of JWConstruction.plan(p,w.w,w.h))w.world[cell.y][cell.x]=cell.id;
+    w.players[0].x=(p.x+6)*40;w.players[0].y=p.y*40-46;
+    w.players[1].x=(p.x+11)*40;w.players[1].y=p.y*40-46;
+    if(!g.useWorld(w))throw Error('Built stadium fixture failed');BlockWorldCoop.relayOnline();
+   });
+   await daddy.page.waitForFunction(()=>BlockWorld2D.getFootball().ready,null,{timeout:20000});
+   await jozef.page.waitForFunction(()=>BlockWorld2D.getFootball().ready,null,{timeout:20000});
+   await daddy.page.locator('#jw-enter-sports').click();
+   await jozef.page.locator('#jw-enter-sports').click();
+   await jozef.page.locator('#bw-football-start').click();
+   for(let round=0;round<10;round++){
+    for(const d of [daddy,jozef])await d.page.waitForFunction(r=>{const m=BlockWorld2D.getFootball();return m.sequence===1&&m.round===r&&m.ready;},round,{timeout:20000});
+    await daddy.page.locator('#bw-football-lane-0').click();
+    await daddy.page.waitForFunction(()=>BlockWorld2D.getFootball().chosen[0]);
+    await jozef.page.locator('#bw-football-lane-'+(round%2===0?1:0)).click();
+    await daddy.page.waitForFunction(r=>BlockWorld2D.getFootball().round===r+1,round,{timeout:20000});
+   }
+   await jozef.page.waitForFunction(()=>BlockWorld2D.getFootball().round===10,null,{timeout:20000});
+   assert.deepEqual(await daddy.page.evaluate(()=>BlockWorld2D.getFootball().score),[5,0]);
+   assert.deepEqual(await jozef.page.evaluate(()=>BlockWorld2D.getFootball().score),[5,0]);
+   await daddy.page.locator('#bw-football-close').click();await jozef.page.locator('#bw-football-close').click();
+   assert.equal(await daddy.page.evaluate(()=>__secureTest.session.tick()),'host');
+   const cup=await daddy.page.evaluate(()=>__secureTest.client.progress());
+   assert.equal(cup.completed['block:build:stadium'].stars,5);assert.equal(cup.completed['football:village-cup:first'].stars,5);
+   await jozef.page.evaluate(()=>__secureTest.session.tick());
+   assert.ok((await jozef.page.locator('#jw-family-progress').textContent()).includes('Village Cup'));
+   console.log('Actual two-player football UI, physical pitch guard and saved canonical trophies PASS');
   }
   if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());if(entry){await daddy.page.route('**/jozefworld-sports.html?from=shared',route=>route.fulfill({contentType:'text/html',body:'<a href="/jozefworld-shared.html">Return to our world</a>'}));await daddy.page.evaluate(()=>document.querySelector('a[href="./jozefworld-sports.html?from=shared"]').click());await daddy.page.waitForURL('**/jozefworld-sports.html?from=shared',{timeout:20000});}else await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
   else {await daddy.page.evaluate(()=>__secureTest.session.stop());assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');}
@@ -218,7 +263,7 @@ const server=http.createServer((req,res)=>{
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
-  if(entry){assert.equal(saved.world.settlement.economy.completed,4);assert.equal(saved.world.settlement.stock[7],19);assert.equal(saved.world.settlement.stock[59],1);assert.equal(saved.world.settlement.economy.gardener.harvested,1);assert.equal(saved.world.settlement.economy.gardener.enabled,false);assert.equal(saved.world.settlement.economy.logger.delivered,1);assert.equal(saved.world.settlement.economy.logger.cargo,0);assert.equal(saved.world.settlement.stock[4],1);assert.equal(saved.world.players[1].inventory[7],5);const dadProgress=await daddy.page.evaluate(()=>__secureTest.client.progress()),joProgress=await jozef.page.evaluate(()=>__secureTest.client.progress());assert.deepEqual(dadProgress,joProgress);assert.equal(dadProgress.completed['block:build:cabin'].stars,5);console.log('Workshop progress and canonical achievement survive ownership transfer PASS');}
+  if(entry){assert.equal(saved.world.settlement.economy.completed,4);assert.equal(saved.world.settlement.stock[7],19);assert.equal(saved.world.settlement.stock[59],1);assert.equal(saved.world.settlement.economy.gardener.harvested,1);assert.equal(saved.world.settlement.economy.gardener.enabled,false);assert.equal(saved.world.settlement.economy.logger.delivered,1);assert.equal(saved.world.settlement.economy.logger.cargo,0);assert.equal(saved.world.settlement.stock[4],1);assert.equal(saved.world.players[1].inventory[7],5);const dadProgress=await daddy.page.evaluate(()=>__secureTest.client.progress()),joProgress=await jozef.page.evaluate(()=>__secureTest.client.progress());assert.deepEqual(dadProgress,joProgress);assert.equal(dadProgress.completed['block:build:cabin'].stars,5);assert.equal(dadProgress.completed['football:village-cup:first'].stars,5);assert.equal(saved.world.settlement.football.first.length,10);assert.deepEqual(await daddy.page.evaluate(()=>BlockWorld2D.getFootball().score),[5,0]);console.log('Workshop, football transcript and canonical achievements survive ownership transfer PASS');}
   if(sdk){
    if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
    const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');
