@@ -2,6 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+// Require real versioned script tags, unique and ordered, independently of cache-busting release numbers.
+function scriptOrder(html,...names){const tags=[...html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)\?v=([A-Za-z0-9._-]+)"[^>]*>/g)].map(m=>m[1]);let last=-1;for(const name of names){const i=tags.indexOf(name);assert.equal(tags.filter(x=>x===name).length,1,'unique versioned '+name);assert.ok(i>last,name+' must follow its dependency');last=i;}}
 function render(){
  const events=[];
  const gradient={addColorStop(){}};
@@ -33,8 +35,7 @@ test('stadium, actors, glowing star and ball render offline without external ass
 test('both published pages use the new renderer before gameplay and retain all match actions',()=>{
  const html=read('index.html');
  assert.equal(html,read('world.html'),'published homepage and world must be identical');
- const a=html.indexOf('src="versus-visual-2026.js?v=5"'),b=html.indexOf('src="versus.js?v=93"');
- assert.ok(a>=0&&b>a,'art renderer precedes match controller');
+ scriptOrder(html,'versus-visual-2026.js','versus.js');
  for(const id of ['versus-score-jozef','versus-score-dad','versus-clock','versus-stick','versus-aim','versus-deke','versus-pass','versus-sprint','versus-kick','versus-again','versus-leave']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id+' id must be unique');
  }
@@ -106,7 +107,7 @@ test('curved shots remain bounded and lose spin rather than gaining energy',()=>
 test('mode selector, rule engine and match detail HUD appear in both entrypoints',()=>{
  const html=read('index.html');
  assert.equal(html,read('world.html'));
- assert.ok(html.indexOf('versus-modes-2026.js?v=2')<html.indexOf('versus.js?v=93'),'rule module precedes controller');
+ scriptOrder(html,'versus-modes-2026.js','versus.js');
  for(const id of ['versus-match-mode','versus-mode-description','versus-match-detail','versus-mode-label']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'unique '+id);
  }
@@ -121,7 +122,7 @@ test('tutorial and match-end reporting are present on both mobile entrypoints',(
  for(const id of ['versus-tutorial-open','versus-tutorial-next','versus-tutorial-close','versus-finish','versus-finish-next','versus-finish-exit','versus-progress-code','versus-progress-export','versus-progress-import']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'single '+id);
  }
- assert.ok(html.indexOf('versus-experience-2026.js?v=2')<html.indexOf('versus.js?v=93'));
+ scriptOrder(html,'versus-experience-2026.js','versus.js');
  assert.match(read('sw.js'),/versus-experience-2026\.js/);
  assert.match(read('site-experience.css'),/\.vs-finish/);
  assert.match(read('versus-experience-2026.js'),/JozefVersusExperience/);

@@ -271,7 +271,17 @@ const server=http.createServer((req,res)=>{
   if(entry){assert.equal(saved.world.settlement.economy.completed,4);assert.equal(saved.world.settlement.stock[7],19);assert.equal(saved.world.settlement.stock[59],1);assert.equal(saved.world.settlement.economy.gardener.harvested,1);assert.equal(saved.world.settlement.economy.gardener.enabled,false);assert.equal(saved.world.settlement.economy.logger.delivered,1);assert.equal(saved.world.settlement.economy.logger.cargo,0);assert.equal(saved.world.settlement.stock[4],1);assert.equal(saved.world.players[1].inventory[7],5);const dadProgress=await daddy.page.evaluate(()=>__secureTest.client.progress()),joProgress=await jozef.page.evaluate(()=>__secureTest.client.progress());assert.deepEqual(dadProgress,joProgress);assert.equal(dadProgress.completed['block:build:cabin'].stars,5);assert.equal(dadProgress.completed['football:village-cup:first'].stars,5);assert.equal(saved.world.settlement.football.first.length,10);assert.deepEqual(await daddy.page.evaluate(()=>BlockWorld2D.getFootball().score),[5,0]);console.log('Workshop, football transcript and canonical achievements survive ownership transfer PASS');}
   if(sdk){
    if(entry){await jozef.page.locator('#menu-toggle').click();await jozef.page.locator('#bw-cloud-panel > summary').click();}
-   const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();await recovery.getByRole('combobox').selectOption('1');
+   const recovery=jozef.page.locator('#jw-secure-recovery');await recovery.locator('summary').click();await recovery.getByRole('button',{name:'Refresh saved revisions'}).click();
+   const revisions=recovery.getByRole('combobox'),older=recovery.getByRole('button',{name:'Older revisions'});
+   // Retain the original revision-1 restore assertion, traversing actual cursor pages.
+   for(let page=0;;page++){
+    await revisions.waitFor({state:'visible'});await jozef.page.waitForFunction(()=>!document.querySelector('#jw-secure-recovery select').disabled);
+    if(await revisions.locator('option[value="1"]').count())break;
+    assert.ok(page<Math.ceil((saved.revision+2)/20),'history pagination exceeded available revision range');assert.equal(await older.isEnabled(),true,'revision 1 must remain accessible through history');
+    const first=await revisions.locator('option').first().getAttribute('value');await older.click();
+    await jozef.page.waitForFunction(previous=>{const s=document.querySelector('#jw-secure-recovery select');return !s.disabled&&s.options.length&&s.options[0].value!==previous;},first);
+   }
+   await revisions.selectOption('1');
    await recovery.getByRole('button',{name:'Restore selected revision'}).waitFor({state:'visible'});
    const confirm=jozef.page.waitForEvent('dialog');const click=recovery.getByRole('button',{name:'Restore selected revision'}).click();const dialog=await confirm;await dialog.accept();await click;
    await jozef.page.waitForFunction(()=>document.querySelector('#jw-secure-recovery [role=status]')?.textContent.includes('Restored as new revision'),null,{timeout:20000});
