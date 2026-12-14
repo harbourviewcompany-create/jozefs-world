@@ -9,6 +9,7 @@ on:
       - 'src/world-reconciliation.mjs'
       - 'src/legacy-world-migration.mjs'
       - 'tests/integration/**'
+      - 'tests/browser-endurance-policy.test.cjs'
       - 'src/secure-game-session.mjs'
       - 'src/secure-browser-game.mjs'
       - 'src/secure-world-entry.mjs'
@@ -27,7 +28,7 @@ permissions:
 jobs:
   local-only:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,7 +122,7 @@ jobs:
         run: |
           node scripts/build-2d-engine.cjs
           npm ci --prefix prime --no-audit --no-fund
-          npm exec --prefix prime -- playwright install --with-deps chromium
+          npm exec --prefix prime -- playwright install --with-deps chromium webkit
       - name: Test actual game engine on two isolated browsers
         shell: bash
         run: |
@@ -150,6 +151,35 @@ jobs:
           set +a
           JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs
           JW_SDK_TEST=1 JW_ENTRY_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs
+      - name: Rendered two-player endurance on Chromium and WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/jw-local.env"
+          set +a
+          node --test tests/browser-endurance-policy.test.cjs
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          insert into jw_v2_private.worlds(family_id) values ('00000000-0000-4000-8000-000000000006'),('00000000-0000-4000-8000-000000000007');
+          insert into jw_v2_private.invites(token_hash,family_id,player,expires_at) values
+           (sha256(convert_to(repeat('4',64),'UTF8')),'00000000-0000-4000-8000-000000000006','Daddy',now()+interval '1 hour'),
+           (sha256(convert_to(repeat('5',64),'UTF8')),'00000000-0000-4000-8000-000000000006','Jozef',now()+interval '1 hour'),
+           (sha256(convert_to(repeat('6',64),'UTF8')),'00000000-0000-4000-8000-000000000007','Daddy',now()+interval '1 hour'),
+           (sha256(convert_to(repeat('0',64),'UTF8')),'00000000-0000-4000-8000-000000000007','Jozef',now()+interval '1 hour');
+          SQL
+          failed=0
+          for engine in chromium webkit; do
+            JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE="$engine" JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
+          done
+          test "$failed" = 0
+      - name: Retain rendered browser endurance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-browser-endurance
+          path: artifacts/browser-endurance/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Destroy disposable stack
         if: always()
         shell: bash

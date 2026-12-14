@@ -1,10 +1,13 @@
 /* Real browser engine + secure candidate + real local services. No production URLs. */
 'use strict';
-const {chromium}=require('../../prime/node_modules/playwright');
+const {chromium,webkit}=require('../../prime/node_modules/playwright');
+const {runBrowserEndurance}=require('./secure-world-browser-endurance.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const root=path.resolve(__dirname,'../..'),api=new URL(process.env.API_URL||'http://127.0.0.1:54321'),key=process.env.ANON_KEY||process.env.PUBLISHABLE_KEY;
 if(api.protocol!=='http:'||!['127.0.0.1','localhost'].includes(api.hostname)||!key)throw Error('Local test endpoint required');
-const sdk=process.env.JW_SDK_TEST==='1',entry=process.env.JW_ENTRY_TEST==='1';
+const sdk=process.env.JW_SDK_TEST==='1',entry=process.env.JW_ENTRY_TEST==='1',endurance=process.env.JW_BROWSER_ENDURANCE==='1';
+const engineName=process.env.JW_BROWSER_ENGINE||'chromium';if(!['chromium','webkit'].includes(engineName)||endurance&&(!sdk||entry))throw Error('Invalid endurance engine/SDK mode');
+const engine=engineName==='webkit'?webkit:chromium;
 const {renderSharedPage}=require('../../scripts/build-secure-world.cjs');
 const sdkFile=process.env.JW_SDK_FILE;
 if(sdk&&(!sdkFile||!fs.existsSync(sdkFile)))throw Error('Pinned SDK bundle required');
@@ -34,7 +37,7 @@ const server=http.createServer((req,res)=>{
 });
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch();const errors=[],forbidden=[];
+ const browser=await engine.launch();const errors=[],forbidden=[],crashes=[];
  try{
   async function bootstrap(page,token){
    if(entry){try{await page.waitForFunction(()=>window.JWSharedGame&&['host','guest'].includes(JWSharedGame.session.status().mode),null,{timeout:45000});}catch(error){console.error('Entry diagnostics:',JSON.stringify(await page.evaluate(()=>({gate:document.querySelector('#jw-shared-gate-status')?.textContent,cloud:document.querySelector('#bw-cloud-status')?.textContent,sdk:!!window.supabase?.createClient,config:!!window.JW_FAMILY_CLOUD,engine:!!window.BlockWorld2D,coop:!!window.BlockWorldCoop,session:window.JWSharedGame?.session.status(),invite:document.querySelector('#jw-shared-gate')?.dataset.invitation,stage:document.querySelector('#jw-shared-gate')?.dataset.failureStage,code:document.querySelector('#jw-shared-gate')?.dataset.failureCode}))),errors);throw error;}return page.evaluate(async()=>{await JWSharedGame.stopLifecycle();window.__secureTest=JWSharedGame;return {mode:JWSharedGame.session.status().mode,identity:{player:JWSharedGame.session.status().player}};});}
@@ -55,6 +58,7 @@ const server=http.createServer((req,res)=>{
    // Do not intercept the initial local document navigation: keep the real URL fragment intact.
    await page.route(u=>u.origin!==origin&&u.origin!==api.origin||/peerjs|block-world-cloud\.js|family-cloud-config|block_world_open/.test(u.pathname),route=>{const u=new URL(route.request().url());if(/peerjs|block-world-cloud\.js|family-cloud-config|block_world_open/.test(u.pathname))forbidden.push(u.pathname);return route.abort();});
    page.on('pageerror',e=>errors.push(e.message));
+   page.on('crash',()=>{crashes.push(role);console.error('Renderer crashed: '+engineName+' '+role);});
    if(entry){page.on('console',m=>{if(m.type()==='warn'||m.type()==='error')console.log('Entry console:',m.text().replace(/[a-f0-9]{64}/gi,'[redacted]').slice(0,220));});page.on('response',res=>{if(res.status()>=400){const u=new URL(res.url());console.log('Entry HTTP failure:',res.status(),u.pathname);}});}
    if(entry)await page.addInitScript(()=>{if(!localStorage.getItem('jozefs-world-block-v4'))localStorage.setItem('jozefs-world-block-v4','legacy sentinel');});
    await page.goto(origin+(entry?'/jozefworld-shared.html#join='+token:'/secure-test.html'),{waitUntil:'domcontentloaded'});
@@ -70,9 +74,10 @@ const server=http.createServer((req,res)=>{
    assert.equal(signups,0);assert.equal(await page.locator('#jw-shared-gate').isVisible(),true);
    await outsider.close();console.log('Unenrolled production entrypoint stays locked without creating anonymous users PASS');
   }
-  const daddy=await device((entry?'7':sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
-  const jozef=await device((entry?'8':sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
+  const daddy=await device((endurance?(engineName==='webkit'?'6':'4'):entry?'7':sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
+  const jozef=await device((endurance?(engineName==='webkit'?'0':'5'):entry?'8':sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
   await Promise.all([daddy.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000}),jozef.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000})]);
+  if(endurance){await runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forbidden,crashes});await daddy.page.evaluate(()=>__secureTest.session.stop());await daddy.context.close();await jozef.context.close();return;}
   // The legacy host control must not override an enrolled guest role or start a public peer.
   await jozef.page.evaluate(()=>BlockWorldCoop.host());
   assert.equal(await jozef.page.evaluate(()=>BlockWorldCoop.role()),'guest');
