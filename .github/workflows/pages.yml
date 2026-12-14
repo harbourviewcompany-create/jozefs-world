@@ -5,6 +5,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 'Explicitly approved main commit SHA (blank validates only)'
+        required: false
+        type: string
 permissions:
   contents: read
 # Keep production publication serialized; candidate checks never cancel main.
@@ -92,7 +97,7 @@ jobs:
           rsync -a --exclude '.git' --exclude '_site' --exclude 'prime' \
             --exclude '.github' --exclude 'tests' --exclude 'scripts' \
             --exclude '/supabase/' --exclude '/multiplayer-server/' \
-            --exclude '/artifacts/' --exclude 'node_modules/' --exclude '.gitignore' \
+            --exclude '/artifacts/' --exclude '/docs/' --exclude '/AGENTS.md' --exclude 'node_modules/' --exclude '.gitignore' \
             --exclude '/render.yaml' --exclude '/MASTER_ENGINEERING_REGISTER.md' \
             --exclude '/FRONTIER-LAUNCH-GATES.md' --exclude '/STUDIO-QUALITY-STANDARD.md' \
             --exclude '/VISUAL-REDESIGN-ROADMAP.md' ./ _site/
@@ -105,25 +110,42 @@ jobs:
           test ! -e _site/supabase
           test ! -e _site/multiplayer-server
           test ! -e _site/MASTER_ENGINEERING_REGISTER.md
+          test ! -e _site/docs
+          test ! -e _site/AGENTS.md
           test ! -e _site/render.yaml
           if find _site -type f \( -name '*.sql' -o -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then echo 'Non-runtime database or environment file in release artifact'; exit 1; fi
           printf '%s\n' "$GITHUB_SHA" > _site/release-sha.txt
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha
         with:
           path: _site
   deploy:
     needs: validate
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha
     permissions:
       contents: read
       pages: write
       id-token: write
+      actions: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fail-closed production certification
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JW_APPROVED_SHA: ${{ inputs.approved_sha }}
+          JW_RELEASE_ATTESTATION: ${{ vars.JW_RELEASE_ATTESTATION }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/certify-release.cjs
       - uses: actions/configure-pages@v5
       - name: Deploy to GitHub Pages
         id: deployment
