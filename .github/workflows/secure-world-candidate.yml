@@ -4,6 +4,8 @@ on:
     paths:
       - 'supabase/recovery/**'
       - 'tests/sql/**'
+      - 'scripts/rehearse-database-upgrade.sh'
+      - 'scripts/hosted-schema-contract.cjs'
       - 'block-world-construction.js'
       - 'src/secure-world-client.mjs'
       - 'src/secure-world-entry.mjs'
@@ -26,7 +28,7 @@ permissions:
 jobs:
   isolated-database:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -47,6 +49,12 @@ jobs:
       PGDATABASE: world_test
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Install isolated database client
         run: sudo apt-get update -q && sudo apt-get install -y postgresql-client
       - name: Test authorization and transactional saves with synthetic records
@@ -62,3 +70,17 @@ jobs:
           node-version: '22'
       - name: Verify isolated client contract
         run: node --test tests/secure-world-client.test.mjs tests/world-reconciliation.test.mjs tests/secure-world-relay.test.mjs tests/secure-game-session.test.mjs tests/legacy-world-migration.test.mjs tests/secure-world-entry.test.cjs
+
+      - name: Rehearse isolated database upgrade and independent restoration
+        env:
+          JW_REHEARSAL_CONTAINER: ${{ job.services.postgres.id }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/rehearse-database-upgrade.sh
+      - name: Retain synthetic recovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-database-rehearsal
+          path: artifacts/database-rehearsal/
+          if-no-files-found: warn
+          retention-days: 7
