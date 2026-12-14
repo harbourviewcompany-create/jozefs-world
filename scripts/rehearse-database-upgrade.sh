@@ -12,6 +12,7 @@ export TZ=UTC
 out=artifacts/database-rehearsal
 mkdir -p "$out"
 echo "$sha" > "$out/candidate-sha.txt"
+docker exec "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d world_test -Atc "select system_identifier from pg_control_system()" > "$out/source-cluster-id.txt"
 root=tests/sql
 migration=supabase/recovery
 db=jw_upgrade_rehearsal
@@ -72,12 +73,14 @@ diff -u "$out/after-upgrade.txt" "$out/after-replay.txt"
 node scripts/hosted-schema-contract.cjs --check "$out/contract.json"
 sql "$db" "$root/upgrade-rehearsal-check-upgraded.sql"
 digest "$db" "$out/upgraded-saved.txt"
+date -u +%Y-%m-%dT%H:%M:%SZ > "$out/backup-boundary-utc.txt"
 archive "$db" "$out/post-upgrade.dump"
+pg "$db" -At -F '|' < "$root/upgrade-rehearsal-roles.sql" > "$out/source-roles.txt"
 create "$post"
 restore "$post" "$out/post-upgrade.dump"
 digest "$post" "$out/restored-post.txt"
 diff -u "$out/upgraded-saved.txt" "$out/restored-post.txt"
 sql "$post" "$root/upgrade-rehearsal-check-restored.sql"
 # Keep independently verifiable hashes and evidence; archives contain only synthetic data.
-sha256sum "$out/pre-upgrade.dump" "$out/post-upgrade.dump" "$bundle" > "$out/archive-sha256.txt"
+sha256sum "$out/pre-upgrade.dump" "$out/post-upgrade.dump" "$bundle" "$out/baseline.txt" "$out/upgraded-saved.txt" "$out/source-cluster-id.txt" "$out/source-roles.txt" "$out/candidate-sha.txt" "$out/backup-boundary-utc.txt" > "$out/archive-sha256.txt"
 echo 'PASS: baseline archive, interrupted DDL rollback, additive upgrade, replay, exact contract, saved upgraded world, independent upgraded archive and non-destructive recovery' | tee "$out/verdict.txt"

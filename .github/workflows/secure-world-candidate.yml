@@ -5,6 +5,7 @@ on:
       - 'supabase/recovery/**'
       - 'tests/sql/**'
       - 'scripts/rehearse-database-upgrade.sh'
+      - 'scripts/rehearse-independent-cluster.sh'
       - 'scripts/hosted-schema-contract.cjs'
       - 'block-world-construction.js'
       - 'src/secure-world-client.mjs'
@@ -82,5 +83,46 @@ jobs:
         with:
           name: isolated-database-rehearsal
           path: artifacts/database-rehearsal/
+          if-no-files-found: warn
+          retention-days: 7
+
+  independent-cluster-recovery:
+    # A fresh runner and new PostgreSQL service. The source job's service has been torn down.
+    needs: isolated-database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: recovery_test
+        options: >-
+          --health-cmd "pg_isready -U postgres -d recovery_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: isolated-database-rehearsal
+          path: artifacts/database-rehearsal
+      - name: Restore independent cluster and certify disaster recovery
+        env:
+          JW_RECOVERY_CONTAINER: ${{ job.services.postgres.id }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/rehearse-independent-cluster.sh
+      - name: Retain independent-cluster evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: independent-cluster-recovery
+          path: artifacts/independent-cluster-recovery/
           if-no-files-found: warn
           retention-days: 7
