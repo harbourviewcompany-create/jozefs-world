@@ -249,7 +249,7 @@ const server=http.createServer((req,res)=>{
     await daddy.page.locator('#bw-football-lane-0').click();
     await daddy.page.waitForFunction(()=>BlockWorld2D.getFootball().chosen[0]);
     await jozef.page.locator('#bw-football-lane-'+(round%2===0?1:0)).click();
-    await daddy.page.waitForFunction(r=>BlockWorld2D.getFootball().round===r+1,round,{timeout:20000});
+    try{await daddy.page.waitForFunction(r=>BlockWorld2D.getFootball().round===r+1,round,{timeout:20000});}catch(error){console.error('Football round diagnostics',JSON.stringify({round,host:await daddy.page.evaluate(()=>BlockWorld2D.getFootball()),guest:await jozef.page.evaluate(()=>BlockWorld2D.getFootball())}));throw error;}
    }
    await jozef.page.waitForFunction(()=>BlockWorld2D.getFootball().round===10,null,{timeout:20000});
    assert.deepEqual(await daddy.page.evaluate(()=>BlockWorld2D.getFootball().score),[5,0]);

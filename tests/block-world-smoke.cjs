@@ -57,6 +57,34 @@ function verifySecureRelayReadiness(source,check){
 }
 verifySecureRelayReadiness(fs.readFileSync(require('node:path').join(__dirname,'..','block-world-coop.js'),'utf8'),assert.ok);
 console.log('Secure relay confirmed readiness, retry and resnapshot regression PASS');
+function verifyFootballRelay(source,settlementSource,check){
+ const messages=[];let clock=1000;const settlementWindow={};new Function('window',settlementSource)(settlementWindow);
+ const S=settlementWindow.JWSettlement;let settlement={stadium:{}},accepted=0;
+ function peer(name){
+  const el={classList:{toggle(){},add(){},remove(){}},style:{},addEventListener(){}};
+  const game={role(){},getWorld(){return {w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[0,1].map(()=>({x:40,y:40,health:10,facing:1,inventory:{}})),realmIndex:0}},useWorld(){return true},setStatus(){},campWork(){return true},footballAction(player,kind,seq,round,choice){const result=kind==='start'?S.startFootball(settlement,seq):S.footballChoice(settlement,player,seq,round,choice);if(!result)return false;settlement=result;accepted++;return true;}};
+  const window={JWSecureOnly:true,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>messages.push({from:name,m})},addEventListener(){}};
+  const storage={getItem:()=>name,setItem(){},removeItem(){}},document={getElementById:()=>el,addEventListener(){}};
+  new Function('window','document','localStorage','sessionStorage','location','performance','setInterval','clearInterval','setTimeout','clearTimeout',source)(window,document,storage,storage,{hash:''},{now:()=>clock},()=>1,()=>{},()=>1,()=>{});
+  return {game,coop:window.BlockWorldCoop};
+ }
+ function take(from,type){const i=messages.findIndex(x=>x.from===from&&x.m.t===type);check(i>=0,'expected '+from+' '+type);return messages.splice(i,1)[0].m;}
+ const host=peer('Daddy'),guest=peer('Jozef');host.coop.automaticHost();guest.coop.automaticJoin();guest.coop.relayMessage(take('Daddy','world'));host.coop.relayMessage(take('Jozef','ready'));guest.coop.relayMessage(take('Daddy','ready-ack'));
+ // Inventory/workshop traffic immediately precedes kickoff.
+ guest.game.requestCampWork('recruit-gardener');host.coop.relayMessage(take('Jozef','camp-work'));
+ guest.game.requestFootball('start',0,0);host.coop.relayMessage(take('Jozef','football'));check(settlement.football?.sequence===1,'kickoff must not be dropped by unrelated cooldown');
+ for(let round=0;round<10;round++){
+  check(host.game.footballAction(0,'choice',1,round,0),'host choice '+round);
+  clock+=50;guest.game.requestFootball('choice',1,round,round%2===0?1:0);
+  const packet=take('Jozef','football');host.coop.relayMessage(packet);
+  check(settlement.football.rounds.length===round+1,'rapid valid round '+round);
+  const prev=accepted;host.coop.relayMessage(packet);check(accepted===prev,'duplicate round rejected');
+ }
+ check(accepted===21,'exactly 21 accepted mutations');check(JSON.stringify(S.footballScore(settlement.football.rounds))==='[5,0]','expected score');check(settlement.football.first.length===10,'complete first trophy transcript');
+ const prev=accepted;host.coop.relayMessage({t:'football',kind:'choice',sequence:1,round:10,choice:0});host.coop.relayMessage({t:'football',kind:'choice',sequence:1,round:9,choice:99});check(accepted===prev,'finished and malformed actions rejected');
+}
+verifyFootballRelay(fs.readFileSync(require('node:path').join(__dirname,'..','block-world-coop.js'),'utf8'),fs.readFileSync(require('node:path').join(__dirname,'..','src','block-world-settlement.js'),'utf8'),assert.ok);
+console.log('Rapid football relay, independent cooldown, exact score and duplicate rejection PASS');
 assert.match(html,/block-world-art-engine\.js/,'live game loads compiled enhanced art');
 assert.match(html,/block-world-ui\.js/,'live game loads functional HUD controls');
 assert.match(html,/block-world-premium-forest\.css/,'live game loads final forest mobile styling');
