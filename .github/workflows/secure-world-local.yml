@@ -100,6 +100,14 @@ jobs:
           source "$RUNNER_TEMP/jw-local.env"
           set +a
           node tests/integration/secure-world-local.mjs
+      - name: Real network fault injection, concurrent saves and replacement recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source "$RUNNER_TEMP/jw-local.env"
+          set +a
+          node tests/integration/secure-world-resilience.mjs
       - name: Build actual game and install pinned browser runner
         run: |
           node scripts/build-2d-engine.cjs

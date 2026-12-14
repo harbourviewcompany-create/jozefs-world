@@ -76,5 +76,8 @@ test('Pages release artifact excludes database and server-only files and records
  for(const entry of ['/supabase/','/multiplayer-server/','/MASTER_ENGINEERING_REGISTER.md','/render.yaml'])assert.ok(workflow.includes("--exclude '"+entry+"'"),'missing package exclusion '+entry);
  assert.match(workflow,/test ! -e _site\/supabase/);
  assert.match(workflow,/release-sha\.txt/);
- assert.match(workflow,/if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
+ const gate="if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha";
+ assert.equal(workflow.split(gate).length-1,2,'both upload and deploy must require explicit approved main SHA');
+ assert.doesNotMatch(workflow,/if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
+ assert.match(workflow,/node scripts\/certify-release\.cjs/);
 });
