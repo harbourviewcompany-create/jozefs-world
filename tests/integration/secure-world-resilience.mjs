@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {execFileSync} from 'node:child_process';
 import {createSecureWorldClient} from '../../src/secure-world-client.mjs';
+import {runEndurance} from './secure-world-endurance.mjs';
 const base=new URL(process.env.API_URL||'http://127.0.0.1:54321');
 const dbURL=process.env.DB_URL;
 if(base.protocol!=='http:'||!['127.0.0.1','localhost'].includes(base.hostname)||!/^postgresql:\/\/[^@]+@(?:127\.0\.0\.1|localhost):\d+\//.test(dbURL||''))throw Error('Refuse non-local resilience test');
@@ -38,15 +39,23 @@ const server=createServer(async(req,res)=>{
   for await(const part of req){length+=part.length;if(length>2000000)throw Error('oversized test request');chunks.push(part);}
   const body=Buffer.concat(chunks);
   const selected=req.url==='/rest/v1/rpc/jw_v2_save'?fault:null;
+  const mode=typeof selected==='string'?selected:selected?.mode;
   if(selected)fault=null; // Consume exactly once; never fault unrelated RPCs.
-  if(selected==='before-forward'){
-   observations.push({mode:selected,forwarded:false});
+  if(mode==='before-forward'){
+   observations.push({mode,forwarded:false});
    req.socket.destroy();return;
   }
-  const upstream=await fetch(new URL(req.url,base),{method:'POST',headers:{apikey:key,Authorization:req.headers.authorization,'Content-Type':'application/json'},body,redirect:'error',signal:AbortSignal.timeout(15000)});
+  const forward=()=>fetch(new URL(req.url,base),{method:'POST',headers:{apikey:key,Authorization:req.headers.authorization,'Content-Type':'application/json'},body,redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(mode==='delay'){await new Promise(resolve=>setTimeout(resolve,selected.ms));observations.push({mode,ms:selected.ms});}
+  const upstream=await forward();
   const bytes=Buffer.from(await upstream.arrayBuffer());
-  if(selected==='after-commit'){
-   observations.push({mode:selected,forwarded:true,status:upstream.status,revision:JSON.parse(bytes.toString())});
+  if(mode==='duplicate'){
+   const second=await forward();const repeated=Buffer.from(await second.arrayBuffer());
+   assert.equal(upstream.status,200);assert.equal(second.status,upstream.status);assert.equal(repeated.toString(),bytes.toString());
+   observations.push({mode,status:second.status,revision:JSON.parse(bytes.toString())});
+  }
+  if(mode==='after-commit'){
+   observations.push({mode,forwarded:true,status:upstream.status,revision:JSON.parse(bytes.toString())});
    req.socket.destroy();return;
   }
   res.writeHead(upstream.status,{'Content-Type':'application/json'});res.end(bytes);
@@ -145,4 +154,5 @@ try{
  assert.deepEqual(d.pending(),oldPending);
  console.log('RESILIENCE device revocation with pending journal, epoch rotation, UID isolation and resumed save PASS');
  console.log('RESILIENCE PASS: pre/post commit transport loss, concurrent claims/saves, preserved conflict, revoked device and replacement');
+ if(process.env.JW_ENDURANCE==='1')await runEndurance({base,key,family,actors:[replacement,jozef],clients:[next,j],stores:[ds,js],client,read,rpc,assertCounts,setFault:value=>{assert.equal(fault,null);fault=value;},observations,sql});
 }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

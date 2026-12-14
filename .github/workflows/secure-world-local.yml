@@ -27,7 +27,7 @@ permissions:
 jobs:
   local-only:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -100,14 +100,23 @@ jobs:
           source "$RUNNER_TEMP/jw-local.env"
           set +a
           node tests/integration/secure-world-local.mjs
-      - name: Real network fault injection, concurrent saves and replacement recovery
+      - name: Real network fault injection, concurrent saves, replacement and five-minute multiplayer endurance
         shell: bash
         run: |
           set -euo pipefail
           set -a
           source "$RUNNER_TEMP/jw-local.env"
           set +a
-          node tests/integration/secure-world-resilience.mjs
+          node --test tests/endurance-policy.test.mjs
+          JW_ENDURANCE=1 node tests/integration/secure-world-resilience.mjs
+      - name: Retain seeded multiplayer endurance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: multiplayer-endurance
+          path: artifacts/multiplayer-endurance/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Build actual game and install pinned browser runner
         run: |
           node scripts/build-2d-engine.cjs
