@@ -4,7 +4,7 @@ Status: NOT RUN. Never infer physical-device acceptance from Playwright WebKit, 
 
 ## Preconditions
 - Record full candidate commit SHA, build/served artifact identity, deployment URL (private; no enrollment token), date, iPhone models, iOS/Safari versions, and exact CI job links. Both phones must load the same candidate. Do not distribute a private invite in logs/screenshots.
-- Exact-head secure SDK, Block World performance, Versus browser and hosted authorization gates pass. Verify private-only Realtime and approved device enrollment/revocation. Production remains HOLD until explicit release authorization.
+- Exact-head secure SDK and hosted authorization gates pass; three independent Block World benchmark cycles and two complete WebKit Versus cycles (all three viewports) must pass with zero crashes, no missing evidence and no inconclusive attempts. Verify private-only Realtime and approved device enrollment/revocation. Production remains HOLD until explicit release authorization.
 
 ## Required paired test (Daddy and Jozef)
 1. On two physical iPhones, enroll authorized devices privately; reopen Safari without visible sign-in. Verify unauthorized access is denied in the isolated environment.

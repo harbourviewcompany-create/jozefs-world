@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/repeatability-policy.cjs'
+      - 'scripts/verify-browser-repeatability.cjs'
+      - 'tests/repeatability-policy.test.cjs'
       - 'block-world.html'
       - 'block-world-3d.html'
       - 'block-world-3d.js'
@@ -42,6 +45,9 @@ on:
       - '.github/workflows/block-world-smoke.yml'
   pull_request:
     paths:
+      - 'scripts/repeatability-policy.cjs'
+      - 'scripts/verify-browser-repeatability.cjs'
+      - 'tests/repeatability-policy.test.cjs'
       - 'block-world.html'
       - 'block-world-3d.html'
       - 'block-world-3d.js'
@@ -137,12 +143,16 @@ jobs:
           npm exec --prefix prime -- playwright install --with-deps chromium webkit
       - name: Compile production 2D engine
         run: node scripts/build-2d-engine.cjs
-      - name: Benchmark Block World mobile browser emulation
-        run: node tests/block-world-browser-performance.cjs
+      - name: Benchmark Block World mobile browser emulation (three independent cycles)
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --test tests/repeatability-policy.test.cjs
+          node scripts/verify-browser-repeatability.cjs block
       - name: Save browser performance measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: block-world-browser-performance
-          path: artifacts/block-world-browser-performance.json
+          path: artifacts/repeatability/block-all/
           if-no-files-found: warn

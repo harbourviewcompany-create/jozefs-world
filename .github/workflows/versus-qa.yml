@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/repeatability-policy.cjs'
+      - 'scripts/verify-browser-repeatability.cjs'
+      - 'tests/repeatability-policy.test.cjs'
       - 'versus-modes-2026.js'
       - 'versus-experience-2026.js'
       - 'tests/versus-modes-2026.test.cjs'
@@ -19,6 +22,9 @@ on:
       - '.github/workflows/versus-qa.yml'
   pull_request:
     paths:
+      - 'scripts/repeatability-policy.cjs'
+      - 'scripts/verify-browser-repeatability.cjs'
+      - 'tests/repeatability-policy.test.cjs'
       - 'versus-modes-2026.js'
       - 'versus-experience-2026.js'
       - 'tests/versus-modes-2026.test.cjs'
@@ -77,16 +83,15 @@ jobs:
           npx playwright install --with-deps ${{ matrix.engine }}
       - name: Dad and Jozef multiplayer, co-op and phone layouts
         env:
-          VERSUS_SCREENSHOTS: qa-shots
-          VERSUS_BROWSERS: ${{ matrix.engine }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          mkdir -p qa-shots
-          node tests/versus-mobile-smoke.cjs
+          node --test tests/repeatability-policy.test.cjs
+          node scripts/verify-browser-repeatability.cjs versus ${{ matrix.engine }}
       - name: Retain portrait and landscape screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: versus-mobile-screenshots-${{ matrix.engine }}
-          path: qa-shots/*.png
+          path: artifacts/repeatability/versus-${{ matrix.engine }}/
           if-no-files-found: ignore
           retention-days: 7
