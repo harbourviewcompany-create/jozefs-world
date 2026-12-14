@@ -374,7 +374,9 @@ function combatDraw(){
  ctx.restore();
 }
 function playerSwitch(){if(['Daddy','Jozef'].includes(localStorage.getItem('jw2d-family-role-v4'))){say('You are playing as '+localStorage.getItem('jw2d-family-role-v4')+' · change player from Menu');return;}if(window.BlockWorld2D?.connected?.()){say('Each device has its own player');return;}active=1-active;focus=null;dirty=true;renderHotbar();queueSave();say('Playing as '+players[active].name);}
-let hotbarLayout='',hotbarSlots=[];
+let hotbarLayout='',hotbarSlots=[],missionHudNode=null,missionHudMarkup=null;
+// Avoid replacing identical HUD text/attributes over a continuously composited canvas.
+const setHudText=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
 function renderHotbar(){
  const bar=$('hotbar');const ids=hotItems.includes(selected)?hotItems:[selected,...hotItems.slice(0,7)];
  const layout=ids.join(',')+':'+creative;
@@ -387,11 +389,11 @@ function renderHotbar(){
   slot.addEventListener('click',()=>{selected=id;focus=null;queueSave();renderHotbar();});
   bar.appendChild(slot);hotbarSlots.push({slot,count,id});
  });}
- for(const {slot,count,id} of hotbarSlots){const chosen=selected===id;slot.className='slot'+(chosen?' selected':'');slot.setAttribute('aria-pressed',String(chosen));if(count){const value=String(players[active].inventory[id]||0);if(count.textContent!==value)count.textContent=value;}}
- $('mode').textContent=creative?'CREATIVE':'SURVIVAL';
- const modeChoice=$('bw-mode-choice');if(modeChoice)modeChoice.value=creative?'creative':'survival';
- const modeDescription=$('bw-mode-description');if(modeDescription)modeDescription.textContent=creative?'Unlimited building materials. Explore and build freely.':'Mine resources, craft supplies and survive environmental hazards.';
- $('health').textContent=players[active].name.toUpperCase()+'  ♥ '+Math.round(players[active].health)+(creative?'  ✦ CREATIVE':'  ● FOOD '+Math.round(players[active].hunger??100))+'   LVL '+(1+Math.floor((goals.wood+goals.build+goals.diamond*4+goals.portal*10)/15));
+ for(const {slot,count,id} of hotbarSlots){const chosen=selected===id,css='slot'+(chosen?' selected':''),pressed=String(chosen);if(slot.className!==css)slot.className=css;if(slot.getAttribute('aria-pressed')!==pressed)slot.setAttribute('aria-pressed',pressed);if(count)setHudText(count,String(players[active].inventory[id]||0));}
+ setHudText($('mode'),creative?'CREATIVE':'SURVIVAL');
+ const modeChoice=$('bw-mode-choice'),modeValue=creative?'creative':'survival';if(modeChoice&&modeChoice.value!==modeValue)modeChoice.value=modeValue;
+ setHudText($('bw-mode-description'),creative?'Unlimited building materials. Explore and build freely.':'Mine resources, craft supplies and survive environmental hazards.');
+ setHudText($('health'),players[active].name.toUpperCase()+'  ♥ '+Math.round(players[active].health)+(creative?'  ✦ CREATIVE':'  ● FOOD '+Math.round(players[active].hunger??100))+'   LVL '+(1+Math.floor((goals.wood+goals.build+goals.diamond*4+goals.portal*10)/15)));
 }
 function ingredientLabel(need){return Object.entries(need).map(([id,n])=>n+' '+names[id]).join(', ');}
 function renderCrafting(){
@@ -609,9 +611,12 @@ function travelToForest(){
 }
 function questHud(){
  const q=$('bw-mission');if(!q)return;
- if(questStage>=Q.length){q.innerHTML='<strong>★ OUR WORLD IS UNLOCKED</strong><small>Five missions completed. Keep exploring and creating.</small>';return;}
- const m=Q[questStage],n=Math.min(goals[m[2]]||0,m[3]);
- q.innerHTML='<strong>MISSION '+(questStage+1)+'/5 · '+m[0]+'</strong><small>'+m[1]+'</small><div class="progress"><i style="width:'+(n/m[3]*100)+'%"></i></div><small>'+n+' / '+m[3]+' · '+zoneNames[biome(Math.floor(players[active].x/TILE))]+'</small>';
+ let markup;
+ if(questStage>=Q.length)markup='<strong>★ OUR WORLD IS UNLOCKED</strong><small>Five missions completed. Keep exploring and creating.</small>';
+ else{const m=Q[questStage],n=Math.min(goals[m[2]]||0,m[3]);
+ markup='<strong>MISSION '+(questStage+1)+'/5 · '+m[0]+'</strong><small>'+m[1]+'</small><div class="progress"><i style="width:'+(n/m[3]*100)+'%"></i></div><small>'+n+' / '+m[3]+' · '+zoneNames[biome(Math.floor(players[active].x/TILE))]+'</small>';}
+ if(q===missionHudNode&&markup===missionHudMarkup)return;
+ q.innerHTML=markup;missionHudNode=q;missionHudMarkup=markup;
 }
 function gain(field,n=1){
  goals[field]=(goals[field]||0)+n;

@@ -40,6 +40,8 @@ on:
       - 'block-world-premium-forest.css'
       - 'tests/block-world-coop-smoke.cjs'
       - 'tests/block-world-browser-performance.cjs'
+      - 'tests/block-world-render-lifecycle.test.cjs'
+      - 'tests/webkit-renderer-forensics.cjs'
       - 'block-world.css'
       - 'tests/block-world-smoke.cjs'
       - '.github/workflows/block-world-smoke.yml'
@@ -82,6 +84,8 @@ on:
       - 'block-world-premium-forest.css'
       - 'tests/block-world-coop-smoke.cjs'
       - 'tests/block-world-browser-performance.cjs'
+      - 'tests/block-world-render-lifecycle.test.cjs'
+      - 'tests/webkit-renderer-forensics.cjs'
       - 'block-world.css'
       - 'tests/block-world-smoke.cjs'
       - '.github/workflows/block-world-smoke.yml'
@@ -112,6 +116,7 @@ jobs:
       - name: Validate Block World
         run: |
           node --test tests/block-world-cloud*.test.cjs tests/block-world-construction.test.cjs tests/block-world-settlement.test.mjs
+          node --test tests/block-world-render-lifecycle.test.cjs
           node tests/block-world-smoke.cjs
           node tests/block-world-coop-smoke.cjs
           node tests/block-world-3d-smoke.cjs
@@ -156,3 +161,39 @@ jobs:
           name: block-world-browser-performance
           path: artifacts/repeatability/block-all/
           if-no-files-found: warn
+
+  webkit-forensics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned WebKit and compile candidate
+        run: |
+          npm ci --prefix prime --no-audit --no-fund
+          npm exec --prefix prime -- playwright install --with-deps webkit
+          node scripts/build-2d-engine.cjs
+      - name: Interleaved native renderer differential experiment
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          JW_FORENSIC_BASELINE: bc045a489db0bdb24e2f47441e8e5b97c7b13a20
+          DEBUG: pw:browser
+        run: |
+          mkdir -p artifacts/webkit-forensics
+          set -o pipefail
+          node tests/webkit-renderer-forensics.cjs 2>&1 | tee artifacts/webkit-forensics/native-browser.log
+      - name: Retain renderer investigation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-renderer-forensics
+          path: artifacts/webkit-forensics/
+          if-no-files-found: warn
+          retention-days: 7
