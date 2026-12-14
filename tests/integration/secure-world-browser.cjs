@@ -176,9 +176,13 @@ const server=http.createServer((req,res)=>{
     w.world[p.y-1][p.x]=5;w.world[p.y-1][p.x-1]=50;
     if(!g.useWorld(w))throw Error('Village garden fixture failed');BlockWorldCoop.relayOnline();
    });
-   await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.tier===2&&BlockWorld2D.getSettlement()?.garden,null,{timeout:20000});
+   await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getSettlement()?.economy.tier===2&&BlockWorld2D.getSettlement()?.garden,null,{timeout:20000});
+   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.connected()),true,'guest readiness must imply host readiness after fixture');
    await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('recruit-gardener'));
-   await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.gardener?.enabled===true,null,{timeout:20000});
+   try{await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.gardener?.enabled===true,null,{timeout:20000});}catch(error){
+    const snapshot=page=>page.evaluate(()=>{const g=BlockWorld2D,s=g.getSettlement(),p=g.getState().players[1];return {connected:g.connected(),role:BlockWorldCoop.role(),tier:s?.economy?.tier,garden:s?.garden,available:s?.available,stock:s?.stock,gardener:s?.economy?.gardener,guestPosition:{x:p.x,y:p.y},site:s?.site};});
+    console.error('Synthetic gardener failure state:',JSON.stringify({host:await snapshot(daddy.page),guest:await snapshot(jozef.page)}));throw error;
+   }
    await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.gardener?.enabled===true,null,{timeout:20000});
    await jozef.page.waitForTimeout(250);
    await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('saw'));
@@ -198,7 +202,8 @@ const server=http.createServer((req,res)=>{
     w.world[p.y-1][p.x+2]=50;w.world[p.y-1][p.x-4]=4;
     w.players[1].x=(p.x-3)*40;w.players[1].y=(p.y-1)*40;
     if(!g.useWorld(w))throw Error('Timber route fixture failed');BlockWorldCoop.relayOnline();return {x:p.x-4,y:p.y-1};});
-   await jozef.page.waitForFunction(t=>BlockWorld2D.getWorld().world[t.y][t.x]===4,timber);
+   await jozef.page.waitForFunction(t=>BlockWorld2D.connected()&&BlockWorld2D.getWorld().world[t.y][t.x]===4,timber);
+   assert.equal(await daddy.page.evaluate(()=>BlockWorld2D.connected()),true,'guest readiness must imply host readiness after timber fixture');
    await jozef.page.evaluate(()=>BlockWorld2D.requestCampWork('recruit-logger'));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.enabled===true);
    await jozef.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.logger?.enabled===true);

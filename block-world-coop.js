@@ -35,6 +35,8 @@ let lastPong=0,hbNonce=0,hbSent=0;
 let lastInput={left:false,right:false,jump:false},remoteInputAt=0;
 let inputAt=0,stateAt=0,snapshotAt=0,lastRealm=-1,editCount=0;
 let lastActionAt=0,lastGiveAt=0,lastRegroupAt=[-15000,-15000],lastResync=0;
+// Secure relay delivery is asynchronous; the guest must see the host's acknowledgement.
+let hostStamp=0,guestStamp=0,handshakeAt=0,handshakeResyncAt=0;
 
 const cfg=window.BLOCK_WORLD_NETWORK||{};
 const ep=cfg.peerServer||{host:'0.peerjs.com',port:443,path:'/',secure:true};
@@ -101,10 +103,20 @@ function validState(s){return s&&Array.isArray(s.players)&&s.players.length===2&
 function fullWorld(){
  try{
   const w=g.getWorld();
-  send({t:'world',w,stamp:Date.now()});
+  const stamp=secureOnly?(hostStamp=Math.max(Date.now(),hostStamp+1)):Date.now();
+  send({t:'world',w,stamp});
   lastRealm=w.realmIndex;snapshotAt=performance.now();
  }catch(_){}
 }
+
+function guestReady(){
+  ready=true;retryCount=0;clearTimeout(joinTimer);clearTimeout(retryTimer);
+  loader(false);status('Connected as '+(myIndex()===0?'Daddy':'Jozef')+'!');
+  if($('btn-switch'))$('btn-switch').style.display='none';
+  ['reset','save'].forEach(id=>{if($(id))$(id).disabled=true;});
+  if($('partner-tools'))$('partner-tools').hidden=false;hide();
+}
+function acknowledgeWorld(){handshakeAt=performance.now();send({t:'ready',stamp:guestStamp});}
 
 function onMsg(m){
  if(!m||typeof m!=='object'||Array.isArray(m)||typeof m.t!=='string'||m.t.length>32)return;
@@ -112,17 +124,25 @@ function onMsg(m){
  if(m.t==='heartbeat-ack'){if(m.nonce===hbNonce)lastPong=performance.now();return;}
  if(m.t==='world'&&role==='guest'){
   if(!validWorld(m.w)){status('Bad world data. Try again.');return;}
+  if(secureOnly){
+   if(!Number.isSafeInteger(m.stamp)||m.stamp<=0||m.stamp<guestStamp)return;
+   if(m.stamp===guestStamp){acknowledgeWorld();return;}
+   ready=false;
+  }
   try{if(g.useWorld(m.w)===false){status('World could not be restored. Retrying.');return;}}catch(_){status('World could not be restored. Retrying.');return;}
-  g.role(myIndex());ready=true;retryCount=0;lastRealm=m.w.realmIndex;
-  clearTimeout(joinTimer);clearTimeout(retryTimer);
-  send({t:'ready'});loader(false);status('Connected as '+(myIndex()===0?'Daddy':'Jozef')+'!');
-  if($('btn-switch'))$('btn-switch').style.display='none';
-  ['reset','save'].forEach(id=>{if($(id))$(id).disabled=true;});
-  if($('partner-tools'))$('partner-tools').hidden=false;hide();
+  g.role(myIndex());lastRealm=m.w.realmIndex;
+  if(secureOnly){guestStamp=m.stamp;handshakeResyncAt=performance.now();status('Waiting for partner to confirm…',true);acknowledgeWorld();}
+  else{send({t:'ready'});guestReady();}
+  return;
+ }
+ if(m.t==='ready-ack'&&secureOnly&&role==='guest'){
+  if(!ready&&guestStamp>0&&m.stamp===guestStamp)guestReady();
   return;
  }
  if(m.t==='ready'&&role==='host'){
+  if(secureOnly&&(!hostStamp||m.stamp!==hostStamp))return;
   ready=true;g.role(myIndex());status(otherName()+' joined your world!');
+  if(secureOnly)send({t:'ready-ack',stamp:hostStamp});
   if($('btn-switch'))$('btn-switch').style.display='none';
   if($('partner-tools'))$('partner-tools').hidden=false;hide();
   return;
@@ -221,7 +241,7 @@ function leave(opts={}){
  clearTimeout(joinTimer);clearTimeout(retryTimer);clearTimeout(hbTimer);
  const wasGuest=role==='guest';
  destroyPeer();
- ready=false;role='solo';retryCount=0;lastRealm=-1;
+ ready=false;role='solo';retryCount=0;lastRealm=-1;guestStamp=0;handshakeAt=0;handshakeResyncAt=0;
  g.remoteInput={left:false,right:false,jump:false};
  if($('coop-share'))$('coop-share').disabled=true;
  if($('coop-disconnect'))$('coop-disconnect').disabled=true;
@@ -356,8 +376,14 @@ function join(isRetry){
 }
 
 function tick(){
- if(!g.connected())return;
  const now=performance.now();
+ if(secureOnly&&role==='guest'&&!ready&&connected()){
+  // Retry acknowledgements idempotently; request a fresh snapshot if the handshake stalls.
+  if(now-handshakeResyncAt>=5000){handshakeResyncAt=now;send({t:'resync'});}
+  else if(guestStamp&&now-handshakeAt>=500)acknowledgeWorld();
+  return;
+ }
+ if(!g.connected())return;
  if(role==='guest'&&now-inputAt>50){
   inputAt=now;
   const input=g.input?.()||{};
@@ -409,13 +435,13 @@ status('Daddy starts the room. Jozef taps the green button. Same game, two phone
 
 function relayMessage(m){
  if(role==='solo'||conn?.open)return;
- if(m?.t==='world'&&role==='guest')ready=false;
+ if(!secureOnly&&m?.t==='world'&&role==='guest')ready=false;
  onMsg(m);
 }
 function relayOnline(){
  if(!window.BlockWorldRelay?.connected?.()||conn?.open)return;
  if(role==='host'){ready=false;g.role(myIndex());fullWorld();status('Shared world ready · playing as '+playerName());}
- if(role==='guest'){ready=false;send({t:'resync'});status('Joining '+otherName()+' through family relay…');}
+ if(role==='guest'){ready=false;guestStamp=0;handshakeAt=handshakeResyncAt=performance.now();send({t:'resync'});status('Joining '+otherName()+' through family relay…');}
 }
 function automaticHost(){
  if(role==='host')return;

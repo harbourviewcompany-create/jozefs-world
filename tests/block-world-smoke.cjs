@@ -14,6 +14,49 @@ assert.ok(js,'Block World script must exist');
 new vm.Script(js,{filename:'block-world.html'});
 new vm.Script(art,{filename:'block-world-art.js'});
 new vm.Script(mobileUi,{filename:'block-world-ui.js'});
+function verifySecureRelayReadiness(source,check){
+ const messages=[];let clock=1000,applied=0,restores=0;
+ function peer(name,secure=true){
+  const el={classList:{toggle(){},add(){},remove(){}},style:{},addEventListener(){}};
+  const game={role(){},getWorld(){return {w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[0,1].map(()=>({x:40,y:40,health:10,facing:1,inventory:{}})),realmIndex:0}},useWorld(){restores++;return true},campWork(){applied++;return true},setStatus(){}};
+  const window={JWSecureOnly:secure,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>messages.push({from:name,m})},addEventListener(){}};
+  const storage={getItem:()=>name,setItem(){},removeItem(){}},document={getElementById:()=>el,addEventListener(){}};
+  let tick;new Function('window','document','localStorage','sessionStorage','location','performance','setInterval','clearInterval','setTimeout','clearTimeout',source)(window,document,storage,storage,{hash:''},{now:()=>clock},fn=>{tick=fn;return 1;},()=>{},()=>1,()=>{});
+  return {game,coop:window.BlockWorldCoop,tick:()=>tick()};
+ }
+ function take(from,type){const index=messages.findIndex(x=>x.from===from&&x.m.t===type);check(index>=0,'expected '+from+' '+type);return messages.splice(index,1)[0].m;}
+ const host=peer('Daddy'),guest=peer('Jozef');
+ host.coop.automaticHost();guest.coop.automaticJoin();
+ const world=take('Daddy','world');guest.coop.relayMessage(world);
+ check(!guest.game.connected(),'guest cannot report ready before host acknowledgment');
+ check(!host.game.connected(),'host still awaits guest readiness');
+ guest.game.requestCampWork('recruit-gardener');
+ check(!messages.some(x=>x.m.t==='camp-work'),'no command emitted during pending handshake');
+ const ready=take('Jozef','ready');host.coop.relayMessage(ready);
+ const ack=take('Daddy','ready-ack');
+ check(host.game.connected()&&!guest.game.connected(),'host ready but guest awaiting confirmation');
+ guest.coop.relayMessage({...ack,stamp:ack.stamp-1});
+ check(!guest.game.connected(),'stale acknowledgement ignored');
+ // Drop the real acknowledgement. The guest retries, and the host re-acknowledges.
+ clock+=600;guest.tick();host.coop.relayMessage(take('Jozef','ready'));guest.coop.relayMessage(take('Daddy','ready-ack'));
+ check(guest.game.connected()&&host.game.connected(),'lost acknowledgement recovered');
+ guest.game.requestCampWork('recruit-gardener');host.coop.relayMessage(take('Jozef','camp-work'));
+ check(applied===1,'one accepted recruitment after handshake');
+ host.coop.relayOnline();const next=take('Daddy','world');guest.coop.relayMessage(next);
+ check(!guest.game.connected()&&!host.game.connected(),'resnapshot requires confirmation');
+ guest.coop.relayMessage(ack);host.coop.relayMessage(ready);
+ check(!guest.game.connected()&&!host.game.connected(),'old ready and ack cannot complete new handshake');
+ guest.coop.relayMessage(world);check(restores===2,'old snapshot did not replace latest');
+ host.coop.relayMessage(take('Jozef','ready'));guest.coop.relayMessage(take('Daddy','ready-ack'));
+ check(guest.game.connected()&&host.game.connected(),'second snapshot handshake works');
+ clock+=300;guest.game.requestCampWork('recruit-gardener');host.coop.relayMessage(take('Jozef','camp-work'));check(applied===2,'post-resync command accepted');
+ // Legacy path must keep its existing ready wire format.
+ messages.length=0;const legacyHost=peer('Daddy',false),legacyGuest=peer('Jozef',false);
+ legacyHost.coop.automaticHost();legacyGuest.coop.automaticJoin();legacyGuest.coop.relayMessage(take('Daddy','world'));
+ check(legacyGuest.game.connected(),'legacy guest retains existing readiness');const legacyReady=take('Jozef','ready');check(legacyReady.stamp===undefined,'legacy ready unchanged');legacyHost.coop.relayMessage(legacyReady);check(legacyHost.game.connected(),'legacy host ready');
+}
+verifySecureRelayReadiness(fs.readFileSync(require('node:path').join(__dirname,'..','block-world-coop.js'),'utf8'),assert.ok);
+console.log('Secure relay confirmed readiness, retry and resnapshot regression PASS');
 assert.match(html,/block-world-art-engine\.js/,'live game loads compiled enhanced art');
 assert.match(html,/block-world-ui\.js/,'live game loads functional HUD controls');
 assert.match(html,/block-world-premium-forest\.css/,'live game loads final forest mobile styling');
