@@ -194,6 +194,8 @@ let cached=scenicArt.renderStats();scenicArt.drawTerrainLayer(layerCtx,tiles,lay
 assert.equal(scenicArt.renderStats().chunkPaints,cached.chunkPaints,'unchanged terrain reuses chunks');
 tiles[4][7]=0;cached=scenicArt.renderStats();scenicArt.drawTerrainLayer(layerCtx,tiles,layer);
 assert.equal(scenicArt.renderStats().chunkPaints,cached.chunkPaints+2,'boundary edit invalidates both affected chunks');
+const beforeReverse=scenicArt.renderStats().chunkPaints;tiles[4][7]=3;scenicArt.drawTerrainLayer(layerCtx,tiles,layer);assert.equal(scenicArt.renderStats().chunkPaints,beforeReverse+2,'reversing a border edit refreshes both chunks');
+const copyTiles=tiles.map(row=>row.slice());copyTiles[4][7]=62;const beforeCopy=scenicArt.renderStats().chunkPaints;scenicArt.drawTerrainLayer(layerCtx,copyTiles,layer);assert.equal(scenicArt.renderStats().chunkPaints,beforeCopy+2,'replacement world refreshes affected chunks');
 const large=Array.from({length:64},()=>Array(64).fill(2));scenicArt.drawTerrainLayer(layerCtx,large,{...layer,ex:64,ey:64});
 assert.ok(scenicArt.renderStats().terrainChunkSlots<=24,'bounded terrain canvas pool');
 assert.equal(first.storage.get('jozefs-block-visual-quality-v1'),'balanced','graphics preference persists separately from world saves');

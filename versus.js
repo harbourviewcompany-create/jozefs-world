@@ -11,15 +11,17 @@
   if(!rules)return;
   const balanced=/AppleWebKit/.test(navigator.userAgent||'')&&!/Chrome|Chromium|Edg/.test(navigator.userAgent||'')||Math.min(window.innerWidth||720,window.innerHeight||420)<500;
   const dpr = Math.min(devicePixelRatio || 1, balanced?1:2);
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  ctx.scale(dpr, dpr);
+  // fitCamera owns the backing buffer; avoid a throwaway landscape surface.
+  // Cap balanced presentation pixels, independently of 60 Hz physics.
+  const backingDpr=(width,height)=>balanced?Math.min(dpr,Math.sqrt(240000/(width*height))):dpr;
+  let cameraDpr=dpr;
   let portrait=false,cameraFlipped=false,cameraYReady=false,cameraPhase='',screenScale=1,screenX=0,screenY=0,cameraW=0,cameraH=0;
   function fitCamera(){
     const next=window.innerHeight>window.innerWidth;
     cameraFlipped=next&&(room.together||room.who==='Jozef');
     const width=Math.max(1,Math.round(canvas.clientWidth||canvas.parentElement?.clientWidth||(next?420:720)));
     const height=Math.max(1,Math.round(canvas.clientHeight||canvas.parentElement?.clientHeight||(next?720:420)));
-    if(next!==portrait||width!==cameraW||height!==cameraH){portrait=next;cameraW=width;cameraH=height;canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}
+    if(next!==portrait||width!==cameraW||height!==cameraH){portrait=next;cameraW=width;cameraH=height;cameraDpr=backingDpr(width,height);const bw=Math.max(1,Math.floor(width*cameraDpr)),bh=Math.max(1,Math.floor(height*cameraDpr));if(canvas.width!==bw)canvas.width=bw;if(canvas.height!==bh)canvas.height=bh;}
     // Avoid repeatedly invalidating layout style while reading the portrait HUD geometry.
     for(const [property,value] of [['width','100%'],['height','100%'],['maxHeight','none'],['aspectRatio','auto'],['objectFit','fill']])if(canvas.style[property]!==value)canvas.style[property]=value;
     const vw=portrait?H:W,vh=portrait?W:H;
@@ -63,7 +65,7 @@
       cameraPhase=room.phase;
       cameraYReady=true;
     }else if(portrait){cameraYReady=false;cameraPhase='';}
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.setTransform(cameraDpr,0,0,cameraDpr,0,0);
     if(portrait){
       if(cameraFlipped){ctx.translate(screenX,screenY+W*screenScale);ctx.scale(screenScale,screenScale);ctx.rotate(-Math.PI/2);}
       else {ctx.translate(screenX+H*screenScale,screenY);ctx.scale(screenScale,screenScale);ctx.rotate(Math.PI/2);}
@@ -357,13 +359,17 @@
   function buildStadium(){window.JozefVersusVisual.stadium(paint,W,H,balanced);}
     buildStadium();
   function pitch(){ctx.drawImage(stadium,0,0,W,H);}
+  let kitColor='#60c5ff',kitChecked=-Infinity;
   function jozefKit() {
+    const now=performance.now();if(now-kitChecked<500)return kitColor;
+    kitChecked=now;
     try {
       const saved = JSON.parse(localStorage.getItem('jozefs-world-sports-v1') || '{}');
       const team = saved.soccer && saved.soccer.team;
       const colors = { 'Atlético Ottawa': '#e10600', 'Inter Miami CF': '#f7b5cd', Arsenal: '#ef0107', Liverpool: '#c8102e', 'Manchester City': '#6cabdd', Chelsea: '#034694', Barcelona: '#a50044', 'Real Madrid': '#f5f5f5' };
-      return colors[team] || '#60c5ff';
-    } catch { return '#60c5ff'; }
+      kitColor=colors[team] || '#60c5ff';
+    } catch { kitColor='#60c5ff'; }
+    return kitColor;
   }
   function player(p,color,name){
     const shot=state.lastShot,active=shot&&shot.age<13&&shot.who===name;
@@ -1278,10 +1284,11 @@
           const ownTurn=state.penalty?.active===room.who;
           $('versus-kick').disabled=!ownTurn||!localActive||!room.remoteActive;
           const penText=$('versus-tip');
-          if(penText)penText.textContent=ownTurn?'YOUR SHOT · AIM THEN HOLD SHOOT':'DEFEND · AIM THE KEEPER';
+          const instruction=ownTurn?'YOUR SHOT · AIM THEN HOLD SHOOT':'DEFEND · AIM THE KEEPER';
+          if(penText&&penText.textContent!==instruction)penText.textContent=instruction;
         }
         const remain=Math.max(0,Math.ceil((nextLocalSprint-now)/1000));
-        if ($('versus-sprint')) { $('versus-sprint').disabled=room.phase!=='playing'||!localActive||!room.remoteActive||room.mode==='penalties'||remain>0; $('versus-sprint').textContent=remain?'SPRINT '+remain+'s':'SPRINT'; }
+        const sprint=$('versus-sprint');if(sprint){const disabled=room.phase!=='playing'||!localActive||!room.remoteActive||room.mode==='penalties'||remain>0,label=remain?'SPRINT '+remain+'s':'SPRINT';if(sprint.disabled!==disabled)sprint.disabled=disabled;if(sprint.textContent!==label)sprint.textContent=label;}
         const seconds=Math.ceil(state.matchLeft),clockText=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
         for(const [id,value] of [['versus-score-dad',String(state.score.dad)],['versus-score-jozef',String(state.score.jozef)],['versus-clock',clockText]]){const el=$(id);if(el.textContent!==value)el.textContent=value;}uiTime=now;}
     }else accumulator=0;
