@@ -62,10 +62,15 @@ async function sample(variant,viewport,cycle){
    for(let transition=0;transition<2;transition++){
     phase='transition-'+transition; snapshots.push({transition,edge:'before',os:osEvidence()});
     if(variant==='candidate-audio-reload'){
-     const actions=page.locator('#bw-actions');if(await actions.evaluate(el=>el.classList.contains('closed')))await actions.locator('button').first().click({timeout:5000});
-     const sound=actions.getByRole('button',{name:'SOUND OFF',exact:true});
-     if(await sound.count())await sound.click({timeout:5000});
-     assert.equal(await actions.getByRole('button',{name:'SOUND ON',exact:true}).count(),1,'game sound not enabled');
+     // The current HUD moves adventure controls into toolbar-extra and hides
+     // the legacy world-menu toggle. Use the real consolidated menu.
+     const toolbar=page.locator('#toolbar-extra');
+     if(await toolbar.evaluate(el=>el.hidden))await page.locator('#menu-toggle').click({timeout:5000});
+     const sound=page.locator('#bw-actions button').filter({hasText:/^SOUND (OFF|ON)$/});
+     await sound.waitFor({state:'visible',timeout:5000});
+     if((await sound.textContent()).trim()==='SOUND OFF')await sound.click({timeout:5000});
+     // The menu closes after a click; verify DOM state, not accessibility visibility.
+     assert.equal((await sound.textContent()).trim(),'SOUND ON','game sound not enabled');
      events.push({event:'game-sound-enabled',transition});
     }
     if(variant==='candidate-offline-only'){
