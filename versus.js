@@ -10,6 +10,8 @@
   const rules=window.JozefVersusRules;
   if(!rules)return;
   const balanced=/AppleWebKit/.test(navigator.userAgent||'')&&!/Chrome|Chromium|Edg/.test(navigator.userAgent||'')||Math.min(window.innerWidth||720,window.innerHeight||420)<500;
+  // Preserve the full-resolution cinematic presentation; avoid live HUD backdrop capture only in balanced mode.
+  $('versus').classList.toggle('versus-balanced',balanced);
   const dpr = Math.min(devicePixelRatio || 1, balanced?1:2);
   // fitCamera owns the backing buffer; avoid a throwaway landscape surface.
   // Cap balanced presentation pixels, independently of 60 Hz physics.
@@ -240,11 +242,15 @@
   let shake = 0;
 
   let soundContext=null;
+  function releaseVersusAudio(){
+    const ctx=soundContext;soundContext=null;
+    if(ctx&&ctx.state!=='closed')try{ctx.close().catch(()=>{});}catch(_){}
+  }
   function tone(freqs, type) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     try { if (localStorage.getItem('jozefs-world-voice-alerts') === 'off') return; } catch { /* play */ }
-    try { if(!soundContext)soundContext=new AudioCtx(); } catch { return; }
+    try { if(!soundContext||soundContext.state==='closed')soundContext=new AudioCtx(); } catch { return; }
     const ctx=soundContext;
     if(ctx.state==='suspended'){ctx.resume().catch(()=>{});return;}
     if(ctx.state!=='running')return;
@@ -1222,6 +1228,7 @@
     lastPacket=performance.now();activity();
     if(!document.hidden&&room.reconnecting&&!room.host&&!room.conn)attemptResume();
   });
+  window.addEventListener('pagehide',()=>{window.speechSynthesis?.cancel();releaseVersusAudio();});
   window.addEventListener('pageshow',()=>{lastPacket=performance.now();activity();});
   window.addEventListener('blur',stopInput);
   new MutationObserver(activity).observe($('versus'),{attributes:true,attributeFilter:['class']});
