@@ -4,6 +4,7 @@
 const {chromium,webkit}=require('../prime/node_modules/playwright');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
+const {nativeEvidence}=require('./native-renderer-evidence.cjs');
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
 const server=http.createServer((req,res)=>{
  const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -13,10 +14,12 @@ const server=http.createServer((req,res)=>{
 });
 const percentile=(values,p)=>values[Math.min(values.length-1,Math.floor((values.length-1)*p))];
 async function sample(engine,viewport){
- const browser=await engine.launch();let phase='new-page';const diagnostics=[];
+ const browser=await engine.launch();let phase='new-page',crashed=false;const diagnostics=[],nativeSamples=[];
+ const capture=(event,failure=false)=>nativeSamples.push({event,phase,at:Date.now(),...nativeEvidence({failure})});
+ capture('launch');
  try{
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
-  page.on('crash',()=>console.error('Renderer crashed: '+engine.name()+' '+viewport.width+' during '+phase));
+  page.on('crash',()=>{crashed=true;capture('crash',true);console.error('Renderer crashed: '+engine.name()+' '+viewport.width+' during '+phase);});
   page.on('console',m=>{if(['error','warning'].includes(m.type())&&diagnostics.length<20)diagnostics.push(m.text().slice(0,300));});
   page.on('close',()=>console.log('Browser page closed: '+engine.name()+' '+viewport.width));
   await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:'+server.address().port?route.continue():route.abort());
@@ -29,8 +32,8 @@ async function sample(engine,viewport){
   const startupMs=Date.now()-start;
   phase='settling';await page.waitForTimeout(2500); // allow the automatic quality profile to settle
   await page.evaluate(()=>window.BlockWorld2D.resetRenderMetrics());
-  phase='sampling';await page.waitForTimeout(4500);
-  phase='measurement';const data=await page.evaluate(()=>{
+  phase='sampling';capture('sample-start');await page.waitForTimeout(4500);
+  phase='measurement';capture('measurement-start');const data=await page.evaluate(()=>{
    const metrics=window.BlockWorld2D.renderMetrics();const t=metrics.frames;
    const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0).sort((a,b)=>a-b);
    return {deltas,quality:metrics.quality,dpr:metrics.dpr,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
@@ -47,13 +50,14 @@ async function sample(engine,viewport){
    frameSamples:data.deltas.length,medianFrameMs:p50===null?null:+p50.toFixed(2),
    p95FrameMs:p95===null?null:+p95.toFixed(2),estimatedMedianFps:p50===null?null:+(1000/p50).toFixed(1),
    estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,canvasCount:data.canvasCount,art:data.art,meets30FpsTarget:enoughFrames&&p95<=1000/30,
-   horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors,diagnostics};
+   horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),visibility:data.visibility,health:data.health,status:enoughFrames?'measured':'insufficient-samples',errors,diagnostics,nativeSamples};
   assert.ok(result.horizontalOverflowPx<=1,'mobile viewport overflow');
   if(!enoughFrames)console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
   console.log(JSON.stringify(result));
   await page.close();
+  if(crashed)throw Error('Page crashed after measurement');
   return result;
- }catch(error){console.error(JSON.stringify({engine:engine.name(),viewport,phase,diagnostics}));throw error;}finally{await browser.close()}
+ }catch(error){capture('failure',true);error.nativeSamples=nativeSamples;console.error(JSON.stringify({engine:engine.name(),viewport,phase,diagnostics,nativeSamples}));throw error;}finally{await browser.close()}
 }
 (async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -65,7 +69,7 @@ async function sample(engine,viewport){
     try{result=await sample(engine,viewport);}
     catch(error){
      if(!/Target page, context or browser has been closed|Page crashed/i.test(String(error)))throw error;
-     result={engine:engine.name(),viewport,status:'browser-crash',error:String(error),meets30FpsTarget:false};
+     result={engine:engine.name(),viewport,status:'browser-crash',error:String(error),meets30FpsTarget:false,nativeSamples:error.nativeSamples??[]};
      console.error(JSON.stringify(result));
     }
     result.attempt=attempt;

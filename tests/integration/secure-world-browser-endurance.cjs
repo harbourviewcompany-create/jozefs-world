@@ -3,13 +3,7 @@
 // Synthetic initial resources only, all subsequent terrain changes use game actions.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {performance}=require('node:perf_hooks');
-const {execFileSync}=require('node:child_process');
-// Native process evidence is available even when the page cannot evaluate JavaScript.
-function nativeEvidence(){
- const read=p=>{try{return fs.readFileSync(p,'utf8').trim().slice(0,2048)}catch{return null}};
- let processes=[];try{processes=execFileSync('ps',['-eo','pid,ppid,rss,comm'],{encoding:'utf8',timeout:1000}).split('\n').filter(l=>/WebKit|WPEWebProcess|MiniBrowser|GPUProcess|NetworkProcess|chrome|chromium/i.test(l)).slice(0,80)}catch{}
- return {processes,memoryCurrent:read('/sys/fs/cgroup/memory.current'),memoryEvents:read('/sys/fs/cgroup/memory.events')};
-}
+const {nativeEvidence}=require('../native-renderer-evidence.cjs');
 const MODES=['normal','before-save','after-save','latency','guest-offline','guest-reload'];
 const CYCLES=30,MIN_MS=300000,FRAME_BUDGET=1000/30;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -31,11 +25,12 @@ async function runBrowserEndurance({engineName,importMode='dynamic',daddy,jozef,
  fs.mkdirSync(out,{recursive:true});
  let initialRevision=null,start=performance.now(),finalRevision=null,phase='setup',currentCycle=null;
  const navigation=[],nativeSamples=[];let navigationActive=false;
- const captureNative=event=>nativeSamples.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...nativeEvidence()});
+ const captureNative=event=>nativeSamples.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...nativeEvidence({failure:event==='failure'||event.startsWith('renderer-crash')})});
  const record=(event,detail={})=>{if(navigation.length>=400)navigation.shift();navigation.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...detail});};
  const safePath=url=>{try{return new URL(url).pathname;}catch{return '[invalid]';}};
  for(const event of ['request','requestfinished','requestfailed'])jozef.page.on(event,request=>{if(navigationActive)record(event,{path:safePath(request.url()),resource:request.resourceType(),...(event==='requestfailed'?{failure:request.failure()?.errorText?.slice(0,160)}:{})});});
- for(const event of ['domcontentloaded','load','crash','close'])jozef.page.on(event,()=>record(event));
+ for(const event of ['domcontentloaded','load','close'])jozef.page.on(event,()=>record(event));
+ for(const [role,page] of [['Daddy',daddy.page],['Jozef',jozef.page]])page.on('crash',()=>{record('crash',{role});captureNative('renderer-crash-'+role);});
  // Fixed diagnostic markers only; never record auth keys, request bodies or headers.
  const bootstrapMarkers=new Set(['JW_BOOTSTRAP:import-start','JW_BOOTSTRAP:import-complete','JW_BOOTSTRAP:instance-created','JW_BOOTSTRAP:session-start-complete','JW_BOOTSTRAP:static-module-ready']);
  jozef.page.on('console',message=>{const marker=message.text();if(navigationActive&&bootstrapMarkers.has(marker)){record('bootstrap-marker',{marker});captureNative(marker);}});
