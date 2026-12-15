@@ -18,7 +18,7 @@ function verifySecureRelayReadiness(source,check){
  const messages=[];let clock=1000,applied=0,restores=0;
  function peer(name,secure=true){
   const el={classList:{toggle(){},add(){},remove(){}},style:{},addEventListener(){}};
-  const game={role(){},getWorld(){return {w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[0,1].map(()=>({x:40,y:40,health:10,facing:1,inventory:{}})),realmIndex:0}},useWorld(){restores++;return true},campWork(){applied++;return true},setStatus(){}};
+  const game={role(){},getWorld(){return {w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[0,1].map(()=>({x:40,y:40,health:10,facing:1,inventory:{}})),realmIndex:0}},useWorld(){restores++;return true},campWork(){applied++;return true},depotTransfer(){return true},setStatus(){}};
   const window={JWSecureOnly:secure,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>messages.push({from:name,m})},addEventListener(){}};
   const storage={getItem:()=>name,setItem(){},removeItem(){}},document={getElementById:()=>el,addEventListener(){}};
   let tick;new Function('window','document','localStorage','sessionStorage','location','performance','setInterval','clearInterval','setTimeout','clearTimeout',source)(window,document,storage,storage,{hash:''},{now:()=>clock},fn=>{tick=fn;return 1;},()=>{},()=>1,()=>{});
@@ -40,8 +40,12 @@ function verifySecureRelayReadiness(source,check){
  // Drop the real acknowledgement. The guest retries, and the host re-acknowledges.
  clock+=600;guest.tick();host.coop.relayMessage(take('Jozef','ready'));guest.coop.relayMessage(take('Daddy','ready-ack'));
  check(guest.game.connected()&&host.game.connected(),'lost acknowledgement recovered');
- guest.game.requestCampWork('recruit-gardener');host.coop.relayMessage(take('Jozef','camp-work'));
- check(applied===1,'one accepted recruitment after handshake');
+ guest.game.requestDepot(7,'withdraw',1);host.coop.relayMessage(take('Jozef','depot'));
+ guest.game.requestCampWork('recruit-gardener');const recruitment=take('Jozef','camp-work');host.coop.relayMessage(recruitment);
+ check(applied===1,'recruitment accepted immediately after unrelated depot action');
+ host.coop.relayMessage(recruitment);check(applied===1,'duplicate recruitment rejected');
+ guest.game.requestCampWork('saw');host.coop.relayMessage(take('Jozef','camp-work'));check(applied===2,'distinct workshop command accepted without shared cooldown');
+ guest.game.requestCampWork('saw');host.coop.relayMessage(take('Jozef','camp-work'));check(applied===2,'same kind throttled');
  host.coop.relayOnline();const next=take('Daddy','world');guest.coop.relayMessage(next);
  check(!guest.game.connected()&&!host.game.connected(),'resnapshot requires confirmation');
  guest.coop.relayMessage(ack);host.coop.relayMessage(ready);
@@ -49,7 +53,8 @@ function verifySecureRelayReadiness(source,check){
  guest.coop.relayMessage(world);check(restores===2,'old snapshot did not replace latest');
  host.coop.relayMessage(take('Jozef','ready'));guest.coop.relayMessage(take('Daddy','ready-ack'));
  check(guest.game.connected()&&host.game.connected(),'second snapshot handshake works');
- clock+=300;guest.game.requestCampWork('recruit-gardener');host.coop.relayMessage(take('Jozef','camp-work'));check(applied===2,'post-resync command accepted');
+ host.coop.relayMessage(recruitment);check(applied===2,'stale snapshot command rejected');
+ guest.game.requestCampWork('recruit-gardener');host.coop.relayMessage(take('Jozef','camp-work'));check(applied===3,'post-resync command accepted without arbitrary wait');
  // Legacy path must keep its existing ready wire format.
  messages.length=0;const legacyHost=peer('Daddy',false),legacyGuest=peer('Jozef',false);
  legacyHost.coop.automaticHost();legacyGuest.coop.automaticJoin();legacyGuest.coop.relayMessage(take('Daddy','world'));

@@ -37,6 +37,8 @@ let inputAt=0,stateAt=0,snapshotAt=0,lastRealm=-1,editCount=0;
 let lastActionAt=0,lastGiveAt=0,lastRegroupAt=[-15000,-15000],lastResync=0;
 // Secure relay delivery is asynchronous; the guest must see the host's acknowledgement.
 let hostStamp=0,guestStamp=0,handshakeAt=0,handshakeResyncAt=0;
+const campKinds=['recruit','saw','sticks','cancel','upgrade','charcoal','auto-on','auto-off','recruit-gardener','garden-on','garden-off','recruit-logger','logger-on','logger-off'];
+let campSequence=0,campReceiveStamp=0;const campReceipts=new Map();
 
 const cfg=window.BLOCK_WORLD_NETWORK||{};
 const ep=cfg.peerServer||{host:'0.peerjs.com',port:443,path:'/',secure:true};
@@ -57,7 +59,7 @@ g.isGuest=()=>role==='guest'||(window.JWSharedEntrypoint===true&&role!=='host');
 g.connected=()=>role!=='solo'&&connected()&&ready;
 g.remoteInput=lastInput;
 g.requestLoggerMark=target=>{if(role==='guest'&&ready&&Number.isInteger(target?.x)&&Number.isInteger(target?.y))send({t:'logger-mark',target});};
-g.requestCampWork=(kind,batches=1)=>{if(role==='guest'&&ready&&['recruit','saw','sticks','cancel','upgrade','charcoal','auto-on','auto-off','recruit-gardener','garden-on','garden-off','recruit-logger','logger-on','logger-off'].includes(kind)&&Number.isSafeInteger(batches)&&batches>=1&&batches<=3)send({t:'camp-work',kind,batches});};
+g.requestCampWork=(kind,batches=1)=>{if(role==='guest'&&ready&&campKinds.includes(kind)&&Number.isSafeInteger(batches)&&batches>=1&&batches<=3)send({t:'camp-work',kind,batches,...(secureOnly?{stamp:guestStamp,seq:++campSequence}:{})});};
 g.requestDepot=(item,direction,quantity=1)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=99)send({t:'depot',item,direction,quantity});};
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};
@@ -163,7 +165,20 @@ function onMsg(m){
   // A shared 200ms inventory cooldown incorrectly dropped valid subsequent rounds.
   if(m.t==='football'&&g.isHost()){if(!['start','choice'].includes(m.kind)||!Number.isSafeInteger(m.sequence)||m.sequence<0||m.sequence>1000000||!Number.isInteger(m.round)||m.round<0||m.round>10||m.kind==='choice'&&(!Number.isInteger(m.choice)||m.choice<0||m.choice>2))return;const ok=g.footballAction?.(otherIndex(),m.kind,m.sequence,m.round,m.choice);send({t:'feedback',msg:ok?'Football action accepted':'Football action unavailable · check pitch, partner or round'});return;}
  if(m.t==='logger-mark'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;send({t:'feedback',msg:g.markLogger?.(otherIndex(),m.target)?'Wood marked for Finn':'Wood designation unavailable'});return;}
- if(m.t==='camp-work'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.campWork?.(otherIndex(),m.kind,m.batches);send({t:'feedback',msg:ok?'Camp workshop order accepted':'Workshop or supplies unavailable'});return;}
+ if(m.t==='camp-work'&&g.isHost()){
+  if(!campKinds.includes(m.kind)||!Number.isSafeInteger(m.batches)||m.batches<1||m.batches>3)return;
+  const now=performance.now();
+  if(secureOnly){
+   // Separate semantic commands from unrelated depot/construction throttling.
+   if(m.stamp!==hostStamp||!Number.isSafeInteger(m.seq)||m.seq<1){send({t:'feedback',msg:'Camp command expired · try again after syncing'});return;}
+   if(campReceiveStamp!==hostStamp){campReceiveStamp=hostStamp;campReceipts.clear();}
+   const previous=campReceipts.get(m.kind);
+   if(previous&&m.seq<=previous.seq)return;
+   if(previous&&now-previous.at<200){campReceipts.set(m.kind,{seq:m.seq,at:previous.at});send({t:'feedback',msg:'Camp command too soon · try again'});return;}
+   campReceipts.set(m.kind,{seq:m.seq,at:now});
+  }else{if(now-lastGiveAt<200)return;lastGiveAt=now;}
+  const ok=g.campWork?.(otherIndex(),m.kind,m.batches);send({t:'feedback',msg:ok?'Camp workshop order accepted':'Workshop or supplies unavailable'});return;
+ }
  if(m.t==='depot'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.depotTransfer?.(otherIndex(),m.item,m.direction,m.quantity);send({t:'feedback',msg:ok?'Camp supplies updated':'Camp unavailable or insufficient supplies'});return;}
  if(m.t==='give'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;g.giveTo(otherIndex(),m.tile);return;}
  if(m.t==='regroup'&&g.isHost()){const now=performance.now();if(now-lastRegroupAt[otherIndex()]<15000)return;if(g.regroup(otherIndex()))lastRegroupAt[otherIndex()]=now;return;}

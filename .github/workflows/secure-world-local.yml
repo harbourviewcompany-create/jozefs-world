@@ -21,6 +21,7 @@ on:
       - 'src/block-world-art-source.js'
       - 'block-world-coop.js'
       - 'block-world.html'
+      - 'block-world-premium-forest.css'
       - '.github/workflows/secure-world-local.yml'
   workflow_dispatch:
 permissions:
@@ -132,6 +133,7 @@ jobs:
           set +a
           node tests/integration/secure-world-browser.cjs
       - name: Prepare exact official browser SDK package (no install scripts or transitive dependencies)
+        id: sdk_bundle
         shell: bash
         run: |
           set -euo pipefail
@@ -152,6 +154,7 @@ jobs:
           JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs
           JW_SDK_TEST=1 JW_ENTRY_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs
       - name: Rendered two-player endurance on Chromium and WebKit
+        if: ${{ !cancelled() && steps.sdk_bundle.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail

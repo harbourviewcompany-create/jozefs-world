@@ -12,6 +12,7 @@ if(!/^[0-9a-f]{40}$/.test(baseline||''))throw Error('Baseline required');
 const gitFile=p=>cp.execFileSync('git',['show',baseline+':'+p],{cwd:root,encoding:'utf8',maxBuffer:4*1024*1024});
 const baselineEngine=['src/block-world-settlement.js','src/block-world-craft-ops.js','src/block-world-engine-source.js'].map(gitFile).join('\n');
 const currentEngine=fs.readFileSync(path.join(root,'block-world-engine.js'),'utf8');
+const baselineCss=gitFile('block-world-premium-forest.css');
 const control='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#123;color:#fff}canvas{width:100vw;height:100vh}</style><canvas id="game"></canvas><script>const c=document.querySelector("canvas"),g=c.getContext("2d",{alpha:false});c.width=innerWidth;c.height=innerHeight;let frames=[];function draw(){g.fillStyle="#123456";g.fillRect(0,0,c.width,c.height);g.fillStyle="#6baf64";g.fillRect(20,20,80,80);frames.push(performance.now());if(frames.length>420)frames.shift();requestAnimationFrame(draw)}window.BlockWorld2D={renderMetrics:()=>({frames:frames.slice(),dpr:1,quality:"control"}),resetRenderMetrics:()=>frames=[]};requestAnimationFrame(draw);</script>';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.json':'application/json','.mjs':'text/javascript','.txt':'text/plain'};
 let selected='baseline';
@@ -19,6 +20,7 @@ const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  if(pathname==='/control'){res.writeHead(200,{'Content-Type':'text/html'});res.end(control);return;}
  if(pathname==='/block-world-engine.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(selected==='baseline'?baselineEngine:currentEngine);return;}
+ if(pathname==='/block-world-premium-forest.css'&&selected!=='candidate'){res.writeHead(200,{'Content-Type':'text/css'});res.end(baselineCss);return;}
  const file=path.resolve(root,'.'+pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}
  fs.readFile(file,(err,data)=>{res.writeHead(err?404:200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(err?'not found':data);});
 });
@@ -28,7 +30,7 @@ function osEvidence(){
  let processes=[];try{processes=cp.execFileSync('ps',['-eo','pid,ppid,rss,comm'],{encoding:'utf8'}).split('\n').filter(l=>/WPEWebProcess|MiniBrowser|WebKit|GPUProcess|NetworkProcess/.test(l));}catch{}
  return {meminfo:read('/proc/meminfo')?.split('\n').slice(0,5),memoryEvents:read('/sys/fs/cgroup/memory.events'),memoryCurrent:read('/sys/fs/cgroup/memory.current'),processes};
 }
-const variants=['control','baseline','hud-stable','no-backdrop','cpu-canvas'];
+const variants=['control','baseline','hud-stable','no-backdrop','cpu-canvas','candidate'];
 const results=[];
 function write(){fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({sha,baseline,playwright:require('../prime/node_modules/playwright/package.json').version,physicalDevice:false,diagnosticOnly:true,variants,results},null,2)+'\n');}
 async function sample(variant,viewport,cycle){
@@ -75,7 +77,7 @@ async function sample(variant,viewport,cycle){
    const offset=(cycle-1)%variants.length;
    for(const variant of [...variants.slice(offset),...variants.slice(0,offset)])await sample(variant,viewport,cycle);
   }
-  assert.equal(results.length,30);write();
+  assert.equal(results.length,36);write();
   // A completed investigation with crashes is valid diagnostic evidence, not certification.
   console.log('FORENSIC experiment completed; normal release gates remain authoritative');
  }finally{await new Promise(resolve=>server.close(resolve));}
