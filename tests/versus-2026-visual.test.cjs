@@ -161,3 +161,18 @@ test('Versus page teardown releases audio once and permits lazy recreation',()=>
  assert.match(code,/pagehide',\(\)=>\{window\.speechSynthesis\?\.cancel\(\);releaseVersusAudio\(\);\}/);
  assert.match(code,/if\(!soundContext\|\|soundContext\.state==='closed'\)soundContext=new AudioCtx\(\)/);
 });
+
+test('match presentation cleanup cancels stale effects and prevents inactive audio without replacing the page-owned context',()=>{
+ const code=read('versus.js'),start=code.indexOf('function matchPresentationActive()'),end=code.indexOf('function tone(freqs, type)');
+ assert.ok(start>=0&&end>start);
+ const factory=new Function('document','window','$','clearTimeout',`let room={phase:'playing'},state={call:'Full time'},trail=[1],sparks=[2],shake=4,goalFxFrames=9,lastCall='Full time',callFlashUntil=42,callFlashTimer=7;
+ ${code.slice(start,end)}
+ return {active:matchPresentationActive,reset:resetMatchPresentation,room,snapshot:()=>({call:state.call,trail:trail.length,sparks:sparks.length,shake,goalFxFrames,lastCall,callFlashUntil,callFlashTimer})};`);
+ let cancelled=0,cleared=[],removed=[],visible=true;const document={hidden:false,querySelector:()=>({classList:{remove:x=>removed.push(x)}})};
+ const api=factory(document,{speechSynthesis:{cancel:()=>cancelled++}},()=>({classList:{contains:()=>visible}}),x=>cleared.push(x));
+ assert.equal(api.active(),true);api.room.phase='finished';assert.equal(api.active(),true);api.room.phase='lobby';assert.equal(api.active(),false);api.room.phase='playing';document.hidden=true;assert.equal(api.active(),false);document.hidden=false;visible=false;assert.equal(api.active(),false);
+ api.reset();assert.deepEqual(api.snapshot(),{call:'',trail:0,sparks:0,shake:0,goalFxFrames:0,lastCall:'',callFlashUntil:0,callFlashTimer:null});assert.deepEqual(cleared,[7]);assert.deepEqual(removed,['goal']);assert.equal(cancelled,1);
+ assert.match(code,/function tone\(freqs, type\) \{\s*if\(!matchPresentationActive\(\)\)return;/);
+ assert.match(code,/function freshMatch\(\)\{resetMatchPresentation\(\);/);
+ assert.match(code,/room\.phase='lobby';cameraYReady=false;cameraPhase='';resetMatchPresentation\(\);/);
+});

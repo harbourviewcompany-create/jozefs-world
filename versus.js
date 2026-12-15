@@ -238,7 +238,7 @@
   const trail = [];
   const sparks = [];
   let tick = 0;
-  let lastCall = '',callFlashUntil=0;
+  let lastCall = '',callFlashUntil=0,callFlashTimer=null;
   let shake = 0;
 
   let soundContext=null;
@@ -246,7 +246,16 @@
     const ctx=soundContext;soundContext=null;
     if(ctx&&ctx.state!=='closed')try{ctx.close().catch(()=>{});}catch(_){}
   }
+  function matchPresentationActive(){return !document.hidden&&$('versus').classList.contains('active')&&['playing','finished'].includes(room.phase);}
+  function resetMatchPresentation(){
+    clearTimeout(callFlashTimer);callFlashTimer=null;lastCall='';callFlashUntil=0;state.call='';
+    trail.length=0;sparks.length=0;shake=0;goalFxFrames=0;
+    document.querySelector('.versus-scoreboard')?.classList.remove('goal');
+    window.speechSynthesis?.cancel();
+    // Keep the single page-owned AudioContext: repeated matches must not churn native audio devices.
+  }
   function tone(freqs, type) {
+    if(!matchPresentationActive())return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     try { if (localStorage.getItem('jozefs-world-voice-alerts') === 'off') return; } catch { /* play */ }
@@ -274,7 +283,7 @@
   function chime() { tone([494,659,880], 'sine'); }
   // Avoid speaking from a background game or an inactive tab.
   function voice(line) {
-    if(document.hidden||!$('versus').classList.contains('active'))return;
+    if(!matchPresentationActive())return;
     try { if (localStorage.getItem('jozefs-world-voice-alerts') === 'off' || !window.speechSynthesis) return; } catch { /* speak */ }
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
@@ -462,9 +471,9 @@
     glow.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);}
-    if (state.call && state.call !== lastCall && /scores|GOAL|Saved|Full time|post|Kickoff|Star|SUPER/.test(state.call)) {
+    if (matchPresentationActive() && state.call && state.call !== lastCall && /scores|GOAL|Saved|Full time|post|Kickoff|Star|SUPER/.test(state.call)) {
       if(/scores|GOAL/.test(state.call))goalFxFrames=18;
-      burst(ball.x, ball.y, state.call.includes('Dad') ? '#d7ff4a' : '#7ee0ff', 36); shake = reduced.matches?0:14; if (/scores/.test(state.call)) { net(); navigator.vibrate?.(40); } else if (/Saved/.test(state.call)) { punch(); navigator.vibrate?.(20); } else if (/Kickoff/.test(state.call)) whistle(); else chime(); voice(state.call); document.querySelector('.versus-scoreboard')?.classList.add('goal'); setTimeout(() => document.querySelector('.versus-scoreboard')?.classList.remove('goal'), 900); }
+      burst(ball.x, ball.y, state.call.includes('Dad') ? '#d7ff4a' : '#7ee0ff', 36); shake = reduced.matches?0:14; if (/scores/.test(state.call)) { net(); navigator.vibrate?.(40); } else if (/Saved/.test(state.call)) { punch(); navigator.vibrate?.(20); } else if (/Kickoff/.test(state.call)) whistle(); else chime(); voice(state.call); document.querySelector('.versus-scoreboard')?.classList.add('goal'); clearTimeout(callFlashTimer);callFlashTimer=setTimeout(() => {callFlashTimer=null;document.querySelector('.versus-scoreboard')?.classList.remove('goal');}, 900); }
     if(state.call!==lastCall)callFlashUntil=performance.now()+950;
     lastCall = state.call;
     trail.push({ x: ball.x, y: ball.y });
@@ -919,9 +928,9 @@
     renderPracticeRecord();
   }
   function stopInput(){keys.clear();stickVector=null;targets[room.who]=null;send({type:'aim',x:null,y:null});const nub=$('versus-nub'),stick=$('versus-stick');nub.style.left=(stick.clientWidth-nub.offsetWidth)/2+'px';nub.style.top=(stick.clientHeight-nub.offsetHeight)/2+'px';}
-  function cleanup(){sessionClear();clearTimeout(connectTimer);clearTimeout(countdownTimer);clearTimeout(recoveryTimer);clearTimeout(connectWatchdog);reconnectAttempts=0;const pending=room.pending,oldConn=room.conn,oldPeer=room.peer;room.pending=null;room.conn=null;room.peer=null;pending?.close();oldConn?.close();oldPeer?.destroy();room.other='';room.otherPeer='';room.reconnecting=false;room.ready=false;room.remoteReady=false;room.host=false;room.practice=false;room.together=false;room.mode='classic';room.otherSpot='forward';room.remoteActive=true;room.phase='lobby';cameraYReady=false;cameraPhase='';stopInput();syncUI();}
+  function cleanup(){sessionClear();clearTimeout(connectTimer);clearTimeout(countdownTimer);clearTimeout(recoveryTimer);clearTimeout(connectWatchdog);reconnectAttempts=0;const pending=room.pending,oldConn=room.conn,oldPeer=room.peer;room.pending=null;room.conn=null;room.peer=null;pending?.close();oldConn?.close();oldPeer?.destroy();room.other='';room.otherPeer='';room.reconnecting=false;room.ready=false;room.remoteReady=false;room.host=false;room.practice=false;room.together=false;room.mode='classic';room.otherSpot='forward';room.remoteActive=true;room.phase='lobby';cameraYReady=false;cameraPhase='';resetMatchPresentation();stopInput();syncUI();}
   function fail(message){cleanup();say(message);}
-  function freshMatch(){state.mode=room.mode;state.matchId=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');state.kick='';state.score={dad:0,jozef:0};state.shots=0;state.saves=0;state.highlights=[];state.matchLeft=room.mode==='classic'&&room.practice?practiceSeconds:rules.config(room.mode).seconds;state.call='Kickoff';kickLock=0;lastBotKick=-100;savedMatch=false;resultRecorded=false;state.overtime=false;state.star={x:360,y:120,on:room.mode!=='penalties'};state.super='';state.lastShot=null;
+  function freshMatch(){resetMatchPresentation();state.mode=room.mode;state.matchId=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');state.kick='';state.score={dad:0,jozef:0};state.shots=0;state.saves=0;state.highlights=[];state.matchLeft=room.mode==='classic'&&room.practice?practiceSeconds:rules.config(room.mode).seconds;state.call='Kickoff';kickLock=0;lastBotKick=-100;savedMatch=false;resultRecorded=false;state.overtime=false;state.star={x:360,y:120,on:room.mode!=='penalties'};state.super='';state.lastShot=null;
     state.combo={passes:0,assists:0,boostUntil:0,passTo:'',passFrom:'',passAt:-999,lastShooter:'',assistFrom:'',assistTo:'',receivedAt:-1};
     state.penalty=null;penaltyFrames=0;
     if(room.mode==='cup')cpuDifficulty=rules.cupDifficulty(cupStage);goalFxFrames=0;nextLocalSprint=0;dekeReady.Dad=dekeReady.Jozef=0;sprintUntil.Dad=sprintUntil.Jozef=0;sprintReady.Dad=sprintReady.Jozef=0;reset(0);
