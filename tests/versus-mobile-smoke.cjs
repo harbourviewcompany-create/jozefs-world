@@ -78,8 +78,13 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
          boardBottom:board.bottom,controlsTop:controls.top,phase:window.__versusTest.room.phase};
      };
      // Capture the visible pitch before assertions, including on a failing run.
-     if(process.env.VERSUS_SCREENSHOTS)await page.screenshot({path:path.join(process.env.VERSUS_SCREENSHOTS,
-       engine+'-'+viewport.width+'-'+(page===host?'dad':'jozef')+'-framing.png')});
+     if(process.env.VERSUS_SCREENSHOTS){
+       const role=page===host?'dad':'jozef';
+       const evidence=await page.evaluate(()=>({visible:document.visibilityState,canvas:[...document.querySelectorAll('canvas')].map(c=>({id:c.id,width:c.width,height:c.height})),phase:window.__versusTest.room.phase}));
+       console.log('Versus screenshot start '+engine+' '+scenario+' '+role+' '+JSON.stringify(evidence));
+       await page.screenshot({path:path.join(process.env.VERSUS_SCREENSHOTS,engine+'-'+viewport.width+'-'+role+'-framing.png')});
+       console.log('Versus screenshot complete '+engine+' '+scenario+' '+role);
+     }
      await page.waitForFunction(()=>{
        const camera=window.__versusTest.camera(),state=window.__versusTest.state;
        const me=window.__versusTest.room.who==='Dad'?state.dad:state.jozef;

@@ -38,6 +38,8 @@ const server=http.createServer((req,res)=>{
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
  const browser=await engine.launch();const errors=[],forbidden=[],crashes=[];
+ let closingBrowser=false;
+ browser.on('disconnected',()=>{if(!closingBrowser){crashes.push('unexpected browser disconnect');console.error('Unexpected browser disconnect: '+engineName);}});
  try{
   async function bootstrap(page,token){
    if(entry){try{await page.waitForFunction(()=>window.JWSharedGame&&['host','guest'].includes(JWSharedGame.session.status().mode),null,{timeout:45000});}catch(error){console.error('Entry diagnostics:',JSON.stringify(await page.evaluate(()=>({gate:document.querySelector('#jw-shared-gate-status')?.textContent,cloud:document.querySelector('#bw-cloud-status')?.textContent,sdk:!!window.supabase?.createClient,config:!!window.JW_FAMILY_CLOUD,engine:!!window.BlockWorld2D,coop:!!window.BlockWorldCoop,session:window.JWSharedGame?.session.status(),invite:document.querySelector('#jw-shared-gate')?.dataset.invitation,stage:document.querySelector('#jw-shared-gate')?.dataset.failureStage,code:document.querySelector('#jw-shared-gate')?.dataset.failureCode}))),errors);throw error;}return page.evaluate(async()=>{await JWSharedGame.stopLifecycle();window.__secureTest=JWSharedGame;return {mode:JWSharedGame.session.status().mode,identity:{player:JWSharedGame.session.status().player}};});}
@@ -299,5 +301,5 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(forbidden,[],'legacy network must not be requested');assert.deepEqual(errors,[],'browser exceptions');
   console.log((sdk?'Official SDK':'Local protocol')+' secure real-engine two-browser test: enrollment, chunked world, both players build, durable save, graceful host handoff PASS');
   await daddy.context.close();await jozef.context.close();
- }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+ }finally{closingBrowser=true;await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1});

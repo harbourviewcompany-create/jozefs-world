@@ -495,12 +495,18 @@ function draw(){
  if(a.x>=0&&a.x<W&&a.y>=0&&a.y<H&&reachable(a.x,a.y)){ctx.strokeStyle='#ffed7d';ctx.lineWidth=2;ctx.setLineDash([7,4]);ctx.strokeRect(Math.round(a.x*TILE-camX)+2,Math.round(a.y*TILE-camY)+2,TILE-4,TILE-4);ctx.setLineDash([]);}
  if(noticeEnd&&performance.now()>noticeEnd){$('notice').classList.remove('visible');noticeEnd=0;loggerMarkMode=false;}
 }
+// One animation owner per document, explicitly suspended during page teardown/BFCache.
+let frameRequest=null,renderSuspended=false;
+function scheduleFrame(){if(!renderSuspended&&frameRequest===null)frameRequest=requestAnimationFrame(frame);}
+function suspendRendering(){renderSuspended=true;if(frameRequest!==null){cancelAnimationFrame(frameRequest);frameRequest=null;}acc=0;}
+function resumeRendering(){if(!renderSuspended)return;renderSuspended=false;lastTime=performance.now();acc=0;scheduleFrame();}
 function frame(now){
+ frameRequest=null;if(renderSuspended)return;
  const dt=Math.min(.05,Math.max(0,(now-lastTime)/1000));lastTime=now;acc+=dt;
  let n=0;while(acc>=1/60&&n<4){if(!window.BlockWorld2D?.isGuest?.())update(1/60);acc-=1/60;n++;}
  if(window.BlockWorld2D?.isGuest?.())for(const hero of players)hero.actionT=Math.max(0,(hero.actionT||0)-dt);
  const sportsNear=nearbySportsEntrance(),sportsBtn=$('jw-enter-sports');if(sportsBtn){const hidden=!sportsNear;if(sportsBtn.hidden!==hidden)sportsBtn.hidden=hidden;if(sportsNear){const label='ENTER '+sportsNear.name;if(sportsBtn.textContent!==label)sportsBtn.textContent=label;}}
- draw();renderedFrames.push(performance.now());if(renderedFrames.length>420)renderedFrames.shift();window.BlockWorld2D?.onFrame?.(now);window.BlockWorldVisuals?.onFrame?.(now);requestAnimationFrame(frame);
+ draw();renderedFrames.push(performance.now());if(renderedFrames.length>420)renderedFrames.shift();window.BlockWorld2D?.onFrame?.(now);window.BlockWorldVisuals?.onFrame?.(now);scheduleFrame();
 }
 function bindButton(id,key,once){
  const el=$('btn-'+id);el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',id==='switch'?'Switch active player':id);
@@ -626,7 +632,8 @@ function gain(field,n=1){
  questHud();queueSave();
 }
 let speaker;
-function chime(){if(!soundEnabled)return;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!speaker)speaker=new A();const o=speaker.createOscillator(),g=speaker.createGain();o.frequency.value=690;g.gain.setValueAtTime(.035,speaker.currentTime);g.gain.exponentialRampToValueAtTime(.001,speaker.currentTime+.18);o.connect(g).connect(speaker.destination);o.start();o.stop(speaker.currentTime+.18);}catch(_){}}
+function releaseSpeaker(){const ctx=speaker;speaker=null;if(ctx&&ctx.state!=='closed')try{ctx.close().catch(()=>{});}catch(_){}}
+function chime(){if(!soundEnabled||renderSuspended)return;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!speaker||speaker.state==='closed')speaker=new A();const o=speaker.createOscillator(),g=speaker.createGain();o.frequency.value=690;g.gain.setValueAtTime(.035,speaker.currentTime);g.gain.exponentialRampToValueAtTime(.001,speaker.currentTime+.18);o.connect(g).connect(speaker.destination);o.onended=()=>{o.disconnect();g.disconnect();o.onended=null;};o.start();o.stop(speaker.currentTime+.18);}catch(_){}}
 function backupAdventure(){
  save();const blob=new Blob([JSON.stringify({format:'DaddyJozefBlockWorld',version:4,seed:adventureSeed,world,creative,selected,active,players:players.map(p=>({x:p.x,y:p.y,inventory:p.inventory})),questStage,goals,achievements,explored,portalUnlocked})],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='daddy-jozef-world-'+adventureSeed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),900);say('World backup downloaded');
@@ -1174,7 +1181,8 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>down.delete(e.code));
 addEventListener('blur',()=>{down.clear();touch.left=touch.right=touch.jump=false;save();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
-addEventListener('pagehide',save);
+addEventListener('pagehide',()=>{suspendRendering();save();releaseSpeaker();});
+addEventListener('pageshow',resumeRendering);
 $('inventory').addEventListener('click',()=>craftingOpen?closeCrafting():openCrafting());
 $('save').addEventListener('click',()=>{if(SHARED){window.JWSharedSave?.();say('Requesting shared world save');return;}dirty=true;save();say('World saved on this device');});
 function chooseGameMode(next){
@@ -1381,6 +1389,6 @@ $('crafting').setAttribute('role','dialog');$('crafting').setAttribute('aria-mod
 
 $('jw-enter-sports')?.addEventListener('click',enterSportsEntrance);addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat&&nearbySportsEntrance()){e.preventDefault();enterSportsEntrance();}});
 generate();initPlayers();const restored=SHARED?false:readSave();renderHotbar();say(restored?'Welcome back to your saved world!':'Daddy & Jozef: explore, mine and build!',3600);
-requestAnimationFrame(frame);
+scheduleFrame();
 })();
 

@@ -31,3 +31,6 @@ The full local integration workflow now runs the pinned official SDK and actual 
 
 ## Comparative renderer follow-up
 30-run experiment: backdrop filters off 17/17 ms median p95 vs 18/22 ms baseline (320/390); zero crashes in all groups, native causality remains open. Balanced HUD removes backdrop-filter only, preserving existing backgrounds and cinematic rendering. Sixth independent candidate treatment, old CSS for historical controls. Secure camp commands now separate depot cooldown, snapshot-bound per-kind sequences reject duplicate/stale commands. Strict repeatability and real rendered endurance remain release gates.
+
+## Lifecycle and navigation diagnostics
+The c7b812e balanced compositor candidate passed strict short repeatability and Chromium rendered soak. WebKit failed guest offline+reload cycle 7, Versus failed screenshot renderer capture. New Block World page lifecycle explicitly cancels its single frame request at pagehide, releases audio resources and resumes with a reset simulation clock. Offline/reload certification now requires genuine failed offline request and successful online request before the unchanged reload timeout, with bounded navigation/request diagnostics and native logs. Versus logs screenshot start/end, role and canvas allocation. Missing/crashed/timed-out cases still fail; native crash attribution remains open.

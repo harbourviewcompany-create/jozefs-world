@@ -21,8 +21,13 @@ function assessFrame(metrics){
 async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forbidden,crashes}){
  const seed=20261214,plan=planFor(seed),results=[],out=path.join('artifacts','browser-endurance',engineName);
  fs.mkdirSync(out,{recursive:true});
- let initialRevision=null,start=performance.now(),finalRevision=null;
- const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
+ let initialRevision=null,start=performance.now(),finalRevision=null,phase='setup',currentCycle=null;
+ const navigation=[];let navigationActive=false;
+ const record=(event,detail={})=>{if(navigation.length>=160)navigation.shift();navigation.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...detail});};
+ const safePath=url=>{try{return new URL(url).pathname;}catch{return '[invalid]';}};
+ for(const event of ['request','requestfinished','requestfailed'])jozef.page.on(event,request=>{if(navigationActive)record(event,{path:safePath(request.url()),resource:request.resourceType(),...(event==='requestfailed'?{failure:request.failure()?.errorText?.slice(0,160)}:{})});});
+ for(const event of ['domcontentloaded','load','crash','close'])jozef.page.on(event,()=>record(event));
+ const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
  const pages=[daddy.page,jozef.page],cells=[{x:62,y:38},{x:68,y:38}];
  const ready=()=>Promise.all(pages.map(p=>p.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:20000})));
  const read=p=>p.evaluate(()=>__secureTest.client.read());
@@ -49,6 +54,7 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
   start=performance.now();report('running');
   for(const step of plan){
    const cycleStart=performance.now(),placed=step.cycle%2===1,kind=placed?'place':'mine',expected=expect(placed);
+   currentCycle=step.cycle;phase='gameplay';
    await ready();
    assert.equal(await daddy.page.evaluate(({kind,cell})=>BlockWorld2D.action(0,kind,cell,7),{kind,cell:cells[0]}),true,'Daddy action rejected');
    await jozef.page.waitForFunction(({c,v})=>BlockWorld2D.getWorld().world[c.y][c.x]===v,{c:cells[0],v:expected.tiles[0]},{timeout:15000});
@@ -80,12 +86,25 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
    }
    // Offline/reload scenarios use the actual enrolled SDK session, not a fake socket.
    if(step.mode==='guest-offline'||step.mode==='guest-reload'){
+    navigationActive=true;phase='guest-network-transition';record('transition-start',{mode:step.mode});report('running');
     if(step.mode==='guest-offline'){
-     await jozef.context.setOffline(true);await wait(step.delayMs);await jozef.context.setOffline(false);
+     // Assert that an actual uncached local HTTP request is denied while offline.
+     // Restore network in finally even when the offline assertion fails.
+     await jozef.context.setOffline(true);
+     try{
+      const blocked=await jozef.page.evaluate(async()=>{try{await fetch('/secure-test.html?probe='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(5000)});return false;}catch{return true;}});
+      assert.equal(blocked,true,'offline transport probe unexpectedly succeeded');record('offline-probe-rejected');await wait(step.delayMs);
+     }finally{await jozef.context.setOffline(false);}
+     // Observe a real successful transport request before reloading. No retry or
+     // timeout relaxation: a stuck network transition fails separately.
+     const online=await jozef.page.evaluate(async()=>{const response=await fetch('/secure-test.html?probe='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});return response.ok;});
+     assert.equal(online,true,'online transport did not recover');record('online-probe-confirmed');
     }
-    await jozef.page.reload({waitUntil:'domcontentloaded'});await jozef.page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop);
-    const resumed=await bootstrap(jozef.page,null);assert.equal(resumed.identity.player,'Jozef');assert.equal(resumed.mode,'guest');
-    await ready();faultObserved=true;
+    phase='guest-reload';record('reload-start');report('running');
+    await jozef.page.reload({waitUntil:'domcontentloaded',timeout:30000});record('reload-domcontentloaded');
+    await jozef.page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop,null,{timeout:20000});
+    phase='guest-reauthorize';const resumed=await bootstrap(jozef.page,null);assert.equal(resumed.identity.player,'Jozef');assert.equal(resumed.mode,'guest');
+    await ready();record('both-ready');navigationActive=false;faultObserved=true;
    }
    await waitWorld(expected);
    const remote=await Promise.all(pages.map(read));
@@ -94,7 +113,7 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
    assert.deepEqual(remote[0].world.players.map(p=>p.inventory[7]||0),expected.held);
    finalRevision=remote[0].revision;
    assert.equal(await daddy.page.evaluate(()=>__secureTest.client.pending()),null);
-   const frames=await sample();
+   phase='render-sampling';const frames=await sample();
    const row={...step,revision:finalRevision,conserved:true,faultObserved,frames,pass:frames.every(m=>m.pass)};
    results.push(row);console.log('BROWSER ENDURANCE '+engineName+' cycle '+step.cycle+'/'+CYCLES+' '+step.mode+' revision='+finalRevision+' p95='+frames.map(x=>x.p95FrameMs).join('/')+' '+(row.pass?'PASS':'FRAME FAIL'));report('running');
    // Keep a real wall-clock minimum even when the runner is fast.

@@ -172,7 +172,7 @@ jobs:
           SQL
           failed=0
           for engine in chromium webkit; do
-            JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE="$engine" JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
+            DEBUG=pw:browser JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE="$engine" JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
           done
           test "$failed" = 0
       - name: Retain rendered browser endurance evidence

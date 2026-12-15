@@ -20,3 +20,15 @@ test('unchanged HUD text is not written and changed text is retained',()=>{
  const node={get textContent(){return v},set textContent(x){v=x;n++}};
  setText(node,'DADDY');setText(node,'DADDY');assert.equal(n,1);setText(node,'JOZEF');assert.equal(n,2);assert.equal(v,'JOZEF');setText(null,'ignore');
 });
+
+test('page lifecycle owns one frame request and resumes without catch-up simulation',()=>{
+ const lifecycle=source.slice(source.indexOf('let frameRequest=null,renderSuspended=false;'),source.indexOf('function frame(now){'));
+ let counter=0,callbacks=new Map(),now=42;
+ const api=new Function('requestAnimationFrame','cancelAnimationFrame','performance',lifecycle+'\nlet acc=4,lastTime=0;function frame(){frameRequest=null;scheduleFrame();}return {scheduleFrame,suspendRendering,resumeRendering,state:()=>({frameRequest,renderSuspended,acc,lastTime})};')(fn=>{callbacks.set(++counter,fn);return counter;},id=>callbacks.delete(id),{now:()=>now});
+ api.scheduleFrame();api.scheduleFrame();assert.equal(callbacks.size,1);
+ api.suspendRendering();api.suspendRendering();assert.equal(callbacks.size,0);assert.equal(api.state().acc,0);
+ api.scheduleFrame();assert.equal(callbacks.size,0);
+ api.resumeRendering();api.resumeRendering();assert.equal(callbacks.size,1);assert.equal(api.state().lastTime,42);
+ const [id,fn]=[...callbacks][0];callbacks.delete(id);fn();assert.equal(callbacks.size,1);
+ api.suspendRendering();assert.equal(callbacks.size,0);
+});
