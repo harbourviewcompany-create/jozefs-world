@@ -31,10 +31,14 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
  let initialRevision=null,start=performance.now(),finalRevision=null,phase='setup',currentCycle=null;
  const navigation=[],nativeSamples=[];let navigationActive=false;
  const captureNative=event=>nativeSamples.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...nativeEvidence()});
- const record=(event,detail={})=>{if(navigation.length>=160)navigation.shift();navigation.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...detail});};
+ const record=(event,detail={})=>{if(navigation.length>=400)navigation.shift();navigation.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...detail});};
  const safePath=url=>{try{return new URL(url).pathname;}catch{return '[invalid]';}};
  for(const event of ['request','requestfinished','requestfailed'])jozef.page.on(event,request=>{if(navigationActive)record(event,{path:safePath(request.url()),resource:request.resourceType(),...(event==='requestfailed'?{failure:request.failure()?.errorText?.slice(0,160)}:{})});});
  for(const event of ['domcontentloaded','load','crash','close'])jozef.page.on(event,()=>record(event));
+ // Fixed diagnostic markers only; never record auth keys, request bodies or headers.
+ const bootstrapMarkers=new Set(['JW_BOOTSTRAP:import-start','JW_BOOTSTRAP:import-complete','JW_BOOTSTRAP:instance-created','JW_BOOTSTRAP:session-start-complete']);
+ jozef.page.on('console',message=>{const marker=message.text();if(navigationActive&&bootstrapMarkers.has(marker)){record('bootstrap-marker',{marker});captureNative(marker);}});
+ jozef.page.on('response',response=>{if(navigationActive)record('response',{path:safePath(response.url()),status:response.status(),resource:response.request().resourceType()});});
  const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,nativeSamples,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
  const pages=[daddy.page,jozef.page],cells=[{x:62,y:38},{x:68,y:38}];
  const ready=()=>Promise.all(pages.map(p=>p.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:20000})));
