@@ -25,8 +25,9 @@ function assessFrame(metrics){
  const pass=intervals.length>=90&&span>=3500&&intervals.every(v=>Number.isFinite(v)&&v>0)&&Number.isFinite(p95)&&p95<=FRAME_BUDGET&&metrics.visibility==='visible'&&metrics.overflow<=1&&metrics.canvasCount>0;
  return {samples:intervals.length,spanMs:span,p95FrameMs:p95,quality:metrics.quality,dpr:metrics.dpr,visibility:metrics.visibility,overflow:metrics.overflow,canvasCount:metrics.canvasCount,canvasPixels:metrics.canvasPixels,heapBytes:metrics.heapBytes,art:metrics.art??null,pass};
 }
-async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forbidden,crashes}){
- const seed=20261214,plan=planFor(seed),results=[],out=path.join('artifacts','browser-endurance',engineName);
+async function runBrowserEndurance({engineName,importMode='dynamic',daddy,jozef,bootstrap,errors,forbidden,crashes}){
+ assert.ok(['dynamic','static'].includes(importMode),'unknown import treatment');
+ const seed=20261214,plan=planFor(seed),results=[],out=path.join('artifacts','browser-endurance',importMode==='static'?engineName+'-static-import':engineName);
  fs.mkdirSync(out,{recursive:true});
  let initialRevision=null,start=performance.now(),finalRevision=null,phase='setup',currentCycle=null;
  const navigation=[],nativeSamples=[];let navigationActive=false;
@@ -36,10 +37,10 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
  for(const event of ['request','requestfinished','requestfailed'])jozef.page.on(event,request=>{if(navigationActive)record(event,{path:safePath(request.url()),resource:request.resourceType(),...(event==='requestfailed'?{failure:request.failure()?.errorText?.slice(0,160)}:{})});});
  for(const event of ['domcontentloaded','load','crash','close'])jozef.page.on(event,()=>record(event));
  // Fixed diagnostic markers only; never record auth keys, request bodies or headers.
- const bootstrapMarkers=new Set(['JW_BOOTSTRAP:import-start','JW_BOOTSTRAP:import-complete','JW_BOOTSTRAP:instance-created','JW_BOOTSTRAP:session-start-complete']);
+ const bootstrapMarkers=new Set(['JW_BOOTSTRAP:import-start','JW_BOOTSTRAP:import-complete','JW_BOOTSTRAP:instance-created','JW_BOOTSTRAP:session-start-complete','JW_BOOTSTRAP:static-module-ready']);
  jozef.page.on('console',message=>{const marker=message.text();if(navigationActive&&bootstrapMarkers.has(marker)){record('bootstrap-marker',{marker});captureNative(marker);}});
  jozef.page.on('response',response=>{if(navigationActive)record('response',{path:safePath(response.url()),status:response.status(),resource:response.request().resourceType()});});
- const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,nativeSamples,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
+ const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,importMode,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,nativeSamples,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
  const pages=[daddy.page,jozef.page],cells=[{x:62,y:38},{x:68,y:38}];
  const ready=()=>Promise.all(pages.map(p=>p.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:20000})));
  const read=p=>p.evaluate(()=>__secureTest.client.read());

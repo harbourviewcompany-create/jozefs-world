@@ -6,6 +6,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
 const root=path.resolve(__dirname,'../..'),api=new URL(process.env.API_URL||'http://127.0.0.1:54321'),key=process.env.ANON_KEY||process.env.PUBLISHABLE_KEY;
 if(api.protocol!=='http:'||!['127.0.0.1','localhost'].includes(api.hostname)||!key)throw Error('Local test endpoint required');
 const sdk=process.env.JW_SDK_TEST==='1',entry=process.env.JW_ENTRY_TEST==='1',endurance=process.env.JW_BROWSER_ENDURANCE==='1';
+const staticImport=process.env.JW_STATIC_IMPORT==='1';
+if(staticImport&&(!endurance||!sdk||entry))throw Error('Static import comparison requires SDK endurance harness');
 const engineName=process.env.JW_BROWSER_ENGINE||'chromium';if(!['chromium','webkit'].includes(engineName)||endurance&&(!sdk||entry))throw Error('Invalid endurance engine/SDK mode');
 const engine=engineName==='webkit'?webkit:chromium;
 const {renderSharedPage}=require('../../scripts/build-secure-world.cjs');
@@ -23,6 +25,7 @@ const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace
  '<script src="/block-world-engine.js"></script>',
  '<script src="/block-world-coop.js"></script>',
  '<script src="/block-world-ui.js"></script>',
+ ...(staticImport?['<script type="module">import {createSecureBrowserGame} from "/src/secure-browser-game.mjs";window.__jwStaticFactory=createSecureBrowserGame;console.debug("JW_BOOTSTRAP:static-module-ready");</script>']:[]),
  '</body>'].join('\n'));
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
@@ -43,8 +46,8 @@ const server=http.createServer((req,res)=>{
  try{
   async function bootstrap(page,token){
    if(entry){try{await page.waitForFunction(()=>window.JWSharedGame&&['host','guest'].includes(JWSharedGame.session.status().mode),null,{timeout:45000});}catch(error){console.error('Entry diagnostics:',JSON.stringify(await page.evaluate(()=>({gate:document.querySelector('#jw-shared-gate-status')?.textContent,cloud:document.querySelector('#bw-cloud-status')?.textContent,sdk:!!window.supabase?.createClient,config:!!window.JW_FAMILY_CLOUD,engine:!!window.BlockWorld2D,coop:!!window.BlockWorldCoop,session:window.JWSharedGame?.session.status(),invite:document.querySelector('#jw-shared-gate')?.dataset.invitation,stage:document.querySelector('#jw-shared-gate')?.dataset.failureStage,code:document.querySelector('#jw-shared-gate')?.dataset.failureCode}))),errors);throw error;}return page.evaluate(async()=>{await JWSharedGame.stopLifecycle();window.__secureTest=JWSharedGame;return {mode:JWSharedGame.session.status().mode,identity:{player:JWSharedGame.session.status().player}};});}
-   return page.evaluate(async({url,key,token,sdk})=>{
-    if(sdk){console.debug('JW_BOOTSTRAP:import-start');const {createSecureBrowserGame}=await import('/src/secure-browser-game.mjs');console.debug('JW_BOOTSTRAP:import-complete');const instance=createSecureBrowserGame({createClient:window.supabase?.createClient,url,publishableKey:key,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-sdk-test',recoveryRoot:document.getElementById('secure-recovery-root'),intervalMs:1500,setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});window.__secureTest=instance;console.debug('JW_BOOTSTRAP:instance-created');const state=await instance.session.start({invitation:token});console.debug('JW_BOOTSTRAP:session-start-complete');return state;}
+   return page.evaluate(async({url,key,token,sdk,staticImport})=>{
+    if(sdk){console.debug('JW_BOOTSTRAP:import-start');const createSecureBrowserGame=staticImport?window.__jwStaticFactory:(await import('/src/secure-browser-game.mjs')).createSecureBrowserGame;if(typeof createSecureBrowserGame!=='function')throw Error('Secure browser factory unavailable');console.debug('JW_BOOTSTRAP:import-complete');const instance=createSecureBrowserGame({createClient:window.supabase?.createClient,url,publishableKey:key,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-sdk-test',recoveryRoot:document.getElementById('secure-recovery-root'),intervalMs:1500,setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});window.__secureTest=instance;console.debug('JW_BOOTSTRAP:instance-created');const state=await instance.session.start({invitation:token});console.debug('JW_BOOTSTRAP:session-start-complete');return state;}
     const [{createLocalProtocolClient},{createSecureWorldClient},{createSecureGameSession}]=await Promise.all([
      import('/tests/integration/local-protocol-client.mjs'),import('/src/secure-world-client.mjs'),import('/src/secure-game-session.mjs')]);
     const db=createLocalProtocolClient({url,key}),client=createSecureWorldClient({db,storage:localStorage,namespace:'jw-browser-test'});
@@ -52,7 +55,7 @@ const server=http.createServer((req,res)=>{
      setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},
      onStatus:state=>{document.getElementById('bw-cloud-status').textContent=state.mode+': '+state.detail;}});
     window.__secureTest={client,session};return session.start({invitation:token});
-   },{url:api.origin,key,token,sdk});
+   },{url:api.origin,key,token,sdk,staticImport});
   }
   async function device(token,role){
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});
@@ -76,10 +79,10 @@ const server=http.createServer((req,res)=>{
    assert.equal(signups,0);assert.equal(await page.locator('#jw-shared-gate').isVisible(),true);
    await outsider.close();console.log('Unenrolled production entrypoint stays locked without creating anonymous users PASS');
   }
-  const daddy=await device((endurance?(engineName==='webkit'?'6':'4'):entry?'7':sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
-  const jozef=await device((endurance?(engineName==='webkit'?'0':'5'):entry?'8':sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
+  const daddy=await device(staticImport?'91'.repeat(32):(endurance?(engineName==='webkit'?'6':'4'):entry?'7':sdk?'e':'c').repeat(64),'Daddy');assert.equal(daddy.state.mode,'host');
+  const jozef=await device(staticImport?'92'.repeat(32):(endurance?(engineName==='webkit'?'0':'5'):entry?'8':sdk?'f':'d').repeat(64),'Jozef');assert.equal(jozef.state.mode,'guest');
   await Promise.all([daddy.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000}),jozef.page.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:45000})]);
-  if(endurance){await runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forbidden,crashes});await daddy.page.evaluate(()=>__secureTest.session.stop());await daddy.context.close();await jozef.context.close();return;}
+  if(endurance){await runBrowserEndurance({engineName,importMode:staticImport?'static':'dynamic',daddy,jozef,bootstrap,errors,forbidden,crashes});await daddy.page.evaluate(()=>__secureTest.session.stop());await daddy.context.close();await jozef.context.close();return;}
   // The legacy host control must not override an enrolled guest role or start a public peer.
   await jozef.page.evaluate(()=>BlockWorldCoop.host());
   assert.equal(await jozef.page.evaluate(()=>BlockWorldCoop.role()),'guest');
