@@ -31,7 +31,7 @@ function osEvidence(){
  return {meminfo:read('/proc/meminfo')?.split('\n').slice(0,5),memoryEvents:read('/sys/fs/cgroup/memory.events'),memoryCurrent:read('/sys/fs/cgroup/memory.current'),processes};
 }
 const variants=['control','baseline','hud-stable','no-backdrop','cpu-canvas','candidate'];
-const lifecycleVariants=['candidate-reload','candidate-audio-reload','candidate-offline-only'];
+const lifecycleVariants=['candidate-reload','candidate-audio-reload','candidate-menu-reload','candidate-offline-only'];
 const results=[];
 function write(){fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({sha,baseline,playwright:require('../prime/node_modules/playwright/package.json').version,physicalDevice:false,diagnosticOnly:true,variants,lifecycleVariants,results},null,2)+'\n');}
 async function sample(variant,viewport,cycle){
@@ -44,12 +44,25 @@ async function sample(variant,viewport,cycle){
   phase='page';page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
   page.on('crash',()=>{crashes++;events.push({event:'crash',phase,at:Date.now()});console.error('FORENSIC renderer crash',variant,viewport.width,cycle,phase);});
   page.on('close',()=>{if(!closing)unexpectedCloses++;});
-  page.on('domcontentloaded',()=>events.push({event:'domcontentloaded',phase,at:Date.now()}));page.on('pageerror',e=>errors.push(e.message));
+  page.on('domcontentloaded',()=>events.push({event:'domcontentloaded',phase,at:Date.now()}));
+  await page.exposeBinding('__jwAudioEvent',(_source,detail)=>{if(events.length<300)events.push({event:'audio-native-api',phase,at:Date.now(),...detail});});page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(['error','warning'].includes(m.type())&&events.length<30)events.push({event:m.type(),text:m.text().slice(0,200)});});
   const origin='http://127.0.0.1:'+server.address().port;
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
   await page.addInitScript(mode=>{
    localStorage.setItem('jw2d-family-role-v4','Daddy');localStorage.setItem('jw-player-role','daddy');
+   // Record actual Web Audio calls, without replacing audio output or altering graph behavior.
+   if(mode==='candidate-audio-reload'||mode==='candidate-menu-reload'||mode==='candidate-reload'){
+    const emit=(operation,detail={})=>{try{window.__jwAudioEvent({operation,...detail}).catch(()=>{});}catch{}};
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(Audio){
+     const proto=Audio.prototype;
+     for(const method of ['createOscillator','createGain','close','resume','suspend']){
+      const original=proto[method];if(typeof original!=='function')continue;
+      proto[method]=function(...args){emit(method,{state:this.state});const result=Reflect.apply(original,this,args);if(result&&typeof result.then==='function')result.then(()=>emit(method+'-resolved',{state:this.state}),()=>emit(method+'-rejected',{state:this.state}));return result;};
+     }
+    }else emit('audio-api-unavailable');
+   }
    if(mode==='cpu-canvas'){const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,opts,...rest){return original.call(this,type,type==='2d'?{...opts,willReadFrequently:true}:opts,...rest);};}
   },variant);
   phase='startup';await page.goto(origin+(variant==='control'?'/control':'/block-world.html'),{waitUntil:'domcontentloaded',timeout:20000});
@@ -61,6 +74,14 @@ async function sample(variant,viewport,cycle){
   if(lifecycleVariants.includes(variant)){
    for(let transition=0;transition<2;transition++){
     phase='transition-'+transition; snapshots.push({transition,edge:'before',os:osEvidence()});
+    if(variant==='candidate-menu-reload'){
+     const toolbar=page.locator('#toolbar-extra');
+     if(await toolbar.evaluate(el=>el.hidden))await page.locator('#menu-toggle').click({timeout:5000});
+     await page.locator('#bw-actions button').filter({hasText:/^SOUND OFF$/}).waitFor({state:'visible',timeout:5000});
+     await page.locator('#menu-toggle').click({timeout:5000});
+     assert.equal(await toolbar.evaluate(el=>el.hidden),true,'control menu did not close');
+     events.push({event:'matched-menu-control',transition});
+    }
     if(variant==='candidate-audio-reload'){
      // The current HUD moves adventure controls into toolbar-extra and hides
      // the legacy world-menu toggle. Use the real consolidated menu.
