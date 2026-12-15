@@ -20,7 +20,7 @@ const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  if(pathname==='/control'){res.writeHead(200,{'Content-Type':'text/html'});res.end(control);return;}
  if(pathname==='/block-world-engine.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(selected==='baseline'?baselineEngine:currentEngine);return;}
- if(pathname==='/block-world-premium-forest.css'&&selected!=='candidate'){res.writeHead(200,{'Content-Type':'text/css'});res.end(baselineCss);return;}
+ if(pathname==='/block-world-premium-forest.css'&&!selected.startsWith('candidate')){res.writeHead(200,{'Content-Type':'text/css'});res.end(baselineCss);return;}
  const file=path.resolve(root,'.'+pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}
  fs.readFile(file,(err,data)=>{res.writeHead(err?404:200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(err?'not found':data);});
 });
@@ -31,8 +31,9 @@ function osEvidence(){
  return {meminfo:read('/proc/meminfo')?.split('\n').slice(0,5),memoryEvents:read('/sys/fs/cgroup/memory.events'),memoryCurrent:read('/sys/fs/cgroup/memory.current'),processes};
 }
 const variants=['control','baseline','hud-stable','no-backdrop','cpu-canvas','candidate'];
+const lifecycleVariants=['candidate-reload','candidate-audio-reload','candidate-offline-only'];
 const results=[];
-function write(){fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({sha,baseline,playwright:require('../prime/node_modules/playwright/package.json').version,physicalDevice:false,diagnosticOnly:true,variants,results},null,2)+'\n');}
+function write(){fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({sha,baseline,playwright:require('../prime/node_modules/playwright/package.json').version,physicalDevice:false,diagnosticOnly:true,variants,lifecycleVariants,results},null,2)+'\n');}
 async function sample(variant,viewport,cycle){
  selected=variant;let browser,page,phase='launch',closing=false,crashes=0,unexpectedCloses=0,unexpectedDisconnects=0;
  const events=[],snapshots=[],errors=[],nativeBefore=osEvidence();let result={variant,viewport,cycle};
@@ -42,7 +43,8 @@ async function sample(variant,viewport,cycle){
   browser=await webkit.launch();browser.on('disconnected',()=>{if(!closing)unexpectedDisconnects++;});
   phase='page';page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2,serviceWorkers:'block'});
   page.on('crash',()=>{crashes++;events.push({event:'crash',phase,at:Date.now()});console.error('FORENSIC renderer crash',variant,viewport.width,cycle,phase);});
-  page.on('close',()=>{if(!closing)unexpectedCloses++;});page.on('pageerror',e=>errors.push(e.message));
+  page.on('close',()=>{if(!closing)unexpectedCloses++;});
+  page.on('domcontentloaded',()=>events.push({event:'domcontentloaded',phase,at:Date.now()}));page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(['error','warning'].includes(m.type())&&events.length<30)events.push({event:m.type(),text:m.text().slice(0,200)});});
   const origin='http://127.0.0.1:'+server.address().port;
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -54,6 +56,30 @@ async function sample(variant,viewport,cycle){
   await page.waitForFunction(()=>!!window.BlockWorld2D?.renderMetrics,null,{timeout:20000});
   if(variant==='no-backdrop')await page.addStyleTag({content:'*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}'});
   await page.bringToFront();phase='settling';await wait(2500);
+  // These isolated, full-rendering experiments are not secure-world certification.
+  // Compare reload with/without real game sound activation, and offline without reload.
+  if(lifecycleVariants.includes(variant)){
+   for(let transition=0;transition<2;transition++){
+    phase='transition-'+transition; snapshots.push({transition,edge:'before',os:osEvidence()});
+    if(variant==='candidate-audio-reload'){
+     const actions=page.locator('#bw-actions');if(await actions.evaluate(el=>el.classList.contains('closed')))await actions.locator('button').first().click({timeout:5000});
+     const sound=actions.getByRole('button',{name:'SOUND OFF',exact:true});
+     if(await sound.count())await sound.click({timeout:5000});
+     assert.equal(await actions.getByRole('button',{name:'SOUND ON',exact:true}).count(),1,'game sound not enabled');
+     events.push({event:'game-sound-enabled',transition});
+    }
+    if(variant==='candidate-offline-only'){
+     phase='offline';await page.context().setOffline(true);
+     try{assert.equal(await page.evaluate(async()=>{try{await fetch('/control?probe='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(5000)});return false;}catch{return true;}}),true);}
+     finally{await page.context().setOffline(false);}
+     phase='online';assert.equal(await page.evaluate(async()=>{const r=await fetch('/control?probe='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});return r.ok;}),true);
+    }else{
+     phase='reload';await page.reload({waitUntil:'domcontentloaded',timeout:30000});
+     phase='engine-ready';await page.waitForFunction(()=>!!window.BlockWorld2D?.renderMetrics,null,{timeout:20000});
+    }
+    await wait(1000);snapshots.push({transition,edge:'after',os:osEvidence(),art:await page.evaluate(()=>window.BlockWorldArt?.renderStats?.()??null)});
+   }
+  }
   await page.evaluate(()=>BlockWorld2D.resetRenderMetrics());phase='sampling';
   for(let sampleIndex=0;sampleIndex<3;sampleIndex++){
    await wait(1500);
@@ -77,7 +103,12 @@ async function sample(variant,viewport,cycle){
    const offset=(cycle-1)%variants.length;
    for(const variant of [...variants.slice(offset),...variants.slice(0,offset)])await sample(variant,viewport,cycle);
   }
-  assert.equal(results.length,36);write();
+  // Target the geometry implicated by the recurring Versus guest crash.
+  for(let cycle=1;cycle<=3;cycle++){
+   const offset=(cycle-1)%lifecycleVariants.length;
+   for(const variant of [...lifecycleVariants.slice(offset),...lifecycleVariants.slice(0,offset)])await sample(variant,{width:390,height:844},cycle);
+  }
+  assert.equal(results.length,36+3*lifecycleVariants.length);write();
   // A completed investigation with crashes is valid diagnostic evidence, not certification.
   console.log('FORENSIC experiment completed; normal release gates remain authoritative');
  }finally{await new Promise(resolve=>server.close(resolve));}
