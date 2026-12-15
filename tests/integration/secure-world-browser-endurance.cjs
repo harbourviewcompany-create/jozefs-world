@@ -3,6 +3,13 @@
 // Synthetic initial resources only, all subsequent terrain changes use game actions.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {performance}=require('node:perf_hooks');
+const {execFileSync}=require('node:child_process');
+// Native process evidence is available even when the page cannot evaluate JavaScript.
+function nativeEvidence(){
+ const read=p=>{try{return fs.readFileSync(p,'utf8').trim().slice(0,2048)}catch{return null}};
+ let processes=[];try{processes=execFileSync('ps',['-eo','pid,ppid,rss,comm'],{encoding:'utf8',timeout:1000}).split('\n').filter(l=>/WebKit|WPEWebProcess|MiniBrowser|GPUProcess|NetworkProcess|chrome|chromium/i.test(l)).slice(0,80)}catch{}
+ return {processes,memoryCurrent:read('/sys/fs/cgroup/memory.current'),memoryEvents:read('/sys/fs/cgroup/memory.events')};
+}
 const MODES=['normal','before-save','after-save','latency','guest-offline','guest-reload'];
 const CYCLES=30,MIN_MS=300000,FRAME_BUDGET=1000/30;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -16,18 +23,19 @@ function assessFrame(metrics){
  const p95=intervals.length?intervals[Math.ceil(intervals.length*.95)-1]:null;
  const span=frames.length?frames.at(-1)-frames[0]:0;
  const pass=intervals.length>=90&&span>=3500&&intervals.every(v=>Number.isFinite(v)&&v>0)&&Number.isFinite(p95)&&p95<=FRAME_BUDGET&&metrics.visibility==='visible'&&metrics.overflow<=1&&metrics.canvasCount>0;
- return {samples:intervals.length,spanMs:span,p95FrameMs:p95,quality:metrics.quality,dpr:metrics.dpr,visibility:metrics.visibility,overflow:metrics.overflow,canvasCount:metrics.canvasCount,canvasPixels:metrics.canvasPixels,heapBytes:metrics.heapBytes,pass};
+ return {samples:intervals.length,spanMs:span,p95FrameMs:p95,quality:metrics.quality,dpr:metrics.dpr,visibility:metrics.visibility,overflow:metrics.overflow,canvasCount:metrics.canvasCount,canvasPixels:metrics.canvasPixels,heapBytes:metrics.heapBytes,art:metrics.art??null,pass};
 }
 async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forbidden,crashes}){
  const seed=20261214,plan=planFor(seed),results=[],out=path.join('artifacts','browser-endurance',engineName);
  fs.mkdirSync(out,{recursive:true});
  let initialRevision=null,start=performance.now(),finalRevision=null,phase='setup',currentCycle=null;
- const navigation=[];let navigationActive=false;
+ const navigation=[],nativeSamples=[];let navigationActive=false;
+ const captureNative=event=>nativeSamples.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...nativeEvidence()});
  const record=(event,detail={})=>{if(navigation.length>=160)navigation.shift();navigation.push({event,cycle:currentCycle,phase,at:Math.round(performance.now()-start),...detail});};
  const safePath=url=>{try{return new URL(url).pathname;}catch{return '[invalid]';}};
  for(const event of ['request','requestfinished','requestfailed'])jozef.page.on(event,request=>{if(navigationActive)record(event,{path:safePath(request.url()),resource:request.resourceType(),...(event==='requestfailed'?{failure:request.failure()?.errorText?.slice(0,160)}:{})});});
  for(const event of ['domcontentloaded','load','crash','close'])jozef.page.on(event,()=>record(event));
- const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
+ const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,nativeSamples,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
  const pages=[daddy.page,jozef.page],cells=[{x:62,y:38},{x:68,y:38}];
  const ready=()=>Promise.all(pages.map(p=>p.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:20000})));
  const read=p=>p.evaluate(()=>__secureTest.client.read());
@@ -38,7 +46,7 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
  const sample=async()=>{
   await Promise.all(pages.map(p=>p.evaluate(()=>BlockWorld2D.resetRenderMetrics())));
   await wait(4500);
-  return Promise.all(pages.map(async p=>assessFrame(await p.evaluate(()=>{const m=BlockWorld2D.renderMetrics(),canvases=[...document.querySelectorAll('canvas')];return {frames:m.frames,quality:m.quality,dpr:m.dpr,visibility:document.visibilityState,overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),canvasCount:canvases.length,canvasPixels:canvases.reduce((n,c)=>n+c.width*c.height,0),heapBytes:performance.memory?.usedJSHeapSize??null};}))));
+  return Promise.all(pages.map(async p=>assessFrame(await p.evaluate(()=>{const m=BlockWorld2D.renderMetrics(),canvases=[...document.querySelectorAll('canvas')];return {frames:m.frames,quality:m.quality,dpr:m.dpr,visibility:document.visibilityState,overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),canvasCount:canvases.length,canvasPixels:canvases.reduce((n,c)=>n+c.width*c.height,0),heapBytes:performance.memory?.usedJSHeapSize??null,art:window.BlockWorldArt?.renderStats?.()??null};}))));
  };
  try{
   // One controlled construction arena, never reset terrain or inventories during soak.
@@ -54,7 +62,7 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
   start=performance.now();report('running');
   for(const step of plan){
    const cycleStart=performance.now(),placed=step.cycle%2===1,kind=placed?'place':'mine',expected=expect(placed);
-   currentCycle=step.cycle;phase='gameplay';
+   currentCycle=step.cycle;phase='gameplay';captureNative('cycle-start');
    await ready();
    assert.equal(await daddy.page.evaluate(({kind,cell})=>BlockWorld2D.action(0,kind,cell,7),{kind,cell:cells[0]}),true,'Daddy action rejected');
    await jozef.page.waitForFunction(({c,v})=>BlockWorld2D.getWorld().world[c.y][c.x]===v,{c:cells[0],v:expected.tiles[0]},{timeout:15000});
@@ -93,18 +101,18 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
      await jozef.context.setOffline(true);
      try{
       const blocked=await jozef.page.evaluate(async()=>{try{await fetch('/secure-test.html?probe='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(5000)});return false;}catch{return true;}});
-      assert.equal(blocked,true,'offline transport probe unexpectedly succeeded');record('offline-probe-rejected');await wait(step.delayMs);
+      assert.equal(blocked,true,'offline transport probe unexpectedly succeeded');record('offline-probe-rejected');captureNative('offline-probe-rejected');await wait(step.delayMs);
      }finally{await jozef.context.setOffline(false);}
      // Observe a real successful transport request before reloading. No retry or
      // timeout relaxation: a stuck network transition fails separately.
      const online=await jozef.page.evaluate(async()=>{const response=await fetch('/secure-test.html?probe='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});return response.ok;});
-     assert.equal(online,true,'online transport did not recover');record('online-probe-confirmed');
+     assert.equal(online,true,'online transport did not recover');record('online-probe-confirmed');captureNative('online-probe-confirmed');
     }
-    phase='guest-reload';record('reload-start');report('running');
-    await jozef.page.reload({waitUntil:'domcontentloaded',timeout:30000});record('reload-domcontentloaded');
+    phase='guest-reload';record('reload-start');captureNative('reload-start');report('running');
+    await jozef.page.reload({waitUntil:'domcontentloaded',timeout:30000});record('reload-domcontentloaded');captureNative('reload-domcontentloaded');
     await jozef.page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldCoop,null,{timeout:20000});
     phase='guest-reauthorize';const resumed=await bootstrap(jozef.page,null);assert.equal(resumed.identity.player,'Jozef');assert.equal(resumed.mode,'guest');
-    await ready();record('both-ready');navigationActive=false;faultObserved=true;
+    await ready();record('both-ready');captureNative('both-ready');navigationActive=false;faultObserved=true;
    }
    await waitWorld(expected);
    const remote=await Promise.all(pages.map(read));
@@ -130,6 +138,6 @@ async function runBrowserEndurance({engineName,daddy,jozef,bootstrap,errors,forb
   assert.deepEqual(errors,[]);assert.deepEqual(forbidden,[]);assert.deepEqual(crashes,[]);
   assert.ok(results.every(r=>r.pass),'one or more rendering windows missed 30fps p95 target');
   report('pass');console.log('BROWSER ENDURANCE PASS '+engineName+' '+CYCLES+' cycles '+Math.round(performance.now()-start)+'ms');
- }catch(e){report('failed',String(e.message).slice(0,400));throw e;}
+ }catch(e){captureNative('failure');report('failed',String(e.message).slice(0,400));throw e;}
 }
 module.exports={runBrowserEndurance,planFor,assessFrame};
