@@ -2,26 +2,8 @@ name: 2026 visual screenshot regression
 on:
   push:
     branches: [main]
-    paths:
-      - 'world.html'
-      - 'index.html'
-      - 'world-core*'
-      - 'versus*'
-      - 'family-navigation-2026.*'
-      - 'site-*.css'
-      - 'tests/visual-regression-2026.cjs'
-      - '.github/workflows/visual-regression-2026.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'world.html'
-      - 'index.html'
-      - 'world-core*'
-      - 'versus*'
-      - 'family-navigation-2026.*'
-      - 'site-*.css'
-      - 'tests/visual-regression-2026.cjs'
-      - '.github/workflows/visual-regression-2026.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +16,15 @@ jobs:
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Expected candidate: $EXPECTED_SHA; actual: $actual"
+          test "$actual" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

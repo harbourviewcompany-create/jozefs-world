@@ -2,13 +2,6 @@ name: Hosted shared-world read-only preflight
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'family-cloud-config.js'
-      - 'src/secure-world-entry.mjs'
-      - 'src/secure-browser-game.mjs'
-      - 'supabase/recovery/**'
-      - 'scripts/check-hosted-shared-world.cjs'
-      - '.github/workflows/hosted-shared-world.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +11,15 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Expected candidate: $EXPECTED_SHA; actual: $actual"
+          test "$actual" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

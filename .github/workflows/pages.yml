@@ -21,6 +21,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Expected candidate: $EXPECTED_SHA; actual: $actual"
+          test "$actual" = "$EXPECTED_SHA"
       - name: Set up Node.js for game regression tests
         uses: actions/setup-node@v4
         with:
@@ -37,6 +46,8 @@ jobs:
           node scripts/build-arena-bundle.cjs --check
           node scripts/build-site-css.cjs --check
           node scripts/build-site-js.cjs --check
+      - name: Verify fail-closed physical candidate policy
+        run: node --test tests/physical-candidate-certification.test.cjs
       - name: Validate interactive games before publishing
         run: |
           node --test tests/*.test.cjs tests/*.test.mjs

@@ -1,28 +1,6 @@
 name: Secure world full local Supabase integration
 on:
   pull_request:
-    paths:
-      - 'supabase/recovery/**'
-      - 'block-world-construction.js'
-      - 'src/secure-world-client.mjs'
-      - 'src/secure-world-relay.mjs'
-      - 'src/world-reconciliation.mjs'
-      - 'src/legacy-world-migration.mjs'
-      - 'tests/integration/**'
-      - 'tests/browser-endurance-policy.test.cjs'
-      - 'src/secure-game-session.mjs'
-      - 'src/secure-browser-game.mjs'
-      - 'src/secure-world-entry.mjs'
-      - 'scripts/build-secure-world.cjs'
-      - 'src/secure-recovery-panel.mjs'
-      - 'src/block-world-engine-source.js'
-      - 'src/block-world-craft-ops.js'
-      - 'src/block-world-settlement.js'
-      - 'src/block-world-art-source.js'
-      - 'block-world-coop.js'
-      - 'block-world.html'
-      - 'block-world-premium-forest.css'
-      - '.github/workflows/secure-world-local.yml'
   workflow_dispatch:
 permissions:
   contents: read

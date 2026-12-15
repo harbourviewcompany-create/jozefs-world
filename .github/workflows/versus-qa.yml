@@ -2,43 +2,7 @@ name: Versus multiplayer and mobile QA
 on:
   push:
     branches: [main]
-    paths:
-      - 'scripts/repeatability-policy.cjs'
-      - 'scripts/verify-browser-repeatability.cjs'
-      - 'tests/repeatability-policy.test.cjs'
-      - 'versus-modes-2026.js'
-      - 'versus-experience-2026.js'
-      - 'tests/versus-modes-2026.test.cjs'
-      - 'versus.js'
-      - 'versus-physics.js'
-      - 'versus-2026.css'
-      - 'versus-visual-2026.js'
-      - 'ui-refine-2026.css'
-      - 'site-experience.css'
-      - 'tests/versus-2026-visual.test.cjs'
-      - 'index.html'
-      - 'world.html'
-      - 'tests/versus-mobile-smoke.cjs'
-      - '.github/workflows/versus-qa.yml'
   pull_request:
-    paths:
-      - 'scripts/repeatability-policy.cjs'
-      - 'scripts/verify-browser-repeatability.cjs'
-      - 'tests/repeatability-policy.test.cjs'
-      - 'versus-modes-2026.js'
-      - 'versus-experience-2026.js'
-      - 'tests/versus-modes-2026.test.cjs'
-      - 'versus.js'
-      - 'versus-physics.js'
-      - 'versus-2026.css'
-      - 'versus-visual-2026.js'
-      - 'ui-refine-2026.css'
-      - 'site-experience.css'
-      - 'tests/versus-2026-visual.test.cjs'
-      - 'index.html'
-      - 'world.html'
-      - 'tests/versus-mobile-smoke.cjs'
-      - '.github/workflows/versus-qa.yml'
   workflow_dispatch:
 concurrency:
   group: versus-qa-${{ github.ref }}

@@ -2,53 +2,7 @@ name: Arena mobile quality
 on:
   push:
     branches: [main]
-    paths:
-      - 'arena*.js'
-      - 'scripts/build-arena-bundle.cjs'
-      - 'scripts/build-site-css.cjs'
-      - 'scripts/build-site-js.cjs'
-      - '*.js'
-      - 'prime/**'
-      - 'tests/prime-*.cjs'
-      - 'tests/hq-*.cjs'
-      - 'tests/versus-*.cjs'
-      - '*.css'
-      - 'world.html'
-      - 'playmode.js'
-      - 'scramble-positions.js'
-      - 'jersey-bingo.js'
-      - 'matchday.js'
-      - 'broadcast.js'
-      - 'ui-refine-2026.css'
-      - 'arena*.css'
-      - 'index.html'
-      - 'sw.js'
-      - 'tests/arena-*.cjs'
-      - '.github/workflows/arena-tests.yml'
   pull_request:
-    paths:
-      - 'arena*.js'
-      - 'scripts/build-arena-bundle.cjs'
-      - 'scripts/build-site-css.cjs'
-      - 'scripts/build-site-js.cjs'
-      - '*.js'
-      - 'prime/**'
-      - 'tests/prime-*.cjs'
-      - 'tests/hq-*.cjs'
-      - 'tests/versus-*.cjs'
-      - '*.css'
-      - 'world.html'
-      - 'playmode.js'
-      - 'scramble-positions.js'
-      - 'jersey-bingo.js'
-      - 'matchday.js'
-      - 'broadcast.js'
-      - 'ui-refine-2026.css'
-      - 'arena*.css'
-      - 'index.html'
-      - 'sw.js'
-      - 'tests/arena-*.cjs'
-      - '.github/workflows/arena-tests.yml'
   workflow_dispatch:
 concurrency:
   group: arena-mobile-${{ github.ref }}
@@ -58,6 +12,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Expected candidate: $EXPECTED_SHA; actual: $actual"
+          test "$actual" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -85,6 +48,15 @@ jobs:
     needs: arena-unit
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Expected candidate: $EXPECTED_SHA; actual: $actual"
+          test "$actual" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v5
         with:
           node-version: '22'

@@ -143,3 +143,21 @@ test('match report lists host-supplied goals and saves without inserting HTML',(
 test('goal prediction uses actual spin trajectory and never mutates the live ball',()=>{const window={};vm.runInNewContext(read('versus-physics.js'),{window,Math,Number});const P=window.JozefPhysics,ball={x:510,y:205,vx:12,vy:0,spin:.01},before={...ball},mouth=y=>y>145&&y<275;const arrival=P.predictGoal(ball,'right',720,420,mouth);assert.ok(arrival&&arrival.y>205&&arrival.frames>0);assert.deepEqual(ball,before);assert.equal(P.predictGoal({...ball,vx:0,vy:0,spin:0},'right',720,420,mouth),null);});
 test('swept contact detects an opponent during kick cooldown and ignores only the kicker',()=>{const window={};vm.runInNewContext(read('versus-physics.js'),{window,Math,Number});const P=window.JozefPhysics,kicker={x:0,y:0},near={x:50,y:0},far={x:90,y:0};const hit=P.firstContact({x:0,y:0},{x:120,y:0},[far,kicker,near],kicker);assert.equal(hit.player,near);assert.ok(hit.t>0&&hit.t<.5);assert.equal(P.firstContact({x:50,y:0},{x:65,y:0},[near],kicker),null);});
 test('balanced players and balls retain animation and labels without creating per-frame gradients',()=>{const {c,g,events}=render();g.player(c,{x:100,y:200,vx:3,vy:0,face:1},'#6dd5ff','Jozef',true,true,10,false,'kick',true);g.ball(c,{x:100,y:200},8,10,true);assert.equal(events.filter(e=>e[0]==='gradient').length,0);assert.ok(events.some(([k,v])=>k==='text'&&v==='Jozef'));});
+
+test('balanced pitch avoids live backdrop filtering without changing cinematic canvas or physics',()=>{
+ const code=read('versus.js'),css=read('ui-refine-2026.css'),built=read('site-experience.css');
+ assert.match(code,/\$\('versus'\)\.classList\.toggle\('versus-balanced',balanced\)/);
+ assert.match(css,/#versus\.versus-balanced\.is-playing[^{]*\{[\s\S]*?backdrop-filter:none!important/);
+ assert.ok(built.includes(css.trimEnd()),'published stylesheet must include candidate rule');
+ assert.match(code,/while\(accumulator>=1\/60\)\{step\(\);accumulator-=1\/60;\}/);
+ assert.match(code,/Math\.min\(dpr,Math\.sqrt\(240000\/\(width\*height\)\)\)/);
+});
+test('Versus page teardown releases audio once and permits lazy recreation',()=>{
+ const code=read('versus.js'),source=code.slice(code.indexOf('let soundContext=null;'),code.indexOf('function tone(freqs, type)'));
+ const api=new Function(source+';return {set:x=>soundContext=x,release:releaseVersusAudio,current:()=>soundContext};')();
+ let closed=0;api.set({state:'running',close(){closed++;return Promise.resolve();}});
+ api.release();api.release();assert.equal(closed,1);assert.equal(api.current(),null);
+ api.set({state:'closed',close(){closed++;return Promise.resolve();}});api.release();assert.equal(closed,1);
+ assert.match(code,/pagehide',\(\)=>\{window\.speechSynthesis\?\.cancel\(\);releaseVersusAudio\(\);\}/);
+ assert.match(code,/if\(!soundContext\|\|soundContext\.state==='closed'\)soundContext=new AudioCtx\(\)/);
+});

@@ -2,93 +2,7 @@ name: Block World smoke tests
 on:
   push:
     branches: [main]
-    paths:
-      - 'scripts/repeatability-policy.cjs'
-      - 'scripts/verify-browser-repeatability.cjs'
-      - 'tests/repeatability-policy.test.cjs'
-      - 'block-world.html'
-      - 'block-world-3d.html'
-      - 'block-world-3d.js'
-      - 'block-world-3d-textures.js'
-      - 'block-world-3d.css'
-      - 'block-world-3d-next.css'
-      - 'block-world-3d-premium.css'
-      - 'tests/block-world-3d-smoke.cjs'
-      - 'jozefworld-frontier-3d*.js'
-      - 'jozefworld-frontier-3d.html'
-      - 'tests/frontier-controller.test.cjs'
-      - 'block-world.js'
-      - 'block-world-up-*.txt'
-      - 'block-world-art-up-*.txt'
-      - 'block-world-adventure.js'
-      - 'block-world-construction.js'
-      - 'tests/block-world-construction.test.cjs'
-      - 'scripts/build-2d-engine.cjs'
-      - 'src/block-world-engine-source.js'
-      - 'src/block-world-craft-ops.js'
-      - 'src/block-world-settlement.js'
-      - 'tests/block-world-settlement.test.mjs'
-      - 'src/block-world-art-source.js'
-      - 'block-world-cloud.js'
-      - 'tests/block-world-cloud*.test.cjs'
-      - 'tests/block-world-2d-mobile-smoke.cjs'
-      - 'block-world-coop.js'
-      - 'block-world-art.js'
-      - 'block-world-art-forest.js'
-      - 'block-world-ui.js'
-      - 'block-world-premium.css'
-      - 'block-world-premium-forest.css'
-      - 'tests/block-world-coop-smoke.cjs'
-      - 'tests/block-world-browser-performance.cjs'
-      - 'tests/block-world-render-lifecycle.test.cjs'
-      - 'tests/webkit-renderer-forensics.cjs'
-      - 'block-world.css'
-      - 'tests/block-world-smoke.cjs'
-      - '.github/workflows/block-world-smoke.yml'
   pull_request:
-    paths:
-      - 'scripts/repeatability-policy.cjs'
-      - 'scripts/verify-browser-repeatability.cjs'
-      - 'tests/repeatability-policy.test.cjs'
-      - 'block-world.html'
-      - 'block-world-3d.html'
-      - 'block-world-3d.js'
-      - 'block-world-3d-textures.js'
-      - 'block-world-3d.css'
-      - 'block-world-3d-next.css'
-      - 'block-world-3d-premium.css'
-      - 'tests/block-world-3d-smoke.cjs'
-      - 'jozefworld-frontier-3d*.js'
-      - 'jozefworld-frontier-3d.html'
-      - 'tests/frontier-controller.test.cjs'
-      - 'block-world.js'
-      - 'block-world-up-*.txt'
-      - 'block-world-art-up-*.txt'
-      - 'block-world-adventure.js'
-      - 'block-world-construction.js'
-      - 'tests/block-world-construction.test.cjs'
-      - 'scripts/build-2d-engine.cjs'
-      - 'src/block-world-engine-source.js'
-      - 'src/block-world-craft-ops.js'
-      - 'src/block-world-settlement.js'
-      - 'tests/block-world-settlement.test.mjs'
-      - 'src/block-world-art-source.js'
-      - 'block-world-cloud.js'
-      - 'tests/block-world-cloud*.test.cjs'
-      - 'tests/block-world-2d-mobile-smoke.cjs'
-      - 'block-world-coop.js'
-      - 'block-world-art.js'
-      - 'block-world-art-forest.js'
-      - 'block-world-ui.js'
-      - 'block-world-premium.css'
-      - 'block-world-premium-forest.css'
-      - 'tests/block-world-coop-smoke.cjs'
-      - 'tests/block-world-browser-performance.cjs'
-      - 'tests/block-world-render-lifecycle.test.cjs'
-      - 'tests/webkit-renderer-forensics.cjs'
-      - 'block-world.css'
-      - 'tests/block-world-smoke.cjs'
-      - '.github/workflows/block-world-smoke.yml'
   workflow_dispatch:
 jobs:
   block-world:
@@ -172,6 +86,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Expected candidate: $EXPECTED_SHA; actual: $actual"
+          test "$actual" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
