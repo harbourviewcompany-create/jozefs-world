@@ -132,8 +132,10 @@ function boot(storage=new Map()){
     removeItem(k){storage.delete(k);}
   };
   const addEventListener=(t,fn)=>(events.get(t)||events.set(t,[]).get(t)).push(fn);
-  const testScript=js.replace(/requestAnimationFrame\(frame\);\s*\}\)\(\);/,
-    'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,camera:()=>({x:camX,y:camY}),quest:()=>({questStage,goals}),blueprint:buildBlueprint,undo:undoBlock,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
+  const hook=/scheduleFrame\(\);\s*\}\)\(\);\s*$/;
+  assert.match(js,hook,'current engine startup hook must exist');
+  const testScript=js.replace(hook,
+    'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,camera:()=>({x:camX,y:camY}),quest:()=>({questStage,goals}),blueprint:buildBlueprint,undo:undoBlock,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};scheduleFrame();})();');
   const sandbox={
     window,document,localStorage,navigator:{getGamepads:()=>[]},structuredClone,crypto:require('node:crypto').webcrypto,
     location:{href:'http://localhost/block-world.html'},
