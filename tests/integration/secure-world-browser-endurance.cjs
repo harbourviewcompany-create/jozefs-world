@@ -1,15 +1,21 @@
 'use strict';
-// Five-minute rendered gameplay soak; actual two contexts, official SDK and local backend.
+// Rendered gameplay soak: short comparison and mandatory thirty-minute dynamic runs.
+// Actual two contexts, official SDK and local backend.
 // Synthetic initial resources only, all subsequent terrain changes use game actions.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {performance}=require('node:perf_hooks');
 const {nativeEvidence}=require('../native-renderer-evidence.cjs');
 const MODES=['normal','before-save','after-save','latency','guest-offline','guest-reload'];
 const CYCLES=30,MIN_MS=300000,FRAME_BUDGET=1000/30;
+function enduranceProfile(minutes){
+ if(![5,30].includes(minutes))throw Error('Endurance must be exactly 5 or 30 minutes');
+ return {cycles:CYCLES*minutes/5,minMs:MIN_MS*minutes/5};
+}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-function planFor(seed){
+function planFor(seed,minutes=5){
+ const {cycles}=enduranceProfile(minutes);
  let state=seed>>>0;const next=()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return state>>>0;};const plan=[];
- for(let b=0;b<CYCLES/MODES.length;b++){const a=MODES.slice();for(let i=a.length-1;i>0;i--){const j=next()%(i+1);[a[i],a[j]]=[a[j],a[i]];}for(const mode of a)plan.push({cycle:plan.length+1,mode,delayMs:200+next()%301});}
+ for(let b=0;b<cycles/MODES.length;b++){const a=MODES.slice();for(let i=a.length-1;i>0;i--){const j=next()%(i+1);[a[i],a[j]]=[a[j],a[i]];}for(const mode of a)plan.push({cycle:plan.length+1,mode,delayMs:200+next()%301});}
  return plan;
 }
 function assessFrame(metrics){
@@ -21,7 +27,9 @@ function assessFrame(metrics){
 }
 async function runBrowserEndurance({engineName,importMode='dynamic',daddy,jozef,bootstrap,errors,forbidden,crashes}){
  assert.ok(['dynamic','static'].includes(importMode),'unknown import treatment');
- const seed=20261214,plan=planFor(seed),results=[],out=path.join('artifacts','browser-endurance',importMode==='static'?engineName+'-static-import':engineName);
+ const minutes=Number(process.env.JW_BROWSER_ENDURANCE_MINUTES??'5');
+ const {cycles,minMs}=enduranceProfile(minutes);
+ const seed=20261214,plan=planFor(seed,minutes),results=[],out=path.join('artifacts','browser-endurance',importMode==='static'?engineName+'-static-import':engineName);
  fs.mkdirSync(out,{recursive:true});
  let initialRevision=null,start=performance.now(),finalRevision=null,phase='setup',currentCycle=null;
  const navigation=[],nativeSamples=[];let navigationActive=false;
@@ -35,7 +43,7 @@ async function runBrowserEndurance({engineName,importMode='dynamic',daddy,jozef,
  const bootstrapMarkers=new Set(['JW_BOOTSTRAP:import-start','JW_BOOTSTRAP:import-complete','JW_BOOTSTRAP:instance-created','JW_BOOTSTRAP:session-start-complete','JW_BOOTSTRAP:static-module-ready']);
  jozef.page.on('console',message=>{const marker=message.text();if(navigationActive&&bootstrapMarkers.has(marker)){record('bootstrap-marker',{marker});captureNative(marker);}});
  jozef.page.on('response',response=>{if(navigationActive)record('response',{path:safePath(response.url()),status:response.status(),resource:response.request().resourceType()});});
- const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,importMode,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,nativeSamples,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
+ const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,importMode,minutes,requiredCycles:cycles,minimumDurationMs:minMs,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,nativeSamples,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
  const pages=[daddy.page,jozef.page],cells=[{x:62,y:38},{x:68,y:38}];
  const ready=()=>Promise.all(pages.map(p=>p.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:20000})));
  const read=p=>p.evaluate(()=>__secureTest.client.read());
@@ -123,21 +131,22 @@ async function runBrowserEndurance({engineName,importMode='dynamic',daddy,jozef,
    assert.equal(await daddy.page.evaluate(()=>__secureTest.client.pending()),null);
    phase='render-sampling';const frames=await sample();
    const row={...step,revision:finalRevision,conserved:true,faultObserved,frames,pass:frames.every(m=>m.pass)};
-   results.push(row);console.log('BROWSER ENDURANCE '+engineName+' cycle '+step.cycle+'/'+CYCLES+' '+step.mode+' revision='+finalRevision+' p95='+frames.map(x=>x.p95FrameMs).join('/')+' '+(row.pass?'PASS':'FRAME FAIL'));report('running');
+   results.push(row);console.log('BROWSER ENDURANCE '+engineName+' cycle '+step.cycle+'/'+cycles+' '+step.mode+' revision='+finalRevision+' p95='+frames.map(x=>x.p95FrameMs).join('/')+' '+(row.pass?'PASS':'FRAME FAIL'));report('running');
+   assert.ok(row.pass,'rendering window missed 30fps p95 target');
    // Keep a real wall-clock minimum even when the runner is fast.
-   await wait(Math.max(0,Math.ceil(MIN_MS/CYCLES-(performance.now()-cycleStart))));
+   await wait(Math.max(0,Math.ceil(minMs/cycles-(performance.now()-cycleStart))));
    assert.deepEqual(crashes,[]);assert.deepEqual(errors,[]);assert.deepEqual(forbidden,[]);
   }
-  assert.ok(performance.now()-start>=MIN_MS,'insufficient duration');
-  assert.equal(results.length,CYCLES);
-  for(const mode of MODES)assert.equal(results.filter(r=>r.mode===mode).length,CYCLES/MODES.length);
+  assert.ok(performance.now()-start>=minMs,'insufficient duration');
+  assert.equal(results.length,cycles);
+  for(const mode of MODES)assert.equal(results.filter(r=>r.mode===mode).length,cycles/MODES.length);
   assert.ok(results.filter(r=>r.mode!=='normal').every(r=>r.faultObserved),'fault coverage missing');
   // The initial fixture remains accessible after the entire run.
   const first=await daddy.page.evaluate(rev=>__secureTest.client.previewVersion(rev),initialRevision);
   assert.deepEqual(cells.map(c=>first.world[c.y][c.x]),[0,0]);assert.deepEqual(first.players.map(p=>p.inventory[7]||0),[20,20]);
   assert.deepEqual(errors,[]);assert.deepEqual(forbidden,[]);assert.deepEqual(crashes,[]);
   assert.ok(results.every(r=>r.pass),'one or more rendering windows missed 30fps p95 target');
-  report('pass');console.log('BROWSER ENDURANCE PASS '+engineName+' '+CYCLES+' cycles '+Math.round(performance.now()-start)+'ms');
+  report('pass');console.log('BROWSER ENDURANCE PASS '+engineName+' '+cycles+' cycles '+Math.round(performance.now()-start)+'ms');
  }catch(e){captureNative('failure');report('failed',String(e.message).slice(0,400));throw e;}
 }
-module.exports={runBrowserEndurance,planFor,assessFrame};
+module.exports={runBrowserEndurance,planFor,assessFrame,enduranceProfile};

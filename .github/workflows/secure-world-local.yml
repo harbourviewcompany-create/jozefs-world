@@ -7,7 +7,7 @@ permissions:
 jobs:
   local-only:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
         with:
@@ -131,7 +131,7 @@ jobs:
           set +a
           JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs
           JW_SDK_TEST=1 JW_ENTRY_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs
-      - name: Rendered two-player endurance on Chromium and WebKit
+      - name: Rendered two-player endurance on Chromium and WebKit (30 minutes per engine)
         if: ${{ !cancelled() && steps.sdk_bundle.outcome == 'success' }}
         shell: bash
         run: |
@@ -152,10 +152,10 @@ jobs:
           SQL
           failed=0
           for engine in chromium webkit; do
-            DEBUG=pw:browser JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE="$engine" JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
+            DEBUG=pw:browser JW_BROWSER_ENDURANCE_MINUTES=30 JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE="$engine" JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
           done
           # Independent static-module treatment: same WebKit engine, fault schedule, gameplay, SDK and gates.
-          DEBUG=pw:browser JW_STATIC_IMPORT=1 JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE=webkit JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
+          DEBUG=pw:browser JW_BROWSER_ENDURANCE_MINUTES=5 JW_STATIC_IMPORT=1 JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE=webkit JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
           test "$failed" = 0
       - name: Retain rendered browser endurance evidence
         if: always()
