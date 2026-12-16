@@ -78,6 +78,8 @@ jobs:
           node tests/block-world-2d-mobile-smoke.cjs
           node tests/arena-mobile-smoke.cjs
           node tests/hq-mobile-smoke.cjs
+          node tests/hq21-browser.cjs
+          node tests/hq21-staged-browser.cjs
           node tests/versus-mobile-smoke.cjs
           node tests/adventure-mobile-smoke.cjs
       - name: Stage root site and compiled Prime Arena
@@ -88,6 +90,10 @@ jobs:
           cp -R prime/dist/. _site/prime/
           test -s _site/prime/index.html
           test -s _site/prime/neon.html
+          node scripts/stage-hq21.cjs _site
+          cmp -s _site/index.html _site/world.html
+          test -s _site/classic.html
+          test ! -e _site/hq21-concepts.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
