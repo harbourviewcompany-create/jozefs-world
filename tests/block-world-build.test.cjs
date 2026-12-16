@@ -35,3 +35,12 @@ test('compiled art loads before gameplay and adventure controls exist exactly on
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id+' must be present once');
  }
 });
+
+test('input adapter is fail-closed on source drift and exposes real engine input',()=>{
+ const patch=require('../scripts/block-world-input-adapter.cjs');
+ assert.throws(()=>patch('unrelated source'),/anchor changed/);
+ const compiled=fs.readFileSync(path.join(root,'block-world-engine.js'),'utf8');
+ assert.match(compiled,/readLocalInput:\(\)=>/);
+ assert.match(compiled,/down\.has\(keys\[1\]\)/);
+ assert.match(compiled,/clearLocalInput:\(\)=>/);
+});

@@ -31,7 +31,11 @@ const MAX_WORLD_CELLS=40000;
 let peer=null,conn=null,role='solo',ready=false,peerReady=false;
 let hostGen=0,joinTimer=0,retryTimer=0,retryCount=0,hbTimer=0;
 let lastPong=0,hbNonce=0,hbSent=0;
-let lastInput={left:false,right:false,jump:false};
+const neutralInput=()=>({left:false,right:false,jump:false});
+let lastInput=neutralInput(),remoteInputAt=null;
+const INPUT_LEASE_MS=750;
+function clearRemoteInput(){g.remoteInput=neutralInput();remoteInputAt=null;}
+function releaseLocalInput(){g.clearLocalInput?.();lastInput=neutralInput();if(role==='guest'&&g.connected())send({t:'input',input:lastInput});}
 let inputAt=0,stateAt=0,snapshotAt=0,lastRealm=-1,editCount=0;
 let lastActionAt=0,lastGiveAt=0,lastRegroupAt=[-15000,-15000],lastResync=0;
 
@@ -105,7 +109,10 @@ function onMsg(m){
  if(m.t==='heartbeat-ack'){if(m.nonce===hbNonce)lastPong=performance.now();return;}
  if(m.t==='world'&&role==='guest'){
   if(!validWorld(m.w)){status('Bad world data. Try again.');return;}
-  g.useWorld(m.w);g.role(myIndex());ready=true;retryCount=0;lastRealm=m.w.realmIndex;
+  const firstWorld=!ready;
+  if(!g.useWorld(m.w)){status('World incompatible. Update both devices.');return;}
+  if(firstWorld){g.role(myIndex());lastInput=neutralInput();inputAt=stateAt=0;}
+  ready=true;retryCount=0;lastRealm=m.w.realmIndex;
   clearTimeout(joinTimer);clearTimeout(retryTimer);
   send({t:'ready'});loader(false);status('Connected as '+(myIndex()===0?'Daddy':'Jozef')+'!');
   if($('btn-switch'))$('btn-switch').style.display='none';
@@ -114,14 +121,17 @@ function onMsg(m){
   return;
  }
  if(m.t==='ready'&&role==='host'){
-  ready=true;g.role(myIndex());status(otherName()+' joined your world!');
+  if(!ready){clearRemoteInput();g.role(myIndex());}ready=true;status(otherName()+' joined your world!');
   if($('btn-switch'))$('btn-switch').style.display='none';
   if($('partner-tools'))$('partner-tools').hidden=false;hide();
   return;
  }
  if(m.t==='mode-request'&&role==='host'&&['creative','survival'].includes(m.mode)){g.setMode?.(m.mode);send({t:'mode-changed',mode:m.mode});return;}
  if(m.t==='mode-changed'&&role==='guest'&&['creative','survival'].includes(m.mode)){g.useState?.({...g.getState(),creative:m.mode==='creative'});return;}
- if(m.t==='input'&&g.isHost()){g.remoteInput={left:!!m.input?.left,right:!!m.input?.right,jump:!!m.input?.jump};return;}
+ if(m.t==='input'&&g.isHost()){
+  if(!m.input||!['left','right','jump'].every(k=>typeof m.input[k]==='boolean'))return;
+  g.remoteInput={left:m.input.left,right:m.input.right,jump:m.input.jump};remoteInputAt=performance.now();return;
+ }
  if(m.t==='action'&&g.isHost()){
   const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;
   if(['mine','place'].includes(m.kind))g.action(otherIndex(),m.kind,{x:m.x,y:m.y},m.tile);
@@ -161,7 +171,7 @@ function startHb(){
 
 function lost(reason){
  stopHb();conn=null;ready=false;
- g.remoteInput={left:false,right:false,jump:false};
+ clearRemoteInput();
  if($('partner-tools'))$('partner-tools').hidden=true;
  if(role==='host'){
   status(reason+' · still waiting for Jozef');
@@ -183,8 +193,8 @@ function attach(c){
   if(role==='host'){
    ready=false;g.role(myIndex());status('Jozef is joining…');
    fullWorld();
-   setTimeout(()=>{if(conn===c&&c.open&&role==='host')fullWorld();},400);
-   setTimeout(()=>{if(conn===c&&c.open&&role==='host')fullWorld();},1200);
+   setTimeout(()=>{if(conn===c&&c.open&&role==='host'&&!ready)fullWorld();},400);
+   setTimeout(()=>{if(conn===c&&c.open&&role==='host'&&!ready)fullWorld();},1200);
   }else{
    ready=false;g.role(myIndex());status('Almost there…', true);
   }
@@ -207,7 +217,7 @@ function leave(opts={}){
  const wasGuest=role==='guest';
  destroyPeer();
  ready=false;role='solo';retryCount=0;lastRealm=-1;
- g.remoteInput={left:false,right:false,jump:false};
+ clearRemoteInput();
  if($('coop-share'))$('coop-share').disabled=true;
  if($('coop-disconnect'))$('coop-disconnect').disabled=true;
  if($('btn-switch'))$('btn-switch').style.display='';
@@ -338,11 +348,13 @@ function join(isRetry){
 }
 
 function tick(){
- if(!g.connected())return;
  const now=performance.now();
+ if(role==='host'&&remoteInputAt!==null&&now-remoteInputAt>=INPUT_LEASE_MS)clearRemoteInput();
+ if(!g.connected())return;
  if(role==='guest'&&now-inputAt>50){
   inputAt=now;
-  const left=!!g.touch?.left,right=!!g.touch?.right,jump=!!g.touch?.jump;
+  const input=document.hidden?neutralInput():g.readLocalInput?.()||g.touch||neutralInput();
+  const left=!!input.left,right=!!input.right,jump=!!input.jump;
   if(left!==lastInput.left||right!==lastInput.right||jump!==lastInput.jump||now-stateAt>180){
    lastInput={left,right,jump};
    send({t:'input',input:lastInput});
@@ -379,8 +391,9 @@ $('coop-share')?.addEventListener('click',async()=>{
  status('No link needed — Jozef just taps the green button on his phone.');
 });
 
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&connected())lastPong=performance.now();});
-window.addEventListener('pagehide',()=>{if(role==='host')try{g.saveHost();}catch(_){}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseLocalInput();clearRemoteInput();}else if(connected())lastPong=performance.now();});
+window.addEventListener('blur',releaseLocalInput);
+window.addEventListener('pagehide',()=>{releaseLocalInput();clearRemoteInput();if(role==='host')try{g.saveHost();}catch(_){}});
 
 if($('coop-code'))$('coop-code').value=FIXED_HOST_ID;
 try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}

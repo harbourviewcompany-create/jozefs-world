@@ -13,11 +13,11 @@ for(const id of ['coop-host','coop-join','coop-disconnect','coop-share','coop-li
 assert.doesNotMatch(html,/setStatus\('Starting host…'\)/,'Legacy duplicate PeerJS handlers must not return');
 new vm.Script(core);new vm.Script(coop);
 const peers=new Map(),tasks=[];
-let entropy=0;
+let entropy=0;const packetTrace=[];
 class Channel {
  constructor(){this.handlers={};this.open=false;this.partner=null;this.closed=false;}
  on(n,fn){this.handlers[n]=fn;}
- send(obj){if(!this.open||this.closed)throw Error('connection closed');const recipient=this.partner,data=structuredClone(obj);tasks.push(()=>{if(recipient.open&&!recipient.closed)recipient.handlers.data?.(data);});}
+ send(obj){if(!this.open||this.closed)throw Error('connection closed');const recipient=this.partner,data=structuredClone(obj);if(data.t==='input')packetTrace.push({...data.input});tasks.push(()=>{if(recipient.open&&!recipient.closed)recipient.handlers.data?.(data);});}
  close(){if(this.closed)return;this.closed=true;this.open=false;const other=this.partner;this.handlers.close?.();if(other&&!other.closed){other.closed=true;other.open=false;other.handlers.close?.();}}
 }
 class FakePeer {
@@ -140,12 +140,23 @@ assert.equal(host.game().getWorld().players.length,2);
 assert.deepEqual(Array.from(guest.game().getWorld().world[33]),Array.from(host.game().getWorld().world[33]),'guest sees exact host terrain');
 const start=host.game().getState().players[1].x;
 guest.key('ArrowRight',true);
+assert.equal(guest.game().readLocalInput().right,true,'guest keyboard reaches canonical input adapter');
 for(let i=0;i<30;i++){guest.advance(1);host.advance(1);}
+assert.ok(packetTrace.some(p=>p.right===true),'guest movement reaches transport');
+assert.equal(host.game().remoteInput.right,true,'host accepted remote input');
 guest.key('ArrowRight',false);
 for(let i=0;i<8;i++){guest.advance(1);host.advance(1);}
 const now=host.game().getState().players[1].x;
 assert.ok(now>start+10,'Jozef really moved inside the host physics engine: '+start+' -> '+now);
 assert.ok(Math.abs(guest.game().getState().players[1].x-now)<5,'host sent Jozef position to guest');
+assert.equal(host.game().remoteInput.right,false,'released key arrives at host');
+// A lost release packet must never leave the guest moving indefinitely.
+FakePeer.links.at(-1).guest.send({t:'input',input:{left:false,right:true,jump:false}});flush();
+assert.equal(host.game().remoteInput.right,true);host.advance(50);
+assert.equal(host.game().remoteInput.right,false,'remote movement lease expires without fresh input');
+// Touch and keyboard share the same read model.
+guest.click('btn-left','pointerdown');assert.equal(guest.game().readLocalInput().left,true,'touch enters canonical input');
+guest.click('btn-left','pointercancel');assert.equal(guest.game().readLocalInput().left,false,'pointer cancellation releases movement');
 const dadStart=host.game().getState().players[0].x,joStart=host.game().getState().players[1].x;
 host.key('KeyD',true);guest.key('ArrowRight',true);
 for(let i=0;i<25;i++){guest.advance(1);host.advance(1);}
