@@ -3,7 +3,7 @@
    Verify host-authoritative movement, world edits, saves and per-device roles. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const core=fs.readFileSync(path.join(__dirname,'../block-world.js'),'utf8');
+const core=require('./helpers/compiled-block-world.cjs');
 const coop=fs.readFileSync(path.join(__dirname,'../block-world-coop.js'),'utf8');
 const html=fs.readFileSync(path.join(__dirname,'../block-world.html'),'utf8');
 assert.match(html,/block-world-coop\.js/);
@@ -67,6 +67,7 @@ function boot(store=new Map(),tabStore=new Map()){
   console:{warn:msg=>trace.push(String(msg)),error:msg=>trace.push(String(msg))}
  };
  vm.runInNewContext(core,sandbox,{timeout:10000});
+ assert.ok(window.BlockWorld2D,'compiled gameplay API initialized');
  vm.runInNewContext(coop,sandbox,{timeout:10000});
  const doc=sandbox.document;
  function click(id,type='click'){
@@ -120,7 +121,7 @@ for(let i=0;i<2;i++){
 }
 assert.equal(host.game().useWorld(sharedCourse),true);
 host.click('save');guest.click('save');
-const ownSave=guest.store.get('jozefs-world-block-v3');
+const ownSave=guest.store.get('jozefs-world-block-v4');
 host.session().host();flush();
 const invite=host.session().code();
 assert.match(invite,/^[a-f0-9]{32}$/);
@@ -214,14 +215,14 @@ originalLink.host.handlers.data?.({t:'state',s:{players:[],realmIndex:0}});
 assert.equal(host.game().getState().players[0].x,originalX,'guest cannot override authoritative host state');
 
 // Browser lifecycle: suspending and resuming a guest must preserve its active world.
-const guestSaveBeforeSuspend=guest.store.get('jozefs-world-block-v3');
+const guestSaveBeforeSuspend=guest.store.get('jozefs-world-block-v4');
 guest.sandbox.document.hidden=true;
 for(const handler of guest.events.get('visibilitychange')||[])handler();
 guest.advance(2);
 guest.sandbox.document.hidden=false;
 for(const handler of guest.events.get('visibilitychange')||[])handler();
 assert.ok(guest.session().connected(),'guest remains connected after simulated foreground return');
-assert.equal(guest.store.get('jozefs-world-block-v3'),guestSaveBeforeSuspend,'backgrounding never overwrites solo save');
+assert.equal(guest.store.get('jozefs-world-block-v4'),guestSaveBeforeSuspend,'backgrounding never overwrites solo save');
 // Stale packet handlers must not mutate a newer session.
 const priorLink=FakePeer.links.at(-1);
 const priorHandler=priorLink.guest.handlers.data;
@@ -240,9 +241,9 @@ assert.deepEqual(Array.from(guest.game().getWorld().world[tileY]),Array.from(hos
 assert.equal(guest.game().getState().realmIndex,host.game().getState().realmIndex,'realm resynchronized after reconnect');
 
 guest.click('save');
-assert.equal(guest.store.get('jozefs-world-block-v3'),ownSave,'Jozef joining must not overwrite their solo save');
+assert.equal(guest.store.get('jozefs-world-block-v4'),ownSave,'Jozef joining must not overwrite their solo save');
 host.click('save');
-assert.equal(JSON.parse(host.store.get('jozefs-world-block-v3')).world[tileY][tileX],2,'shared construction saved on the host');
+assert.equal(JSON.parse(host.store.get('jozefs-world-block-v4')).world[tileY][tileX],2,'shared construction saved on the host');
 assert.ok(host.game().getWorld().players[0].x>0,'Daddy remains independently present');
 // A tab refresh reconstructs the guest VM with its own storage, but no new invite.
 FakePeer.links.at(-1).guest.close();

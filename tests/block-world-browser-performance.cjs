@@ -4,6 +4,7 @@
 const {chromium,webkit}=require('../prime/node_modules/playwright');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
+require('./helpers/compiled-block-world.cjs');
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
 const server=http.createServer((req,res)=>{
  const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -25,7 +26,7 @@ async function sample(engine,viewport){
   await page.waitForTimeout(4500);
   const data=await page.evaluate(()=>{
    const t=window.__frames;
-   const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>v>0&&v<1000).sort((a,b)=>a-b);
+   const deltas=t.slice(1).map((v,i)=>v-t[i]).filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
    return {deltas,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth,
     heapBytes:performance.memory?.usedJSHeapSize??null,
     canvasCount:document.querySelectorAll('canvas').length};
@@ -41,9 +42,8 @@ async function sample(engine,viewport){
    estimatedP95Fps:p95===null?null:+(1000/p95).toFixed(1),heapBytes:data.heapBytes,
    horizontalOverflowPx:Math.max(0,data.scrollWidth-data.viewport),status:enoughFrames?'measured':'insufficient-samples',errors};
   assert.ok(result.horizontalOverflowPx<=1,'mobile viewport overflow');
-  if(enoughFrames)assert.ok(result.p95FrameMs<=100,'p95 frame time exceeds 100ms release budget');
-  else console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
   console.log(JSON.stringify(result));
+  if(!enoughFrames)console.warn(engine.name()+' benchmark inconclusive: '+data.deltas.length+' frame intervals');
   await page.close();
   return result;
  }finally{await browser.close()}
@@ -65,5 +65,6 @@ async function sample(engine,viewport){
   fs.mkdirSync(path.join(root,'artifacts'),{recursive:true});
   fs.writeFileSync(path.join(root,'artifacts/block-world-browser-performance.json'),JSON.stringify({kind:'desktop-browser-mobile-emulation',physicalDevice:false,results},null,2));
   assert.ok(results.every(r=>r.status==='measured'),'Release gate failed: Safari/Chromium benchmarks require conclusive samples');
+  assert.ok(results.every(r=>r.p95FrameMs<=100),'p95 frame time exceeds 100ms release budget; inspect saved measurements');
  }finally{await new Promise(ok=>server.close(ok))}
 })().catch(e=>{console.error(e);process.exitCode=1});
