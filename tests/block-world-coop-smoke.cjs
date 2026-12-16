@@ -13,11 +13,11 @@ for(const id of ['coop-host','coop-join','coop-disconnect','coop-share','coop-li
 assert.doesNotMatch(html,/setStatus\('Starting host…'\)/,'Legacy duplicate PeerJS handlers must not return');
 new vm.Script(core);new vm.Script(coop);
 const peers=new Map(),tasks=[];
-let entropy=0;const packetTrace=[];
+let entropy=0;const packetTrace=[],giftTrace=[];
 class Channel {
  constructor(){this.handlers={};this.open=false;this.partner=null;this.closed=false;}
  on(n,fn){this.handlers[n]=fn;}
- send(obj){if(!this.open||this.closed)throw Error('connection closed');const recipient=this.partner,data=structuredClone(obj);if(data.t==='input')packetTrace.push({...data.input});tasks.push(()=>{if(recipient.open&&!recipient.closed)recipient.handlers.data?.(data);});}
+ send(obj){if(!this.open||this.closed)throw Error('connection closed');const recipient=this.partner,data=structuredClone(obj);if(data.t==='input')packetTrace.push({...data.input});if(data.t==='give')giftTrace.push(data.tile);tasks.push(()=>{if(recipient.open&&!recipient.closed)recipient.handlers.data?.(data);});}
  close(){if(this.closed)return;this.closed=true;this.open=false;const other=this.partner;this.handlers.close?.();if(other&&!other.closed){other.closed=true;other.open=false;other.handlers.close?.();}}
 }
 class FakePeer {
@@ -200,11 +200,19 @@ assert.ok(host.game().getState().players[1].x>movementBefore+10,'Daddy opening i
 host.click('inventory');
 assert.equal(host.game().regroup(0),true,'Daddy can find a safe regroup point beside Jo');
 for(let i=0;i<12;i++){guest.advance(1);host.advance(1);}
-const dirt0=host.game().getState().players[1].inventory[2];
+const dirt0=host.game().getState().players[1].inventory[2],dadDirt0=host.game().getState().players[0].inventory[2]||0;
+assert.equal(guest.game().selected(),2,'gift uses actual selected material');
 guest.click('coop-give');
 for(let i=0;i<12;i++){guest.advance(1);host.advance(1);}
 assert.equal(host.game().getState().players[1].inventory[2],dirt0-1,'Jo can give one selected block to Daddy');
 assert.equal(guest.game().getState().players[1].inventory[2],dirt0-1,'gift reflected in Jo inventory');
+assert.equal(giftTrace.at(-1),2,'wire packet contains numeric tile, not getter function');
+assert.equal(host.game().getState().players[0].inventory[2],dadDirt0+1,'host credited recipient exactly once');
+assert.equal(guest.game().getState().players[0].inventory[2],dadDirt0+1,'recipient inventory replicated');
+for(const tile of [null,'2',-1,32,2.5])FakePeer.links.at(-1).guest.send({t:'give',tile});flush();
+assert.equal(host.game().getState().players[1].inventory[2],dirt0-1,'malformed gift requests cannot mutate inventory');
+const malformed=host.game().getWorld();malformed.world[0]=[];const priorGuestWorld=guest.game().getWorld();FakePeer.links.at(-1).host.send({t:'world',w:malformed});flush();
+assert.deepEqual(guest.game().getWorld(),priorGuestWorld,'malformed world rejected before mutating guest state');
 // Jo's airborne second jump is calculated by the authoritative host engine.
 guest.key('ArrowUp',true);
 for(let i=0;i<8;i++){guest.advance(1);host.advance(1);}

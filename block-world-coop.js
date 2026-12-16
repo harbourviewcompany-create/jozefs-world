@@ -92,7 +92,7 @@ function guestId(){
 }
 
 function validPlayer(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<100000&&Math.abs(p.y)<100000&&Number.isFinite(p.health)&&Number.isFinite(p.facing)&&p.inventory&&typeof p.inventory==='object'&&!Array.isArray(p.inventory);}
-function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&WORLD_SIZES.has(s.w+'x'+s.h)&&s.w*s.h<=MAX_WORLD_CELLS&&Array.isArray(s.world)&&s.world.length<=MAX_WORLD_CELLS&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
+function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&WORLD_SIZES.has(s.w+'x'+s.h)&&s.w*s.h<=MAX_WORLD_CELLS&&Array.isArray(s.world)&&s.world.length===s.h&&s.world.every(row=>Array.isArray(row)&&row.length===s.w&&row.every(tile=>Number.isInteger(tile)&&tile>=0&&tile<=MAX_TILE))&&Array.isArray(s.surface)&&s.surface.length===s.w&&s.surface.every(y=>Number.isFinite(y)&&y>=0&&y<s.h)&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 function validState(s){return s&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 
 function fullWorld(){
@@ -139,7 +139,11 @@ function onMsg(m){
  }
  if(m.t==='attack'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;g.attack(otherIndex());return;}
  if(m.t==='craft'&&g.isHost()){const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;g.craftFor(otherIndex(),m.recipe);return;}
- if(m.t==='give'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;g.giveTo(otherIndex(),m.tile);return;}
+ if(m.t==='give'&&g.isHost()){
+  if(!Number.isInteger(m.tile)||m.tile<1||m.tile>31)return;
+  const now=performance.now();if(now-lastGiveAt<200)return;
+  if(g.giveTo(otherIndex(),m.tile))lastGiveAt=now;return;
+ }
  if(m.t==='regroup'&&g.isHost()){const now=performance.now();if(now-lastRegroupAt[otherIndex()]<15000)return;if(g.regroup(otherIndex()))lastRegroupAt[otherIndex()]=now;return;}
  if(m.t==='feedback'&&role==='guest'){g.setStatus(String(m.msg||'').slice(0,100));return;}
  if(m.t==='state'&&role==='guest'&&ready){
@@ -368,12 +372,18 @@ function tick(){
 }
 setInterval(tick,40);
 
-$('coop-give')?.addEventListener('click',()=>{
- if(!g.connected())return;
- const now=performance.now();if(now-lastGiveAt<200)return;
- if(role==='guest'){send({t:'give',tile:g.selected});lastGiveAt=now;return;}
- g.giveTo(myIndex(),g.selected);lastGiveAt=now;
-});
+function selectedGiftTile(){
+ const tile=typeof g.selected==='function'?g.selected():g.selected;
+ return Number.isInteger(tile)&&tile>=1&&tile<=31?tile:null;
+}
+function requestGift(){
+ if(!g.connected())return false;
+ const tile=selectedGiftTile();if(tile===null)return false;
+ const now=performance.now();if(now-lastGiveAt<200)return false;
+ if(role==='guest'){send({t:'give',tile});lastGiveAt=now;return true;}
+ const given=g.giveTo(myIndex(),tile);if(given)lastGiveAt=now;return given===true;
+}
+$('coop-give')?.addEventListener('click',requestGift);
 $('coop-regroup')?.addEventListener('click',()=>{
  if(!g.connected())return;
  const now=performance.now(),who=myIndex();

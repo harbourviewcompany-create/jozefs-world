@@ -37,6 +37,9 @@ jobs:
       - name: Validate interactive games before publishing
         run: |
           node --test tests/*.test.cjs tests/*.test.mjs
+          node tests/block-world-smoke.cjs
+          node tests/block-world-coop-smoke.cjs
+          node tests/block-world-3d-smoke.cjs
           node --check jozefworld-frontier.js
           node --check jozefworld-frontier-backups.js
           node --check jozefworld-frontier-path.js
@@ -67,6 +70,7 @@ jobs:
           npm exec --prefix prime -- playwright install --with-deps chromium webkit
           node tests/prime-mobile-smoke.cjs
           node tests/neon-mobile-smoke.cjs
+          node tests/block-world-browser-performance.cjs
       - name: Gate publishing on Arena, HQ and Versus mobile browser checks
         env:
           # Full Versus viewport coverage remains in the dedicated QA workflow.
