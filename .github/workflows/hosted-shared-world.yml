@@ -24,4 +24,6 @@ jobs:
         with:
           node-version: '22'
       - name: Confirm hosted accountless auth and anonymous RPC denial
-        run: node scripts/check-hosted-shared-world.cjs
+        run: |
+          node --test tests/hosted-shared-world.test.cjs
+          node scripts/check-hosted-shared-world.cjs
