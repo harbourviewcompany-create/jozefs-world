@@ -25,6 +25,7 @@ jobs:
         run: |
           node scripts/build-2d-engine.cjs
           node --check block-world-engine.js
+          node --check block-world-art-engine.js
       - name: Verify identical published homepage and world entrypoints
         run: |
           cmp -s index.html world.html || { echo "::error::index.html and world.html have diverged. Synchronize both before publishing."; exit 1; }

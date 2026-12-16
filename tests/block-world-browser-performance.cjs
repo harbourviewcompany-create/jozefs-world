@@ -17,11 +17,11 @@ async function sample(engine,viewport){
  const browser=await engine.launch();
  try{
   const page=await browser.newPage({viewport,isMobile:true,hasTouch:true,deviceScaleFactor:2});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[];page.on('pageerror',e=>errors.push(e.stack||e.message));
   await page.addInitScript(()=>{window.__frames=[];});
   const start=Date.now();
   await page.goto('http://127.0.0.1:'+server.address().port+'/block-world.html',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!!window.BlockWorld2D,{timeout:20000});
+  await page.waitForFunction(()=>!!window.BlockWorld2D&&!!window.BlockWorldArt,{timeout:20000});
   await page.evaluate(()=>{window.__frames=[];let previous=0;const probe=t=>{if(previous&&t>previous)window.__frames.push(t);previous=t;requestAnimationFrame(probe);};requestAnimationFrame(probe);});
   await page.waitForTimeout(4500);
   const data=await page.evaluate(()=>{

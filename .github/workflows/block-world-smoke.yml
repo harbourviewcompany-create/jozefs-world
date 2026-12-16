@@ -25,6 +25,7 @@ on:
       - 'tests/helpers/compiled-block-world.cjs'
       - 'scripts/build-2d-engine.cjs'
       - 'block-world-up-*.txt'
+      - 'block-world-art-up-*.txt'
       - '.github/workflows/block-world-smoke.yml'
   pull_request:
     paths:
@@ -50,6 +51,7 @@ on:
       - 'tests/helpers/compiled-block-world.cjs'
       - 'scripts/build-2d-engine.cjs'
       - 'block-world-up-*.txt'
+      - 'block-world-art-up-*.txt'
       - '.github/workflows/block-world-smoke.yml'
   workflow_dispatch:
 jobs:

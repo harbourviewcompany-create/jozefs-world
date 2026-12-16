@@ -31,3 +31,18 @@ if(!process.argv.includes('--check')){
     '/* Built from 11 checked world source parts; do not edit generated output. */\n'+code+'\n');
 }
 process.stdout.write('2D engine verified: '+Buffer.byteLength(code)+' bytes, sha256 '+sha+'\n');
+
+// Compile the six authoritative art chunks alongside the gameplay engine.
+// This eliminates asynchronous fetch/decompression/eval from the certified startup path.
+const artParts=Array.from({length:6},(_,i)=>{
+ const part=fs.readFileSync(path.join(root,'block-world-art-up-'+i+'.txt'),'utf8').trim();
+ if(!part||!/^[A-Za-z0-9+/=]+$/.test(part))throw Error('Invalid art chunk '+i);
+ return part;
+});
+const artEncoded=artParts.join('');
+if(artEncoded.length%4!==0)throw Error('Truncated art source');
+const art=zlib.gunzipSync(Buffer.from(artEncoded,'base64'),{maxOutputLength:4*1024*1024}).toString('utf8');
+if(art.length<1000||!art.includes('BlockWorldArt'))throw Error('Invalid art source');
+new vm.Script(art,{filename:'block-world-art-engine.js'});
+if(!process.argv.includes('--check'))fs.writeFileSync(path.join(root,'block-world-art-engine.js'),'/* Compiled from six original art chunks. */\n'+art+'\n');
+process.stdout.write('2D art verified: '+Buffer.byteLength(art)+' bytes, sha256 '+crypto.createHash('sha256').update(art).digest('hex')+'\n');
