@@ -14,6 +14,8 @@ const {renderSharedPage}=require('../../scripts/build-secure-world.cjs');
 const sdkFile=process.env.JW_SDK_FILE;
 if(sdk&&(!sdkFile||!fs.existsSync(sdkFile)))throw Error('Pinned SDK bundle required');
 const original=fs.readFileSync(path.join(root,'block-world.html'),'utf8');
+const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const hq=entry?require('../../scripts/stage-hq21.cjs').stage({launcher:read('hq21.html'),script:read('hq21.js'),classic:read('index.html'),world:read('world.html'),worker:read('sw.js')}):{};
 // Remove all production initialization, legacy network scripts, role picker and service worker scripts.
 // Keep the real game markup/styles and load only the candidate game engines.
 const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace('</body>',[
@@ -30,6 +32,8 @@ const harness=original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
+ const publicFile=pathname==='/'?'index.html':pathname.slice(1);
+ if(entry&&Object.hasOwn(hq,publicFile)){res.writeHead(200,{'Content-Type':types[path.extname(publicFile)]||'application/octet-stream'});return res.end(hq[publicFile]);}
  if(pathname==='/secure-world-config.js'&&entry){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end('window.JW_FAMILY_CLOUD='+JSON.stringify({url:api.origin,publishableKey:key}));}
  if(pathname==='/jozefworld-shared.html'&&entry){res.writeHead(200,{'Content-Type':'text/html'});return res.end(renderSharedPage(original));}
  if(pathname==='/vendor/jw-supabase-2.118.0.js'&&entry){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(fs.readFileSync(sdkFile));}
@@ -75,7 +79,7 @@ const server=http.createServer((req,res)=>{
   if(entry){
    const outsider=await browser.newContext({serviceWorkers:'block'}),page=await outsider.newPage();let signups=0;
    await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.pathname==='/auth/v1/signup')signups++;return u.origin===origin||u.origin===api.origin?route.continue():route.abort();});
-   await page.goto(origin+'/jozefworld-shared.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelector('#jw-shared-gate-status')?.textContent.includes('private invitation link'),null,{timeout:20000});
+   await page.goto(origin+'/',{waitUntil:'domcontentloaded'});await page.locator('[data-category="world"]').click();await page.waitForSelector('#world:visible');await page.locator('[data-route="shared"]').click();await page.waitForURL('**/jozefworld-shared.html');await page.waitForFunction(()=>document.querySelector('#jw-shared-gate-status')?.textContent.includes('private invitation link'),null,{timeout:20000});
    assert.equal(signups,0);assert.equal(await page.locator('#jw-shared-gate').isVisible(),true);
    await outsider.close();console.log('Unenrolled production entrypoint stays locked without creating anonymous users PASS');
   }
@@ -274,7 +278,7 @@ const server=http.createServer((req,res)=>{
   }
   if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());if(entry){await daddy.page.route('**/jozefworld-sports.html?from=shared',route=>route.fulfill({contentType:'text/html',body:'<a href="/jozefworld-shared.html">Return to our world</a>'}));await daddy.page.evaluate(()=>document.querySelector('a[href="./jozefworld-sports.html?from=shared"]').click());await daddy.page.waitForURL('**/jozefworld-sports.html?from=shared',{timeout:20000});}else await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
   else {await daddy.page.evaluate(()=>__secureTest.session.stop());assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');}
-  if(entry){await daddy.page.getByRole('link',{name:'Return to our world'}).click();const returned=await bootstrap(daddy.page,null);assert.equal(returned.mode,'guest');assert.equal(returned.identity.player,'Daddy');await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===4&&BlockWorld2D.getSettlement()?.economy.gardener?.enabled===false,null,{timeout:20000});console.log('Save-before-travel, automatic lease handoff and private world re-entry PASS (synthetic destination)');}
+  if(entry){await daddy.page.goto(origin+'/',{waitUntil:'domcontentloaded'});await daddy.page.locator('[data-category="world"]').click();await daddy.page.waitForSelector('#world:visible');await daddy.page.locator('[data-route="shared"]').click();await daddy.page.waitForURL('**/jozefworld-shared.html');const returned=await bootstrap(daddy.page,null);assert.equal(returned.mode,'guest');assert.equal(returned.identity.player,'Daddy');await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===4&&BlockWorld2D.getSettlement()?.economy.gardener?.enabled===false,null,{timeout:20000});console.log('Save-before-travel, automatic lease handoff and real staged HQ private-world re-entry PASS (prior stadium destination synthetic)');}
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');

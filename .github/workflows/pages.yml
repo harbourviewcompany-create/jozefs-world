@@ -90,6 +90,8 @@ jobs:
           node tests/block-world-2d-mobile-smoke.cjs
           node tests/arena-mobile-smoke.cjs
           node tests/hq-mobile-smoke.cjs
+          node tests/hq21-browser.cjs
+          node tests/hq21-staged-browser.cjs
           node tests/versus-mobile-smoke.cjs
           node tests/adventure-mobile-smoke.cjs
       - name: Build the secure shared-world entrypoint and pinned SDK
@@ -108,13 +110,17 @@ jobs:
           rsync -a --exclude '.git' --exclude '_site' --exclude 'prime' \
             --exclude '.github' --exclude 'tests' --exclude 'scripts' \
             --exclude '/supabase/' --exclude '/multiplayer-server/' \
-            --exclude '/artifacts/' --exclude '/prototypes/' --exclude '/docs/' --exclude '/AGENTS.md' --exclude 'node_modules/' --exclude '.gitignore' \
+            --exclude '/artifacts/' --exclude '/.hq21-evidence/' --exclude '/qa-shots/' --exclude '/prototypes/' --exclude '/docs/' --exclude '/AGENTS.md' --exclude 'node_modules/' --exclude '.gitignore' \
             --exclude '/render.yaml' --exclude '/MASTER_ENGINEERING_REGISTER.md' \
             --exclude '/FRONTIER-LAUNCH-GATES.md' --exclude '/STUDIO-QUALITY-STANDARD.md' \
             --exclude '/VISUAL-REDESIGN-ROADMAP.md' ./ _site/
           cp -R prime/dist/. _site/prime/
           test -s _site/prime/index.html
           test -s _site/prime/neon.html
+          node scripts/stage-hq21.cjs _site
+          cmp -s _site/index.html _site/world.html
+          test -s _site/classic.html
+          test ! -e _site/hq21-concepts.html
           test -s _site/jozefworld-shared.html
           test -s _site/vendor/jw-supabase-2.118.0.js
           test -s _site/secure-world-config.js
@@ -126,7 +132,7 @@ jobs:
           test ! -e _site/AGENTS.md
           test ! -e _site/render.yaml
           if find _site -type f \( -name '*.sql' -o -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then echo 'Non-runtime database or environment file in release artifact'; exit 1; fi
-          printf '%s\n' "$GITHUB_SHA" > _site/release-sha.txt
+          git rev-parse HEAD > _site/release-sha.txt
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha
         with:

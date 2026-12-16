@@ -30,7 +30,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
  }
  function hasRecovery(){return !!(get(journalKey())||draft());}
  function clearMatchingDraft(world){const d=draft();if(d&&same(d.world,world))storage.removeItem(draftKey());}
- async function rpc(name,args){if(authorizationLost)throw Error('Device authorization changed; reconnect explicitly');return unwrap(await db.rpc(name,args));}
+ async function rpc(name,args){if(authorizationLost)throw Object.assign(Error('Device authorization changed; reconnect explicitly'),{code:'42501'});return unwrap(await db.rpc(name,args));}
  async function closeRelay(){relayEpoch++;ready=false;const old=channels;channels=[];await Promise.allSettled(old.map(c=>db.removeChannel(c)));}
  async function connect({invitation=null,captchaToken}={}){
   if(saveBusy)throw Error('Save already in progress');
@@ -66,14 +66,14 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
  }
  async function refreshAuthorization(){
   const i=requireIdentity();let member;
-  if(authorizationLost)throw Error('Device authorization changed; reconnect explicitly');
+  if(authorizationLost)throw Object.assign(Error('Device authorization changed; reconnect explicitly'),{code:'42501'});
   try{
    // Validate the actual authenticated principal, not just the family role.
    const user=unwrap(await db.auth.getUser())?.user;
-   if(!validId(user?.id)||user.id!==i.uid){authorizationLost=true;throw Error('Device authorization changed');}
+   if(!validId(user?.id)||user.id!==i.uid){authorizationLost=true;throw Object.assign(Error('Device authorization changed'),{code:'42501'});}
    member=await rpc('jw_v2_identity',{});
   }catch(error){if(error.code==='42501')authorizationLost=true;await closeRelay();throw error;}
-  if(member?.family_id!==i.family||member.player!==i.player||!rev(member.relay_epoch??0)){authorizationLost=true;await closeRelay();throw Error('Device authorization changed');}
+  if(member?.family_id!==i.family||member.player!==i.player||!rev(member.relay_epoch??0)){authorizationLost=true;await closeRelay();throw Object.assign(Error('Device authorization changed'),{code:'42501'});}
   const epoch=member.relay_epoch??0;if(epoch!==i.relayEpoch){i.relayEpoch=epoch;await closeRelay();return true;}return false;
  }
  async function claim(){return (await rpc('jw_v2_claim',{p_family:requireIdentity().family}))===true;}

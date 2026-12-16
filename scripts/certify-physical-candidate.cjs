@@ -1,12 +1,13 @@
 'use strict';
 // Read-only CI preflight, not deployment approval or hosted security certification.
-const WORKFLOWS=['arena-tests.yml','family-backup-qa.yml','hosted-shared-world.yml','pages.yml','prime-offline-qa.yml','visual-regression-2026.yml','worldcore-qa.yml','block-world-smoke.yml','secure-world-candidate.yml','secure-world-local.yml','versus-qa.yml'];
-const BRANCH='recovery/hq-entrypoint-parity-20261205';
+const WORKFLOWS=['arena-tests.yml','family-backup-qa.yml','hosted-shared-world.yml','pages.yml','prime-offline-qa.yml','visual-regression-2026.yml','worldcore-qa.yml','block-world-smoke.yml','secure-world-candidate.yml','secure-world-local.yml','versus-qa.yml','hq21-candidate.yml'];
+const BRANCH='release/hq21-secure-world-20261216';
 const REQUIRED_JOB_NAMES={
  'arena-tests.yml':['arena-unit','arena-mobile'],
  'family-backup-qa.yml':['backup-qa'],
  'hosted-shared-world.yml':['hosted-read-only'],
  'pages.yml':['validate'],
+ 'hq21-candidate.yml':['review'],
  'prime-offline-qa.yml':['offline (chromium)','offline (webkit)'],
  'visual-regression-2026.yml':['screenshot-qa'],
  'worldcore-qa.yml':['globe'],
@@ -40,7 +41,8 @@ async function main(){
   const r=await fetch('https://api.github.com/repos/'+repo+path,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},signal:AbortSignal.timeout(15000),redirect:'error'});
   if(!r.ok)throw Error('GitHub evidence request failed: HTTP '+r.status);return r.json();
  };
- const pr=await get('/pulls/10'),runs={},jobs={};
+ const prNumber=process.argv[3];if(!/^[1-9][0-9]*$/.test(prNumber||''))throw Error('Supply active consolidated draft PR number');
+ const pr=await get('/pulls/'+prNumber),runs={},jobs={};
  for(const name of WORKFLOWS){
   const data=await get('/actions/workflows/'+encodeURIComponent(name)+'/runs?head_sha='+encodeURIComponent(sha)+'&branch='+encodeURIComponent(BRANCH)+'&event=pull_request&per_page=100');
   if(data.total_count>100)throw Error('Uninspected run history: '+name);
@@ -51,7 +53,7 @@ async function main(){
    if(result.total_count>100)throw Error('Uninspected job history: '+name);jobs[name]=result.jobs;
   }
  }
- const after=await get('/pulls/10');const verdict=evaluate({sha,pr,after,runs,jobs});
+ const after=await get('/pulls/'+prNumber);const verdict=evaluate({sha,pr,after,runs,jobs});
  console.log(JSON.stringify(verdict,null,2));if(!verdict.pass)process.exitCode=1;
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});

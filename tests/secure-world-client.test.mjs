@@ -105,7 +105,7 @@ test('principal replacement closes relay and preserves old journal without remot
  f.db.auth.getUser=async()=>({data:{user:{id:'00000000-0000-4000-8000-000000000099'}}});
  await assert.rejects(f.api.refreshAuthorization(),/authorization changed/);
  assert.equal(relay.connected(),false);
- await assert.rejects(f.api.claim(),/authorization changed/);
+ await assert.rejects(f.api.claim(),e=>e.code==='42501'&&/authorization changed/.test(e.message));
  await assert.rejects(f.api.openRelay(()=>{}),/authorization changed/);
  assert.deepEqual(f.api.recoveryReport().draft.world,{tiles:'old principal'});
  assert.ok(!f.calls.some(c=>c[0]==='jw_v2_save'||c[0]==='jw_v2_claim'));

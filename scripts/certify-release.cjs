@@ -1,6 +1,6 @@
 'use strict';
 // Machine evidence plus separately reviewed operator attestations.
-const WORKFLOWS=['family-backup-qa.yml','prime-offline-qa.yml','visual-regression-2026.yml','secure-world-local.yml','block-world-smoke.yml','versus-qa.yml','arena-tests.yml','hosted-shared-world.yml','secure-world-candidate.yml','worldcore-qa.yml'];
+const WORKFLOWS=['family-backup-qa.yml','prime-offline-qa.yml','visual-regression-2026.yml','secure-world-local.yml','block-world-smoke.yml','versus-qa.yml','arena-tests.yml','hosted-shared-world.yml','secure-world-candidate.yml','worldcore-qa.yml','hq21-candidate.yml'];
 const GATES=['hosted-schema-contract','private-realtime','device-authorization','backup-rollback','network-resilience','endurance','physical-two-iphone'];
 function evaluate({sha,approval,workflows,attestation}){
  const failures=[];
