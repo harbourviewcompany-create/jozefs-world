@@ -17,7 +17,7 @@ export function mountJourney({root,game,session,progress,connected,nextGoal,open
  const by=id=>doc.getElementById(id);
  const set=(id,value)=>{const el=by(id);if(el&&el.textContent!==value)el.textContent=value;};
  function refresh(){
-  if(!root.open||doc.hidden)return;
+  if(!root.open||doc.hidden||root.closest('[hidden]'))return;
   const status=session();
   const active=activeModes.has(status?.mode);
   const world=active?game.getState?.():null;
@@ -29,7 +29,11 @@ export function mountJourney({root,game,session,progress,connected,nextGoal,open
  root.addEventListener('toggle',refresh);
  by('jw-journey-play').addEventListener('click',()=>{refresh();if(!by('jw-journey-play').disabled)openFootball();});
  by('jw-journey-journal').addEventListener('click',()=>{const journal=by('bw-adventure');journal.open=true;root.open=false;journal.scrollIntoView({block:'start'});});
- const timer=setInterval(refresh,1500);
- window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
+ let timer=null;
+ const start=()=>{if(timer===null)timer=setInterval(refresh,1500);refresh();};
+ const stop=()=>{if(timer!==null)clearInterval(timer);timer=null;};
+ window.addEventListener('pagehide',stop);
+ window.addEventListener('pageshow',start);
+ start();
  return {refresh};
 }
