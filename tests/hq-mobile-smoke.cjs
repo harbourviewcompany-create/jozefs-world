@@ -37,6 +37,24 @@ const server=http.createServer((req,res)=>{
      });
      if(gpuAvailable)assert.equal(state.webgl,true,'WebGL renderer failed: '+(state.rendererError||'unknown'));
 
+     const civilization=page.locator('#jw-play-frontier');
+     assert.ok(await civilization.isVisible(),'civilization launch is visible without opening globe or menu');
+     const launch=await civilization.boundingBox();assert.ok(launch.height>=44&&launch.x>=0&&launch.x+launch.width<=viewport.width+1,'civilization touch target fits');
+     const dest=await civilization.getAttribute('href');assert.equal(dest,'jozefworld-frontier.html');
+     assert.equal(await page.locator('#jw-play-frontier-3d').getAttribute('href'),'jozefworld-frontier-3d.html');
+     if(viewport.width===390){
+      const frontier=await browser.newPage({viewport,hasTouch:true});
+      const errs=[];frontier.on('pageerror',e=>errs.push(e.message));
+      await frontier.goto(new URL(dest,url).href);
+      await frontier.waitForFunction(()=>document.querySelector('#buildings')?.children.length>=7);
+      assert.ok(await frontier.locator('#world').isVisible());
+      await frontier.locator('#quick-house').click();
+      assert.equal(await frontier.locator('#buildings [data-type="home"]').getAttribute('aria-pressed'),'true');
+      assert.deepEqual(errs,[],'civilization initializes without exceptions');
+      await frontier.close();
+      const arrows=await page.evaluate(()=>{const p=document.querySelector('#jw-worldcore-detail').getBoundingClientRect();return ['jw-worldcore-prev','jw-worldcore-next'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1&&r.height>=44})});
+      assert.ok(arrows,'destination arrows fit inside panel');
+     }
      await page.locator('#jw-worldcore-next').click();
      assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Together','next plate previews without navigating');
      await page.locator('#jw-worldcore-prev').click();

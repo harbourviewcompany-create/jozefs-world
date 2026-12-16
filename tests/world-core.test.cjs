@@ -62,3 +62,5 @@ test('offline shell caches the HQ and safely preserves existing game code',()=>{
  assert.match(js,/Math\.min\(root\.devicePixelRatio\|\|1,1\.9\)/);
  assert.doesNotMatch(js,/XMLHttpRequest|fetch\(|WebSocket|analytics|sendBeacon/);
 });
+
+test('HQ exposes both civilization routes before the globe and keeps real game pages',()=>{const html=read('index.html');assert.equal(html,read('world.html'));assert.ok(html.indexOf('id="jw-play-frontier"')<html.indexOf('id="jw-worldcore-canvas"'));assert.match(html,/id="jw-play-frontier" href="jozefworld-frontier\.html"/);assert.match(html,/id="jw-play-frontier-3d" href="jozefworld-frontier-3d\.html"/);assert.match(read('jozefworld-frontier.html'),/id="buildings"/);assert.match(read('jozefworld-frontier-3d.html'),/id="build-toggle"/);});
