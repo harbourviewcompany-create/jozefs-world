@@ -97,6 +97,32 @@ const server=http.createServer((req,res)=>{
      assert.deepEqual(errors,[],'no JavaScript crashes');
      console.log(engine+' '+viewport.width+'x'+viewport.height+' WORLD CORE PASS');
      await page.close();
+     if(viewport.width===390){
+      const stadium=await browser.newPage({viewport,hasTouch:true});
+      const arenaErrors=[];stadium.on('pageerror',e=>arenaErrors.push(e.message));
+      await stadium.addInitScript(()=>{
+       window.__fieldMarks=[];
+       const proto=CanvasRenderingContext2D.prototype;
+       for(const name of ['strokeRect','fillRect','ellipse']){
+        const original=proto[name];
+        proto[name]=function(...args){if(this.canvas.id==='field'){
+         const marks=window.__fieldMarks;if(marks.length>=6000)marks.shift();
+         marks.push({name,args:args.slice(0,4)});
+        }return original.apply(this,args)};
+       }
+      });
+      await stadium.goto(new URL('jozefworld-sports.html?sport=football',url).href);
+      await stadium.waitForFunction(()=>window.__fieldMarks.some(m=>m.name==='fillRect'&&m.args[0]===.035&&m.args[2]===.09));
+      const football=await stadium.evaluate(()=>window.__fieldMarks.slice());
+      assert.ok(!football.some(m=>m.name==='strokeRect'&&m.args[0]===.035&&m.args[2]===.11),'football does not draw soccer penalty boxes');
+      assert.ok(!football.some(m=>m.name==='ellipse'&&m.args[0]===.5&&m.args[1]===.5&&m.args[2]===.12),'football does not draw soccer center circle');
+      const headerClear=await stadium.evaluate(()=>{const link=document.querySelector('#jw-universe-link'),reset=document.querySelector('#reset');if(!link||!reset)return false;const a=link.getBoundingClientRect(),b=reset.getBoundingClientRect();return link.parentElement.tagName==='HEADER'&&(a.bottom<=b.top||a.top>=b.bottom||a.right<=b.left||a.left>=b.right)});
+      assert.ok(headerClear,'family hub and restart do not overlap');
+      await stadium.locator('[data-sport="soccer"]').click();
+      await stadium.waitForFunction(()=>window.__fieldMarks.some(m=>m.name==='strokeRect'&&m.args[0]===.035&&m.args[2]===.11));
+      assert.deepEqual(arenaErrors,[],'stadium has no page errors');
+      await stadium.close();
+     }
     }
    }finally{await browser.close();}
   }

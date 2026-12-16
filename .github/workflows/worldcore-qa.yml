@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, 'recovery/hq-entrypoint-parity-20261205']
   workflow_dispatch:
 permissions:
   contents: read

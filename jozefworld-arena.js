@@ -74,7 +74,7 @@ if(sport==='soccer'){
  g.fillStyle='#c79d73';g.beginPath();g.moveTo(.5,.16);g.lineTo(.84,.5);g.lineTo(.5,.84);g.lineTo(.16,.5);g.closePath();g.fill();g.stroke();
  g.fillStyle='#fff';for(const [x,y] of [[.5,.16],[.84,.5],[.5,.84],[.16,.5]])g.fillRect(x-.013,y-.013,.026,.026);
 }
-for(const side of [0,1]){const x=side?.96:.04;g.strokeStyle='#eafaff';g.lineWidth=.008;g.beginPath();g.moveTo(x,.31);g.lineTo(x,.69);g.stroke();g.fillStyle='#f6f9fb';g.fillRect(x+(side?-.012:0),keeper[side]-.035,.012,.07);g.strokeStyle='#d8f7ff88';g.lineWidth=.002;for(let n=0;n<4;n++){let yy=.31+n*.095;g.beginPath();g.moveTo(x+(side?-.025:.025),yy);g.lineTo(x,yy);g.stroke()}}
+if(sport==='soccer'||sport==='hockey')for(const side of [0,1]){const x=side?.96:.04;g.strokeStyle='#eafaff';g.lineWidth=.008;g.beginPath();g.moveTo(x,.31);g.lineTo(x,.69);g.stroke();g.fillStyle='#f6f9fb';g.fillRect(x+(side?-.012:0),keeper[side]-.035,.012,.07);g.strokeStyle='#d8f7ff88';g.lineWidth=.002;for(let n=0;n<4;n++){let yy=.31+n*.095;g.beginPath();g.moveTo(x+(side?-.025:.025),yy);g.lineTo(x,yy);g.stroke()}}
 if(sport==='soccer')for(let n=0;n<support.length;n++){
  const q=support[n];g.fillStyle='#071e2b66';g.beginPath();g.ellipse(q.x,q.y+.022,.024,.009,0,0,7);g.fill();
  g.fillStyle=n<2?'#4ac7f0':'#fa8d70';g.fillRect(q.x-.015,q.y-.02,.03,.037);
