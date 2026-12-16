@@ -238,7 +238,7 @@
   const trail = [];
   const sparks = [];
   let tick = 0;
-  let lastCall = '',callFlashUntil=0,callFlashTimer=null;
+  let lastCall = '',callFlashUntil=0,callFlashTimer=null,kickoffCallTimer=null;
   let shake = 0;
 
   let soundContext=null;
@@ -248,7 +248,7 @@
   }
   function matchPresentationActive(){return !document.hidden&&$('versus').classList.contains('active')&&['playing','finished'].includes(room.phase);}
   function resetMatchPresentation(){
-    clearTimeout(callFlashTimer);callFlashTimer=null;lastCall='';callFlashUntil=0;state.call='';
+    clearTimeout(callFlashTimer);callFlashTimer=null;clearTimeout(kickoffCallTimer);kickoffCallTimer=null;lastCall='';callFlashUntil=0;state.call='';
     trail.length=0;sparks.length=0;shake=0;goalFxFrames=0;
     document.querySelector('.versus-scoreboard')?.classList.remove('goal');
     window.speechSynthesis?.cancel();
@@ -882,6 +882,7 @@
   function send(msg){if(room.conn?.open)room.conn.send(msg);}
   let lastBroadcast=0;
   function broadcast(){const now=performance.now();if(room.phase==='playing'&&now-lastBroadcast<50)return;lastBroadcast=now;send({type:'state',state,phase:room.phase,active:localActive&&room.remoteActive});}
+  let lastLayoutPlaying=null;
   function syncUI(){
     const connected=room.phase!=='lobby';const playing=['playing','finished','countdown'].includes(room.phase);
     $('versus-lobby').hidden=connected;$('versus-room').hidden=!connected||playing||room.practice;
@@ -894,9 +895,12 @@
     $('versus-room-code').textContent=room.code;
     const approval=$('versus-approval');if(approval)approval.hidden=!room.host||!room.pending;
     $('versus').classList.toggle('is-playing',playing);
-    const stage=document.querySelector('.versus-stage'), play=document.querySelector('.versus-play'), board=document.querySelector('.versus-scoreboard'), card=document.querySelector('.versus-card');
-    // Styles are owned by CSS and return to lobby without lingering inline sizing.
-    for(const el of [card,stage,canvas,board,play])if(el)el.removeAttribute('style');
+    // Clear inline geometry only when changing layout modes, not on every packet or ready-state update.
+    if(lastLayoutPlaying!==playing){
+      lastLayoutPlaying=playing;
+      const stage=document.querySelector('.versus-stage'),play=document.querySelector('.versus-play'),board=document.querySelector('.versus-scoreboard'),card=document.querySelector('.versus-card');
+      for(const el of [card,stage,canvas,board,play])if(el)el.removeAttribute('style');
+    }
     const pass=$('versus-pass');
     if(pass){
       const label=pass.querySelector('.vs-action-label');
@@ -943,7 +947,7 @@
   function startMatch(){
     if(!room.host||!room.ready||!room.remoteReady||room.phase==='countdown')return;
     freshMatch();room.phase='countdown';let count=3;state.call='3';syncUI();broadcast();
-    const next=()=>{if(room.phase!=='countdown')return;if(!localActive||!room.remoteActive){countdownTimer=setTimeout(next,250);return;}count--;state.call=count?String(count):'KICKOFF';if(!count){room.phase='playing';syncUI();say(room.practice?'Solo challenge / '+cpuDifficulty.toUpperCase()+' computer rival.':room.together?'Dad and Jozef vs Rovers — game on.':room.who+' vs '+room.other+' — game on.');setTimeout(()=>{if(state.call==='KICKOFF')state.call='';},800);}else countdownTimer=setTimeout(next,1000);broadcast();};
+    const next=()=>{if(room.phase!=='countdown')return;if(!localActive||!room.remoteActive){countdownTimer=setTimeout(next,250);return;}count--;state.call=count?String(count):'KICKOFF';if(!count){room.phase='playing';syncUI();say(room.practice?'Solo challenge / '+cpuDifficulty.toUpperCase()+' computer rival.':room.together?'Dad and Jozef vs Rovers — game on.':room.who+' vs '+room.other+' — game on.');const matchId=state.matchId;kickoffCallTimer=setTimeout(()=>{kickoffCallTimer=null;if(state.matchId===matchId&&room.phase==='playing'&&state.call==='KICKOFF')state.call='';},800);}else countdownTimer=setTimeout(next,1000);broadcast();};
     countdownTimer=setTimeout(next,1000);
   }
   function ready(){if(!room.other||room.ready)return;room.ready=true;syncUI();send({type:'ready'});startMatch();}
@@ -957,7 +961,7 @@
       ['Dad','Jozef','Rovers'].includes(v.penalty.active)));}
   function onData(msg){
     if(!msg||typeof msg!=='object')return;lastPacket=performance.now();
-    if(msg.type==='hello'&&!room.host&&['Dad','Jozef'].includes(msg.hostWho)){
+    if(msg.type==='hello'&&!room.host&&!room.reconnecting&&['connecting','waiting'].includes(room.phase)&&['Dad','Jozef'].includes(msg.hostWho)){
       room.other=msg.hostWho;room.who=msg.hostWho==='Dad'?'Jozef':'Dad';room.phase='waiting';room.together=msg.together===true;room.mode=rules.safeMode(msg.mode,room.together,false);
       room.otherSpot=msg.hostSpot==='keeper'?'keeper':'forward';syncUI();send({type:'joined',spot:room.spot});say('You are '+room.who+'. Both players tap Ready.');
     }else if(msg.type==='joined'&&room.host&&room.phase==='waiting'){room.other=room.who==='Dad'?'Jozef':'Dad';room.otherSpot=msg.spot==='keeper'?'keeper':'forward';send({type:'ack'});syncUI();say(room.other+' joined. Both players tap Ready.');}
@@ -1024,7 +1028,7 @@
   function wire(conn,resuming=false){
     if(room.conn){conn.close();return;}
     room.conn=conn;room.otherPeer=conn.peer;
-    conn.on('data',onData);
+    conn.on('data',msg=>{if(room.conn===conn)onData(msg);});
     let opened=false;
     const onOpen=()=>{
       if(opened||room.conn!==conn)return;opened=true;clearTimeout(connectTimer);
@@ -1034,9 +1038,9 @@
         else say('Opponent reconnected — restoring match.');
         syncUI();return;
       }
-      room.phase='waiting';
-      if(room.host)send({type:'hello',hostWho:room.who,hostSpot:room.spot,together:room.together,mode:room.mode});
-      else if(room.other)send({type:'joined',spot:room.spot});
+      if(room.phase==='connecting')room.phase='waiting';
+      if(room.host&&room.phase==='waiting')send({type:'hello',hostWho:room.who,hostSpot:room.spot,together:room.together,mode:room.mode});
+      else if(!room.host&&room.phase==='waiting'&&room.other)send({type:'joined',spot:room.spot});
       syncUI();
     };
     conn.on('open',onOpen);
@@ -1074,6 +1078,7 @@
     connectTimer=setTimeout(()=>{if(room.phase==='connecting')fail('Could not connect. Check the code and connection, then retry.');},15000);
     peer.on('open',()=>{if(room.peer!==peer)return;if(host){clearTimeout(connectTimer);room.phase='waiting';syncUI();say('Share the code. Your opponent joins automatically as the other player.');}else wire(peer.connect('jw-rival-'+code,{reliable:true}),recoveringGuest);});
     peer.on('connection',conn=>{
+      if(room.peer!==peer){conn.close();return;}
       if(room.host&&!room.conn&&!room.pending&&room.otherPeer&&conn.peer===room.otherPeer&&room.other&&room.phase!=='lobby'){
         wire(conn,true);return;
       }

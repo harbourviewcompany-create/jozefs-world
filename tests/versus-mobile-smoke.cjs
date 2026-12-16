@@ -293,14 +293,17 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  await guest.locator('#versus-progress-import').click();
  assert.match(await guest.locator('#versus-progress-status').textContent(),/Progress imported/);
  // Real two-device Same Team now faces two host-authoritative Rovers defenders.
- await host.locator('#versus-match-mode').selectOption('duo');
+ stage('cooperative-room-setup');await host.locator('#versus-match-mode').selectOption('duo');
  await host.locator('#versus-together').click();
  await host.waitForFunction(()=>document.querySelector('#versus-room-code').textContent.length===6);
  const teamCode=await host.locator('#versus-room-code').textContent();
  await guest.locator('#versus-code').fill(teamCode);await guest.locator('#versus-join').click();
  await host.waitForFunction(()=>!document.querySelector('#versus-approval').hidden,undefined,{timeout:7000});
- await host.locator('#versus-approve').click();
- await guest.waitForFunction(()=>!document.querySelector('#versus-ready').disabled,undefined,{timeout:20000});
+ stage('cooperative-room-approval');await host.locator('#versus-approve').click();
+ await guest.waitForFunction(()=>!document.querySelector('#versus-ready').disabled,undefined,{timeout:20000}).catch(async error=>{
+  for(const [role,page] of [['host',host],['guest',guest]])try{const status=await page.evaluate(()=>{const r=window.__versusTest.room;return {phase:r.phase,host:r.host,otherPresent:!!r.other,ready:r.ready,remoteReady:r.remoteReady,connectionOpen:r.conn?.open===true,pending:!!r.pending,reconnecting:r.reconnecting};});console.error('VERSUS JOIN STATE '+role+' '+JSON.stringify(status));}catch{}
+  throw error;
+ });
  assert.equal(await guest.evaluate(()=>window.__versusTest.room.together),true,'joined mode is cooperative');
  assert.equal(await host.evaluate(()=>window.__versusTest.room.mode),'duo','host selected the two-defender mode');
  assert.equal(await guest.evaluate(()=>window.__versusTest.room.mode),'duo','guest receives the approved host mode');

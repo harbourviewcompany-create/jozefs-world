@@ -165,14 +165,32 @@ test('Versus page teardown releases audio once and permits lazy recreation',()=>
 test('match presentation cleanup cancels stale effects and prevents inactive audio without replacing the page-owned context',()=>{
  const code=read('versus.js'),start=code.indexOf('function matchPresentationActive()'),end=code.indexOf('function tone(freqs, type)');
  assert.ok(start>=0&&end>start);
- const factory=new Function('document','window','$','clearTimeout',`let room={phase:'playing'},state={call:'Full time'},trail=[1],sparks=[2],shake=4,goalFxFrames=9,lastCall='Full time',callFlashUntil=42,callFlashTimer=7;
+ const factory=new Function('document','window','$','clearTimeout',`let room={phase:'playing'},state={call:'Full time'},trail=[1],sparks=[2],shake=4,goalFxFrames=9,lastCall='Full time',callFlashUntil=42,callFlashTimer=7,kickoffCallTimer=8;
  ${code.slice(start,end)}
  return {active:matchPresentationActive,reset:resetMatchPresentation,room,snapshot:()=>({call:state.call,trail:trail.length,sparks:sparks.length,shake,goalFxFrames,lastCall,callFlashUntil,callFlashTimer})};`);
  let cancelled=0,cleared=[],removed=[],visible=true;const document={hidden:false,querySelector:()=>({classList:{remove:x=>removed.push(x)}})};
  const api=factory(document,{speechSynthesis:{cancel:()=>cancelled++}},()=>({classList:{contains:()=>visible}}),x=>cleared.push(x));
  assert.equal(api.active(),true);api.room.phase='finished';assert.equal(api.active(),true);api.room.phase='lobby';assert.equal(api.active(),false);api.room.phase='playing';document.hidden=true;assert.equal(api.active(),false);document.hidden=false;visible=false;assert.equal(api.active(),false);
- api.reset();assert.deepEqual(api.snapshot(),{call:'',trail:0,sparks:0,shake:0,goalFxFrames:0,lastCall:'',callFlashUntil:0,callFlashTimer:null});assert.deepEqual(cleared,[7]);assert.deepEqual(removed,['goal']);assert.equal(cancelled,1);
+ api.reset();assert.deepEqual(api.snapshot(),{call:'',trail:0,sparks:0,shake:0,goalFxFrames:0,lastCall:'',callFlashUntil:0,callFlashTimer:null});assert.deepEqual(cleared,[7,8]);assert.deepEqual(removed,['goal']);assert.equal(cancelled,1);
  assert.match(code,/function tone\(freqs, type\) \{\s*if\(!matchPresentationActive\(\)\)return;/);
  assert.match(code,/function freshMatch\(\)\{resetMatchPresentation\(\);/);
  assert.match(code,/room\.phase='lobby';cameraYReady=false;cameraPhase='';resetMatchPresentation\(\);/);
+});
+
+
+test('retired Versus connections cannot mutate a replacement match',()=>{
+ const code=read('versus.js'),start=code.indexOf('function wire(conn,resuming=false)'),end=code.indexOf('function connect(host,together=false)');
+ assert.ok(start>=0&&end>start);
+ const make=new Function(`let room={conn:null,phase:'connecting',host:false,other:'',otherPeer:''},connectTimer=null,lastPacket=0,events=[];const clearTimeout=()=>{},performance={now:()=>1},syncUI=()=>{},send=m=>events.push(m),onData=m=>events.push(m),queueMicrotask=()=>{},say=()=>{};
+ ${code.slice(start,end)};return {room,wire,events};`);
+ const api=make();const connection=peer=>({peer,open:false,handlers:{},on(k,f){this.handlers[k]=f;},close(){}});
+ const old=connection('old'),next=connection('new');api.wire(old);old.handlers.data({type:'first'});assert.equal(api.events.length,1);
+ api.room.conn=null;api.wire(next);old.handlers.data({type:'stale'});assert.equal(api.events.length,1);
+ next.handlers.data({type:'current'});assert.equal(api.events.length,2);
+ api.room.phase='playing';next.handlers.open();assert.equal(api.room.phase,'playing','delayed open must not rewind active play');
+ assert.match(code,/peer\.on\('connection',conn=>\{\s*if\(room\.peer!==peer\)\{conn\.close\(\);return;\}/);
+ assert.match(code,/msg\.type==='hello'&&!room\.host&&!room\.reconnecting&&\['connecting','waiting'\]\.includes\(room\.phase\)/);
+});
+test('match timers and layout are scoped to their owner',()=>{
+ const code=read('versus.js');assert.match(code,/clearTimeout\(kickoffCallTimer\);kickoffCallTimer=null/);assert.match(code,/state\.matchId===matchId&&room\.phase==='playing'/);assert.match(code,/if\(lastLayoutPlaying!==playing\)\{\s*lastLayoutPlaying=playing;/);
 });
