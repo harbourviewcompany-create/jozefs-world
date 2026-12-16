@@ -37,6 +37,23 @@ const server=http.createServer((req,res)=>{
      });
      if(gpuAvailable)assert.equal(state.webgl,true,'WebGL renderer failed: '+(state.rendererError||'unknown'));
 
+     if(viewport.width<=700){
+      const fits=await page.evaluate(()=>{
+       const p=document.querySelector('#jw-worldcore-detail').getBoundingClientRect();
+       return ['jw-worldcore-prev','jw-worldcore-next'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1&&r.width>=44&&r.height>=44;});
+      });
+      assert.ok(fits,'both destination arrows fit panel with 44px touch targets');
+      await page.locator('#jw-explore').click();
+      const dialog=page.locator('.studio-command[open]');
+      assert.ok(await dialog.isVisible(),'Explore opens usable navigation');
+      const scroll=await page.locator('.studio-command-options').evaluate(el=>({height:el.clientHeight,full:el.scrollHeight,overflow:getComputedStyle(el).overflowY}));
+      assert.ok(scroll.height>0&&scroll.full>scroll.height&&/auto|scroll/.test(scroll.overflow),'long menu scrolls independently');
+      await page.locator('.studio-command-close').click();
+      await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+      const clear=await page.evaluate(()=>{const foot=document.querySelector('body>footer'),dock=document.querySelector('#jw-family-dock:not([hidden])');return !foot||!dock||foot.getBoundingClientRect().bottom<=dock.getBoundingClientRect().top+2});
+      assert.ok(clear,'footer can scroll completely clear of fixed dock');
+      await page.evaluate(()=>window.scrollTo(0,0));
+     }
      await page.locator('#jw-worldcore-next').click();
      assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Together','next plate previews without navigating');
      await page.locator('#jw-worldcore-prev').click();
