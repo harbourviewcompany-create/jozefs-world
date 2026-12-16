@@ -108,7 +108,7 @@ jobs:
           rsync -a --exclude '.git' --exclude '_site' --exclude 'prime' \
             --exclude '.github' --exclude 'tests' --exclude 'scripts' \
             --exclude '/supabase/' --exclude '/multiplayer-server/' \
-            --exclude '/artifacts/' --exclude '/docs/' --exclude '/AGENTS.md' --exclude 'node_modules/' --exclude '.gitignore' \
+            --exclude '/artifacts/' --exclude '/prototypes/' --exclude '/docs/' --exclude '/AGENTS.md' --exclude 'node_modules/' --exclude '.gitignore' \
             --exclude '/render.yaml' --exclude '/MASTER_ENGINEERING_REGISTER.md' \
             --exclude '/FRONTIER-LAUNCH-GATES.md' --exclude '/STUDIO-QUALITY-STANDARD.md' \
             --exclude '/VISUAL-REDESIGN-ROADMAP.md' ./ _site/
@@ -122,6 +122,7 @@ jobs:
           test ! -e _site/multiplayer-server
           test ! -e _site/MASTER_ENGINEERING_REGISTER.md
           test ! -e _site/docs
+          test ! -e _site/prototypes
           test ! -e _site/AGENTS.md
           test ! -e _site/render.yaml
           if find _site -type f \( -name '*.sql' -o -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then echo 'Non-runtime database or environment file in release artifact'; exit 1; fi
