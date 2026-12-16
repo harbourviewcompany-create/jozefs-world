@@ -24,3 +24,23 @@ test('2D page uses the compiled engine, not the gzip/eval loader',()=>{
   assert.match(html,/window\.Jozef2DStartup\.fail/);
   assert.match(html,/block-world-network\.js[^"]*" defer/);
 });
+
+test('compiled art loads before gameplay and adventure controls exist exactly once',()=>{
+ const html=fs.readFileSync(path.join(root,'block-world.html'),'utf8');
+ const art=html.indexOf('src="./block-world-art-engine.js?'),engine=html.indexOf('src="./block-world-engine.js?');
+ assert.ok(art>=0&&engine>art,'compiled art precedes simulation');
+ const payload=fs.readFileSync(path.join(root,'block-world-art-engine.js'),'utf8');
+ assert.match(payload,/BlockWorldArt/);new (require('node:vm').Script)(payload);
+ for(const id of ['bw-backup-status','bw-backup-now','bw-backup-export','bw-backup-import','bw-backup-import-file','bw-build-progress','bw-build-start','bw-build-blueprint']){
+  assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id+' must be present once');
+ }
+});
+
+test('input adapter is fail-closed on source drift and exposes real engine input',()=>{
+ const patch=require('../scripts/block-world-input-adapter.cjs');
+ assert.throws(()=>patch('unrelated source'),/anchor changed/);
+ const compiled=fs.readFileSync(path.join(root,'block-world-engine.js'),'utf8');
+ assert.match(compiled,/readLocalInput:\(\)=>/);
+ assert.match(compiled,/down\.has\(keys\[1\]\)/);
+ assert.match(compiled,/clearLocalInput:\(\)=>/);
+});

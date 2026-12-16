@@ -3,7 +3,7 @@
    Verify host-authoritative movement, world edits, saves and per-device roles. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const core=fs.readFileSync(path.join(__dirname,'../block-world.js'),'utf8');
+const core=require('./helpers/compiled-block-world.cjs');
 const coop=fs.readFileSync(path.join(__dirname,'../block-world-coop.js'),'utf8');
 const html=fs.readFileSync(path.join(__dirname,'../block-world.html'),'utf8');
 assert.match(html,/block-world-coop\.js/);
@@ -13,11 +13,12 @@ for(const id of ['coop-host','coop-join','coop-disconnect','coop-share','coop-li
 assert.doesNotMatch(html,/setStatus\('Starting host…'\)/,'Legacy duplicate PeerJS handlers must not return');
 new vm.Script(core);new vm.Script(coop);
 const peers=new Map(),tasks=[];
+let entropy=0;const packetTrace=[],giftTrace=[];
 class Channel {
- constructor(){this.handlers={};this.open=false;this.partner=null;}
+ constructor(){this.handlers={};this.open=false;this.partner=null;this.closed=false;}
  on(n,fn){this.handlers[n]=fn;}
- send(obj){if(!this.open)throw Error('connection closed');this.partner.handlers.data?.(structuredClone(obj));}
- close(){if(!this.open)return;this.open=false;this.partner.open=false;this.handlers.close?.();this.partner.handlers.close?.();}
+ send(obj){if(!this.open||this.closed)throw Error('connection closed');const recipient=this.partner,data=structuredClone(obj);if(data.t==='input')packetTrace.push({...data.input});if(data.t==='give')giftTrace.push(data.tile);tasks.push(()=>{if(recipient.open&&!recipient.closed)recipient.handlers.data?.(data);});}
+ close(){if(this.closed)return;this.closed=true;this.open=false;const other=this.partner;this.handlers.close?.();if(other&&!other.closed){other.closed=true;other.open=false;other.handlers.close?.();}}
 }
 class FakePeer {
  static links=[];
@@ -27,14 +28,17 @@ class FakePeer {
   const other=peers.get(id);if(!other)throw Error('missing host');
   const guest=new Channel(),host=new Channel();guest.partner=host;host.partner=guest;FakePeer.links.push({guest,host});
   tasks.push(()=>other.handlers.connection?.(host));
-  tasks.push(()=>{guest.open=host.open=true;guest.handlers.open?.();host.handlers.open?.();});
+  tasks.push(()=>{if(guest.closed||host.closed)return;guest.open=host.open=true;guest.handlers.open?.();host.handlers.open?.();});
   return guest;
  }
- destroy(){if(this.id)peers.delete(this.id);}
+ destroy(){if(peers.get(this.id)===this)peers.delete(this.id);}
 }
 function flush(){while(tasks.length)tasks.shift()();}
 function boot(store=new Map(),tabStore=new Map()){
- const els=new Map(),events=new Map(),clock={now:0,cb:null},trace=[];
+ const els=new Map(),events=new Map(),clock={now:0,cb:null},trace=[],timers=new Map();let timerId=0;
+ const schedule=(fn,ms,repeat)=>{const id=++timerId;timers.set(id,{fn,due:clock.now+Math.max(1,Number(ms)||1),repeat:repeat?Math.max(1,Number(ms)||1):0});return id;};
+ const clear=id=>timers.delete(id);
+ function runTimers(){for(const [id,t] of [...timers]){if(t.due>clock.now||!timers.has(id))continue;if(t.repeat)t.due+=t.repeat;else timers.delete(id);t.fn();flush();}}
  const ctx=new Proxy({},{get(_,k){return k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{}},set(){return true}});
  function element(initial=''){
   let id=initial;const cls=new Set();
@@ -51,11 +55,12 @@ function boot(store=new Map(),tabStore=new Map()){
   Object.defineProperty(el,'id',{get:()=>id,set(v){id=v;els.set(v,el)}});
   if(initial)els.set(initial,el);return el;
  }
- const window={innerWidth:390,innerHeight:844,devicePixelRatio:2,Peer:FakePeer,crypto:{getRandomValues:a=>{for(let i=0;i<a.length;i++)a[i]=i+71;return a}},
+ const crypto={getRandomValues:a=>{const seed=++entropy;for(let i=0;i<a.length;i++)a[i]=(seed+i*17)&255;return a;}};
+ const window={innerWidth:390,innerHeight:844,devicePixelRatio:2,Peer:FakePeer,crypto,
    addEventListener(k,fn){(events.get(k)||events.set(k,[]).get(k)).push(fn);}};
  const location={hash:'',pathname:'/jozefs-world/block-world.html',search:'',href:'https://example.com/jozefs-world/block-world.html',reload(){trace.push('reload')}};
  const sandbox={
-  window,document:{body:element('body'),head:element('head'),hidden:false,
+  window,crypto,document:{body:element('body'),head:element('head'),hidden:false,
     createElement(){return element()},getElementById(id){return els.get(id)??element(id)},
     addEventListener(k,fn){(events.get(k)||events.set(k,[]).get(k)).push(fn);}},
   performance:{now:()=>clock.now},
@@ -63,10 +68,11 @@ function boot(store=new Map(),tabStore=new Map()){
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)},
   sessionStorage:{getItem:k=>tabStore.get(k)||null,setItem:(k,v)=>tabStore.set(k,String(v)),removeItem:k=>tabStore.delete(k)},
   navigator:{getGamepads:()=>[]},location,history:{replaceState(){}},confirm:()=>false,
-  URL,Blob:class{},setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},
+  URL,Blob:class{},setTimeout:(fn,ms)=>schedule(fn,ms,false),clearTimeout:clear,setInterval:(fn,ms)=>schedule(fn,ms,true),clearInterval:clear,
   console:{warn:msg=>trace.push(String(msg)),error:msg=>trace.push(String(msg))}
  };
  vm.runInNewContext(core,sandbox,{timeout:10000});
+ assert.ok(window.BlockWorld2D,'compiled gameplay API initialized');
  vm.runInNewContext(coop,sandbox,{timeout:10000});
  const doc=sandbox.document;
  function click(id,type='click'){
@@ -75,7 +81,7 @@ function boot(store=new Map(),tabStore=new Map()){
   if(type==='click')el.onclick?.();
  }
  function advance(n=1){
-  for(let i=0;i<n;i++){clock.now+=17;assert.ok(clock.cb);clock.cb(clock.now);}
+  for(let i=0;i<n;i++){clock.now+=17;runTimers();assert.ok(clock.cb);clock.cb(clock.now);flush();}
  }
  function key(code,pressed){
   for(const fn of events.get(pressed?'keydown':'keyup')||[])fn({code,repeat:false,preventDefault(){}});
@@ -120,10 +126,10 @@ for(let i=0;i<2;i++){
 }
 assert.equal(host.game().useWorld(sharedCourse),true);
 host.click('save');guest.click('save');
-const ownSave=guest.store.get('jozefs-world-block-v3');
+const ownSave=guest.store.get('jozefs-world-block-v4');
 host.session().host();flush();
 const invite=host.session().code();
-assert.match(invite,/^[a-f0-9]{32}$/);
+assert.match(invite,/^jw2d-[a-f0-9]{32}$/);assert.ok(peers.has(invite),'the invite is the actual broker address');
 guest.doc.getElementById('coop-code').value=invite;
 guest.session().join();flush();
 assert.equal(host.session().role(),'host');
@@ -134,12 +140,23 @@ assert.equal(host.game().getWorld().players.length,2);
 assert.deepEqual(Array.from(guest.game().getWorld().world[33]),Array.from(host.game().getWorld().world[33]),'guest sees exact host terrain');
 const start=host.game().getState().players[1].x;
 guest.key('ArrowRight',true);
+assert.equal(guest.game().readLocalInput().right,true,'guest keyboard reaches canonical input adapter');
 for(let i=0;i<30;i++){guest.advance(1);host.advance(1);}
+assert.ok(packetTrace.some(p=>p.right===true),'guest movement reaches transport');
+assert.equal(host.game().remoteInput.right,true,'host accepted remote input');
 guest.key('ArrowRight',false);
 for(let i=0;i<8;i++){guest.advance(1);host.advance(1);}
 const now=host.game().getState().players[1].x;
 assert.ok(now>start+10,'Jozef really moved inside the host physics engine: '+start+' -> '+now);
 assert.ok(Math.abs(guest.game().getState().players[1].x-now)<5,'host sent Jozef position to guest');
+assert.equal(host.game().remoteInput.right,false,'released key arrives at host');
+// A lost release packet must never leave the guest moving indefinitely.
+FakePeer.links.at(-1).guest.send({t:'input',input:{left:false,right:true,jump:false}});flush();
+assert.equal(host.game().remoteInput.right,true);host.advance(50);
+assert.equal(host.game().remoteInput.right,false,'remote movement lease expires without fresh input');
+// Touch and keyboard share the same read model.
+guest.click('btn-left','pointerdown');assert.equal(guest.game().readLocalInput().left,true,'touch enters canonical input');
+guest.click('btn-left','pointercancel');assert.equal(guest.game().readLocalInput().left,false,'pointer cancellation releases movement');
 const dadStart=host.game().getState().players[0].x,joStart=host.game().getState().players[1].x;
 host.key('KeyD',true);guest.key('ArrowRight',true);
 for(let i=0;i<25;i++){guest.advance(1);host.advance(1);}
@@ -183,11 +200,19 @@ assert.ok(host.game().getState().players[1].x>movementBefore+10,'Daddy opening i
 host.click('inventory');
 assert.equal(host.game().regroup(0),true,'Daddy can find a safe regroup point beside Jo');
 for(let i=0;i<12;i++){guest.advance(1);host.advance(1);}
-const dirt0=host.game().getState().players[1].inventory[2];
+const dirt0=host.game().getState().players[1].inventory[2],dadDirt0=host.game().getState().players[0].inventory[2]||0;
+assert.equal(guest.game().selected(),2,'gift uses actual selected material');
 guest.click('coop-give');
 for(let i=0;i<12;i++){guest.advance(1);host.advance(1);}
 assert.equal(host.game().getState().players[1].inventory[2],dirt0-1,'Jo can give one selected block to Daddy');
 assert.equal(guest.game().getState().players[1].inventory[2],dirt0-1,'gift reflected in Jo inventory');
+assert.equal(giftTrace.at(-1),2,'wire packet contains numeric tile, not getter function');
+assert.equal(host.game().getState().players[0].inventory[2],dadDirt0+1,'host credited recipient exactly once');
+assert.equal(guest.game().getState().players[0].inventory[2],dadDirt0+1,'recipient inventory replicated');
+for(const tile of [null,'2',-1,32,2.5])FakePeer.links.at(-1).guest.send({t:'give',tile});flush();
+assert.equal(host.game().getState().players[1].inventory[2],dirt0-1,'malformed gift requests cannot mutate inventory');
+const malformed=host.game().getWorld();malformed.world[0]=[];const priorGuestWorld=guest.game().getWorld();FakePeer.links.at(-1).host.send({t:'world',w:malformed});flush();
+assert.deepEqual(guest.game().getWorld(),priorGuestWorld,'malformed world rejected before mutating guest state');
 // Jo's airborne second jump is calculated by the authoritative host engine.
 guest.key('ArrowUp',true);
 for(let i=0;i<8;i++){guest.advance(1);host.advance(1);}
@@ -203,7 +228,7 @@ assert.ok(afterSecond<beforeSecond-25,'Jozef can double-jump in host physics: '+
 assert.equal(host.game().craftFor(1,999),false,'invalid multiplayer recipe rejected');
 // An unsolicited second peer cannot displace an active private session.
 const intruder=new Channel();
-const liveHostPeer=peers.get('jw2d-'+invite);
+const liveHostPeer=peers.get(invite);
 liveHostPeer.handlers.connection?.(intruder);
 assert.equal(host.session().connected(),true,'active host session survives intruder connection');
 assert.equal(intruder.open,false,'unsolicited connection cannot become active');
@@ -214,14 +239,14 @@ originalLink.host.handlers.data?.({t:'state',s:{players:[],realmIndex:0}});
 assert.equal(host.game().getState().players[0].x,originalX,'guest cannot override authoritative host state');
 
 // Browser lifecycle: suspending and resuming a guest must preserve its active world.
-const guestSaveBeforeSuspend=guest.store.get('jozefs-world-block-v3');
+const guestSaveBeforeSuspend=guest.store.get('jozefs-world-block-v4');
 guest.sandbox.document.hidden=true;
 for(const handler of guest.events.get('visibilitychange')||[])handler();
 guest.advance(2);
 guest.sandbox.document.hidden=false;
 for(const handler of guest.events.get('visibilitychange')||[])handler();
 assert.ok(guest.session().connected(),'guest remains connected after simulated foreground return');
-assert.equal(guest.store.get('jozefs-world-block-v3'),guestSaveBeforeSuspend,'backgrounding never overwrites solo save');
+assert.equal(guest.store.get('jozefs-world-block-v4'),guestSaveBeforeSuspend,'backgrounding never overwrites solo save');
 // Stale packet handlers must not mutate a newer session.
 const priorLink=FakePeer.links.at(-1);
 const priorHandler=priorLink.guest.handlers.data;
@@ -230,8 +255,8 @@ assert.equal(typeof priorHandler,'function','stale channel has a registered data
 FakePeer.links.at(-1).guest.close();
 assert.equal(host.session().role(),'host','host room survives disconnection');
 assert.equal(guest.session().role(),'guest','guest waits for reconnection without solo-save reload');
-guest.click('coop-join');flush();
-assert.ok(host.session().connected()&&guest.session().connected(),'session can rejoin without sharing a new link');
+guest.advance(100);flush();
+assert.ok(host.session().connected()&&guest.session().connected(),'automatic timed retry rejoins without a new link');
 const recoveredX=guest.game().getState().players[0].x;
 priorHandler({t:'state',s:{players:[],realmIndex:0}});
 assert.equal(guest.game().getState().players[0].x,recoveredX,'late packets from disconnected channel are ignored');
@@ -240,19 +265,20 @@ assert.deepEqual(Array.from(guest.game().getWorld().world[tileY]),Array.from(hos
 assert.equal(guest.game().getState().realmIndex,host.game().getState().realmIndex,'realm resynchronized after reconnect');
 
 guest.click('save');
-assert.equal(guest.store.get('jozefs-world-block-v3'),ownSave,'Jozef joining must not overwrite their solo save');
+assert.equal(guest.store.get('jozefs-world-block-v4'),ownSave,'Jozef joining must not overwrite their solo save');
 host.click('save');
-assert.equal(JSON.parse(host.store.get('jozefs-world-block-v3')).world[tileY][tileX],2,'shared construction saved on the host');
+assert.equal(JSON.parse(host.store.get('jozefs-world-block-v4')).world[tileY][tileX],2,'shared construction saved on the host');
 assert.ok(host.game().getWorld().players[0].x>0,'Daddy remains independently present');
 // A tab refresh reconstructs the guest VM with its own storage, but no new invite.
 FakePeer.links.at(-1).guest.close();
-const book=JSON.parse(guest.tabStore.get('jozefs-block-2d-guest-tab-v1'));
-assert.equal(book.active,true,'the approved guest is bookmarked only in this tab');
-const samePeer=book.peerId;
+const book=JSON.parse(guest.tabStore.get('jozefs-block-2d-guest-v2'));
+assert.match(book.id,/^jw2d-g-[a-f0-9]{16}$/,'guest transport ID is recorded in the tab');
+const previousPeer=book.id;
 const refreshed=boot(guest.store,guest.tabStore);
 flush();
 assert.ok(refreshed.session().connected()&&host.session().connected(),'hard-refreshed guest rejoins without fresh invitation');
-assert.equal(JSON.parse(refreshed.tabStore.get('jozefs-block-2d-guest-tab-v1')).peerId,samePeer,'stable approved guest identity');
+assert.notEqual(JSON.parse(refreshed.tabStore.get('jozefs-block-2d-guest-v2')).id,previousPeer,'transport identity rotates on reconnect');
+assert.equal(refreshed.store.get('jw2d-family-role-v4'),'Jozef','player role persists independently of transport identity');
 assert.equal(refreshed.game().getWorld().players.length,2,'host world synchronized after refresh');
 refreshed.session().disconnect();
 assert.ok(refreshed.trace.includes('reload'),'guest disconnect restores own solo world');
@@ -260,7 +286,7 @@ assert.ok(refreshed.trace.includes('reload'),'guest disconnect restores own solo
 const isolated=boot();
 isolated.advance(3);
 isolated.session().host();flush();
-const isolatedPeer=peers.get('jw2d-'+isolated.session().code());
+const isolatedPeer=peers.get(isolated.session().code());
 const firstAttempt=new Channel();
 isolatedPeer.handlers.connection(firstAttempt);
 assert.equal(typeof firstAttempt.handlers.open,'function');

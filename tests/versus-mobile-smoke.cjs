@@ -218,7 +218,7 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
 
  await guest.locator('#versus-match-mode').selectOption('golden');
  await guest.locator('#versus-practice').click();
- await guest.waitForFunction(()=>!document.querySelector('#versus-kick').disabled);
+ try{await guest.waitForFunction(()=>!document.querySelector('#versus-kick').disabled);}catch(e){console.error('Golden Goal start failure',JSON.stringify({engine,viewport,errors,state:await guest.evaluate(()=>{const t=window.__versusTest;return {phase:t.room.phase,mode:t.room.mode,practice:t.room.practice,host:t.room.host,ready:t.room.ready,remoteReady:t.room.remoteReady,remoteActive:t.room.remoteActive,hidden:document.hidden,active:document.getElementById('versus').classList.contains('active'),call:t.state.call,matchLeft:t.state.matchLeft,kickDisabled:document.getElementById('versus-kick').disabled}}).catch(()=>null)}));fs.mkdirSync(path.join(root,'qa-shots'),{recursive:true});await guest.screenshot({path:path.join(root,'qa-shots',engine+'-golden-start-failure.png')}).catch(()=>{});throw e;}
  assert.equal(await guest.evaluate(()=>window.__versusTest.room.mode),'golden');
  await guest.evaluate(()=>{
    const t=window.__versusTest;

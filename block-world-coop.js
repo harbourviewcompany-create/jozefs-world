@@ -31,7 +31,11 @@ const MAX_WORLD_CELLS=40000;
 let peer=null,conn=null,role='solo',ready=false,peerReady=false;
 let hostGen=0,joinTimer=0,retryTimer=0,retryCount=0,hbTimer=0;
 let lastPong=0,hbNonce=0,hbSent=0;
-let lastInput={left:false,right:false,jump:false};
+const neutralInput=()=>({left:false,right:false,jump:false});
+let lastInput=neutralInput(),remoteInputAt=null;
+const INPUT_LEASE_MS=750;
+function clearRemoteInput(){g.remoteInput=neutralInput();remoteInputAt=null;}
+function releaseLocalInput(){g.clearLocalInput?.();lastInput=neutralInput();if(role==='guest'&&g.connected())send({t:'input',input:lastInput});}
 let inputAt=0,stateAt=0,snapshotAt=0,lastRealm=-1,editCount=0;
 let lastActionAt=0,lastGiveAt=0,lastRegroupAt=[-15000,-15000],lastResync=0;
 
@@ -88,7 +92,7 @@ function guestId(){
 }
 
 function validPlayer(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<100000&&Math.abs(p.y)<100000&&Number.isFinite(p.health)&&Number.isFinite(p.facing)&&p.inventory&&typeof p.inventory==='object'&&!Array.isArray(p.inventory);}
-function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&WORLD_SIZES.has(s.w+'x'+s.h)&&s.w*s.h<=MAX_WORLD_CELLS&&Array.isArray(s.world)&&s.world.length<=MAX_WORLD_CELLS&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
+function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&WORLD_SIZES.has(s.w+'x'+s.h)&&s.w*s.h<=MAX_WORLD_CELLS&&Array.isArray(s.world)&&s.world.length===s.h&&s.world.every(row=>Array.isArray(row)&&row.length===s.w&&row.every(tile=>Number.isInteger(tile)&&tile>=0&&tile<=MAX_TILE))&&Array.isArray(s.surface)&&s.surface.length===s.w&&s.surface.every(y=>Number.isFinite(y)&&y>=0&&y<s.h)&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 function validState(s){return s&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 
 function fullWorld(){
@@ -105,7 +109,10 @@ function onMsg(m){
  if(m.t==='heartbeat-ack'){if(m.nonce===hbNonce)lastPong=performance.now();return;}
  if(m.t==='world'&&role==='guest'){
   if(!validWorld(m.w)){status('Bad world data. Try again.');return;}
-  g.useWorld(m.w);g.role(myIndex());ready=true;retryCount=0;lastRealm=m.w.realmIndex;
+  const firstWorld=!ready;
+  if(!g.useWorld(m.w)){status('World incompatible. Update both devices.');return;}
+  if(firstWorld){g.role(myIndex());lastInput=neutralInput();inputAt=stateAt=0;}
+  ready=true;retryCount=0;lastRealm=m.w.realmIndex;
   clearTimeout(joinTimer);clearTimeout(retryTimer);
   send({t:'ready'});loader(false);status('Connected as '+(myIndex()===0?'Daddy':'Jozef')+'!');
   if($('btn-switch'))$('btn-switch').style.display='none';
@@ -114,14 +121,17 @@ function onMsg(m){
   return;
  }
  if(m.t==='ready'&&role==='host'){
-  ready=true;g.role(myIndex());status(otherName()+' joined your world!');
+  if(!ready){clearRemoteInput();g.role(myIndex());}ready=true;status(otherName()+' joined your world!');
   if($('btn-switch'))$('btn-switch').style.display='none';
   if($('partner-tools'))$('partner-tools').hidden=false;hide();
   return;
  }
  if(m.t==='mode-request'&&role==='host'&&['creative','survival'].includes(m.mode)){g.setMode?.(m.mode);send({t:'mode-changed',mode:m.mode});return;}
  if(m.t==='mode-changed'&&role==='guest'&&['creative','survival'].includes(m.mode)){g.useState?.({...g.getState(),creative:m.mode==='creative'});return;}
- if(m.t==='input'&&g.isHost()){g.remoteInput={left:!!m.input?.left,right:!!m.input?.right,jump:!!m.input?.jump};return;}
+ if(m.t==='input'&&g.isHost()){
+  if(!m.input||!['left','right','jump'].every(k=>typeof m.input[k]==='boolean'))return;
+  g.remoteInput={left:m.input.left,right:m.input.right,jump:m.input.jump};remoteInputAt=performance.now();return;
+ }
  if(m.t==='action'&&g.isHost()){
   const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;
   if(['mine','place'].includes(m.kind))g.action(otherIndex(),m.kind,{x:m.x,y:m.y},m.tile);
@@ -129,7 +139,11 @@ function onMsg(m){
  }
  if(m.t==='attack'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;g.attack(otherIndex());return;}
  if(m.t==='craft'&&g.isHost()){const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;g.craftFor(otherIndex(),m.recipe);return;}
- if(m.t==='give'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;g.giveTo(otherIndex(),m.tile);return;}
+ if(m.t==='give'&&g.isHost()){
+  if(!Number.isInteger(m.tile)||m.tile<1||m.tile>31)return;
+  const now=performance.now();if(now-lastGiveAt<200)return;
+  if(g.giveTo(otherIndex(),m.tile))lastGiveAt=now;return;
+ }
  if(m.t==='regroup'&&g.isHost()){const now=performance.now();if(now-lastRegroupAt[otherIndex()]<15000)return;if(g.regroup(otherIndex()))lastRegroupAt[otherIndex()]=now;return;}
  if(m.t==='feedback'&&role==='guest'){g.setStatus(String(m.msg||'').slice(0,100));return;}
  if(m.t==='state'&&role==='guest'&&ready){
@@ -161,7 +175,7 @@ function startHb(){
 
 function lost(reason){
  stopHb();conn=null;ready=false;
- g.remoteInput={left:false,right:false,jump:false};
+ clearRemoteInput();
  if($('partner-tools'))$('partner-tools').hidden=true;
  if(role==='host'){
   status(reason+' · still waiting for Jozef');
@@ -183,8 +197,8 @@ function attach(c){
   if(role==='host'){
    ready=false;g.role(myIndex());status('Jozef is joining…');
    fullWorld();
-   setTimeout(()=>{if(conn===c&&c.open&&role==='host')fullWorld();},400);
-   setTimeout(()=>{if(conn===c&&c.open&&role==='host')fullWorld();},1200);
+   setTimeout(()=>{if(conn===c&&c.open&&role==='host'&&!ready)fullWorld();},400);
+   setTimeout(()=>{if(conn===c&&c.open&&role==='host'&&!ready)fullWorld();},1200);
   }else{
    ready=false;g.role(myIndex());status('Almost there…', true);
   }
@@ -207,7 +221,7 @@ function leave(opts={}){
  const wasGuest=role==='guest';
  destroyPeer();
  ready=false;role='solo';retryCount=0;lastRealm=-1;
- g.remoteInput={left:false,right:false,jump:false};
+ clearRemoteInput();
  if($('coop-share'))$('coop-share').disabled=true;
  if($('coop-disconnect'))$('coop-disconnect').disabled=true;
  if($('btn-switch'))$('btn-switch').style.display='';
@@ -338,11 +352,13 @@ function join(isRetry){
 }
 
 function tick(){
- if(!g.connected())return;
  const now=performance.now();
+ if(role==='host'&&remoteInputAt!==null&&now-remoteInputAt>=INPUT_LEASE_MS)clearRemoteInput();
+ if(!g.connected())return;
  if(role==='guest'&&now-inputAt>50){
   inputAt=now;
-  const left=!!g.touch?.left,right=!!g.touch?.right,jump=!!g.touch?.jump;
+  const input=document.hidden?neutralInput():g.readLocalInput?.()||g.touch||neutralInput();
+  const left=!!input.left,right=!!input.right,jump=!!input.jump;
   if(left!==lastInput.left||right!==lastInput.right||jump!==lastInput.jump||now-stateAt>180){
    lastInput={left,right,jump};
    send({t:'input',input:lastInput});
@@ -356,12 +372,18 @@ function tick(){
 }
 setInterval(tick,40);
 
-$('coop-give')?.addEventListener('click',()=>{
- if(!g.connected())return;
- const now=performance.now();if(now-lastGiveAt<200)return;
- if(role==='guest'){send({t:'give',tile:g.selected});lastGiveAt=now;return;}
- g.giveTo(myIndex(),g.selected);lastGiveAt=now;
-});
+function selectedGiftTile(){
+ const tile=typeof g.selected==='function'?g.selected():g.selected;
+ return Number.isInteger(tile)&&tile>=1&&tile<=31?tile:null;
+}
+function requestGift(){
+ if(!g.connected())return false;
+ const tile=selectedGiftTile();if(tile===null)return false;
+ const now=performance.now();if(now-lastGiveAt<200)return false;
+ if(role==='guest'){send({t:'give',tile});lastGiveAt=now;return true;}
+ const given=g.giveTo(myIndex(),tile);if(given)lastGiveAt=now;return given===true;
+}
+$('coop-give')?.addEventListener('click',requestGift);
 $('coop-regroup')?.addEventListener('click',()=>{
  if(!g.connected())return;
  const now=performance.now(),who=myIndex();
@@ -379,8 +401,9 @@ $('coop-share')?.addEventListener('click',async()=>{
  status('No link needed — Jozef just taps the green button on his phone.');
 });
 
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&connected())lastPong=performance.now();});
-window.addEventListener('pagehide',()=>{if(role==='host')try{g.saveHost();}catch(_){}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseLocalInput();clearRemoteInput();}else if(connected())lastPong=performance.now();});
+window.addEventListener('blur',releaseLocalInput);
+window.addEventListener('pagehide',()=>{releaseLocalInput();clearRemoteInput();if(role==='host')try{g.saveHost();}catch(_){}});
 
 if($('coop-code'))$('coop-code').value=FIXED_HOST_ID;
 try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}

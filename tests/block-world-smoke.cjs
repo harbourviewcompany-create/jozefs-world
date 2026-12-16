@@ -5,8 +5,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','block-world.html'),'utf8');
-const js=fs.readFileSync(require('node:path').join(__dirname,'..','block-world.js'),'utf8');
-const art=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-art-forest.js'),'utf8');
+const js=require('./helpers/compiled-block-world.cjs');
+const art=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-art-engine.js'),'utf8');
 const mobileUi=fs.readFileSync(require('node:path').join(__dirname,'..','block-world-ui.js'),'utf8');
 assert.match(html,/src="\.\/block-world-engine\.js(?:\?v=[A-Za-z0-9._-]+)?"/,'HTML loads the extracted gameplay module');
 assert.match(html,/src="\.\/block-world-coop\.js(?:\?v=[A-Za-z0-9._-]+)?"/,'HTML loads the real co-op runtime');
@@ -14,7 +14,7 @@ assert.ok(js,'Block World script must exist');
 new vm.Script(js,{filename:'block-world.html'});
 new vm.Script(art,{filename:'block-world-art.js'});
 new vm.Script(mobileUi,{filename:'block-world-ui.js'});
-assert.match(html,/block-world-art-forest\.js/,'live game loads updated forest art');
+assert.match(html,/src="\.\/block-world-art-engine\.js\?v=/,'live game loads compiled forest art');
 assert.match(html,/block-world-ui\.js/,'live game loads functional HUD controls');
 assert.match(html,/block-world-premium-forest\.css/,'live game loads final forest mobile styling');
 function boot(storage=new Map()){
@@ -26,7 +26,7 @@ function boot(storage=new Map()){
   function node(initial=''){
     let id=initial;
     const el={
-      style:{},children:[],events:{},attrs:{},classList:{add(){},remove(){},toggle(){return false;}},
+      style:{},children:[],events:{},attrs:{},classList:{add(){},remove(){},contains(){return false;},toggle(){return false;}},
       hidden:false,textContent:'',innerHTML:'',width:0,height:0,files:[],
       addEventListener(t,fn){(this.events[t]??=[]).push(fn);},
       setAttribute(k,v){this.attrs[k]=v;},
@@ -59,7 +59,8 @@ function boot(storage=new Map()){
   const testScript=js.replace(/requestAnimationFrame\(frame\);\s*\}\)\(\);/,
     'window.__inspect={players,world:()=>world,surface:()=>surface,cameraZoom:()=>cameraZoom,quest:()=>({questStage,goals}),blueprint:buildBlueprint,visitPortal:()=>{questStage=4;players.forEach(p=>{p.x=portalX*TILE;p.y=surface[portalX]*TILE-p.h;});activateTeamPortal();}};requestAnimationFrame(frame);})();');
   const sandbox={
-    window,document,localStorage,
+    window,document,localStorage,sessionStorage:{getItem(){return null;},setItem(){},removeItem(){}},
+    navigator:{getGamepads:()=>[]},location:{search:'',hash:'',href:'https://example.test/block-world.html'},
     performance:{now:()=>clock.now},
     requestAnimationFrame(fn){clock.frame=fn;},
     addEventListener,confirm:()=>false,
@@ -69,7 +70,9 @@ function boot(storage=new Map()){
     console:{warn(){}}
   };
   vm.runInNewContext(art,sandbox,{filename:'block-world-art.js',timeout:10000});
-  vm.runInNewContext(testScript,sandbox,{filename:'block-world.html',timeout:10000});
+  assert.notEqual(testScript,js,'inspection hook targets actual frame bootstrap');
+  vm.runInNewContext(testScript,sandbox,{filename:'block-world-engine.js',timeout:10000});
+  assert.ok(window.BlockWorld2D,'compiled gameplay API initialized');
   document.getElementById('toolbar-extra').hidden=true;
   vm.runInNewContext(mobileUi,sandbox,{filename:'block-world-ui.js',timeout:10000});
   const advance=(count=1)=>{for(let i=0;i<count;i++){clock.now+=17;assert.ok(clock.frame);clock.frame(clock.now);}};
@@ -131,13 +134,13 @@ assert.ok(first.window.BlockWorldArt.background,'biome-aware background present'
 first.window.BlockWorldArt.character(first.document.getElementById('game').getContext(),sprite,0,{camX:0,camY:0,w:390,h:844,active:0,time:2});
 
 
-assert.equal(game.world().length,72);
-assert.equal(game.world()[0].length,180);
-assert.equal(game.surface().length,180);
+assert.equal(game.world().length,110);
+assert.equal(game.world()[0].length,280);
+assert.equal(game.surface().length,280);
 assert.ok(game.players.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.y>=0),'finite player coordinates');
 
 assert.ok(game.cameraZoom()>=1.2,'new mobile worlds use a closer readable hero camera');
-assert.ok(game.players.every(p=>{const cell=Math.floor(p.x/40);return cell>=36&&cell<72;}),'new characters spawn in Forest biome');
+assert.ok(game.players.every(p=>{const cell=Math.floor(p.x/40);return cell>=129&&cell<=135;}),'v4 new characters spawn near home settlement');
 
 for(const p of game.players){
  const x=Math.floor((p.x+p.w/2)/40),top=game.surface()[x];
@@ -162,8 +165,8 @@ for(let y=Math.max(0,base-8);y<=base;y++)for(let x=cx;x<cx+9;x++)if(game.world()
 game.blueprint('home');
 assert.ok(game.quest().goals.build>0,'blueprint places physical tiles');
 first.click('save');
-const save=JSON.parse(first.storage.get('jozefs-world-block-v3'));
-assert.equal(save.world.length,72);
+const save=JSON.parse(first.storage.get('jozefs-world-block-v4'));
+assert.equal(save.version,4);assert.equal(save.world.length,110);assert.equal(save.world[0].length,280);
 assert.equal(save.players.length,2);
 assert.ok(first.storage.get('jozef-block-adventure-v4'),'quest progress persisted');
 const second=boot(first.storage);

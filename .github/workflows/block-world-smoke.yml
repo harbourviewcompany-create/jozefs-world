@@ -22,6 +22,11 @@ on:
       - 'tests/block-world-browser-performance.cjs'
       - 'block-world.css'
       - 'tests/block-world-smoke.cjs'
+      - 'tests/helpers/compiled-block-world.cjs'
+      - 'scripts/build-2d-engine.cjs'
+      - 'scripts/block-world-input-adapter.cjs'
+      - 'block-world-up-*.txt'
+      - 'block-world-art-up-*.txt'
       - '.github/workflows/block-world-smoke.yml'
   pull_request:
     paths:
@@ -44,6 +49,11 @@ on:
       - 'tests/block-world-browser-performance.cjs'
       - 'block-world.css'
       - 'tests/block-world-smoke.cjs'
+      - 'tests/helpers/compiled-block-world.cjs'
+      - 'scripts/build-2d-engine.cjs'
+      - 'scripts/block-world-input-adapter.cjs'
+      - 'block-world-up-*.txt'
+      - 'block-world-art-up-*.txt'
       - '.github/workflows/block-world-smoke.yml'
   workflow_dispatch:
 jobs:
