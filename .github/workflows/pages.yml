@@ -83,7 +83,9 @@ jobs:
         run: |
           mkdir -p _site/prime
           rsync -a --exclude '.git' --exclude '_site' --exclude 'prime' \
-            --exclude '.github' --exclude 'tests' --exclude 'scripts' ./ _site/
+            --exclude '.github' --exclude 'tests' --exclude 'scripts' \
+            --exclude 'node_modules' --exclude '.hq21-evidence' --exclude 'qa-shots' \
+            --exclude 'docs' --exclude 'prototypes' ./ _site/
           cp -R prime/dist/. _site/prime/
           test -s _site/prime/index.html
           test -s _site/prime/neon.html
@@ -91,6 +93,11 @@ jobs:
           cmp -s _site/index.html _site/world.html
           test -s _site/classic.html
           test ! -e _site/hq21-concepts.html
+          test ! -e _site/node_modules
+          test ! -e _site/.hq21-evidence
+          test ! -e _site/qa-shots
+          test ! -e _site/docs
+          test ! -e _site/prototypes
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
