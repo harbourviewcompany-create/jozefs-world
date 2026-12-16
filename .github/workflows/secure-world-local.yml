@@ -1,5 +1,7 @@
 name: Secure world full local Supabase integration
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
