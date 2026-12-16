@@ -1,8 +1,9 @@
 // The private link's single-use enrollment secret exists only in memory.
 import {createSecureBrowserGame} from './secure-browser-game.mjs';
+import {mountJourney} from './shared-world-journey.mjs';
 const $=id=>document.getElementById(id),gate=$('jw-shared-gate'),message=$('jw-shared-gate-status'),retry=$('jw-shared-retry');
 let invitation=window.JWConsumeInvitation?.()??null,instance=null,starting=false;
-let stage='bootstrap';
+let stage='bootstrap',confirmedProgress=null,journey=null;
 // Display server-confirmed family trophies, with no local-storage reward fallback.
 const ledger=document.createElement('section');
 ledger.id='jw-family-progress';ledger.setAttribute('aria-label','Our shared achievements');
@@ -11,6 +12,7 @@ const totals=document.createElement('p');totals.setAttribute('role','status');to
 const list=document.createElement('ul');list.style.paddingLeft='18px';
 ledger.append(title,totals,list);$('bw-cloud-panel').append(ledger);
 function showProgress(progress){
+ confirmedProgress=progress;journey?.refresh();
  list.replaceChildren();
  if(!progress){totals.textContent='Shared achievements temporarily unavailable';return;}
  totals.textContent=progress.stars+' stars · '+progress.xp+' shared XP';
@@ -27,6 +29,8 @@ const explain=state=>{
  const active=state.mode==='host'||state.mode==='guest';
  gate.hidden=active;message.textContent=state.player?state.player+' · '+(state.detail||state.mode):state.detail||'Connecting private world';
  $('bw-cloud-status').textContent=state.player?state.player+' · '+state.mode+(state.detail?' · '+state.detail:''):state.detail;
+ if(!active)confirmedProgress=null;
+ journey?.refresh();
 };
 document.addEventListener('keydown',event=>{if(!gate.hidden&&!gate.contains(event.target)){event.stopImmediatePropagation();event.preventDefault();}},true);
 async function enter(){
@@ -37,6 +41,7 @@ async function enter(){
    const config=window.JW_FAMILY_CLOUD;if(!config)throw Error('Shared world configuration unavailable');
    stage='client';instance=createSecureBrowserGame({createClient:window.supabase.createClient,url:config.url,publishableKey:config.publishableKey,game:window.BlockWorld2D,coop:window.BlockWorldCoop,storage:localStorage,namespace:'jw-shared-production-v2',recoveryRoot:$('bw-cloud-panel'),setPlayer:player=>localStorage.setItem('jw2d-family-role-v4',player),installRelay:relay=>{window.BlockWorldRelay=relay;},onStatus:explain,onProgress:showProgress});
    window.JWSharedGame=instance;
+   journey=mountJourney({root:$('jw-journey'),game:window.BlockWorld2D,session:()=>instance.session.status(),progress:()=>confirmedProgress,connected:()=>{const d=window.BlockWorldConnectionDiagnostics?.();return !!(d?.channelOpen&&d?.ready);},nextGoal:(camp,options)=>window.JWSettlement?.nextGoal(camp,options),openFootball:()=>window.JWOpenFootball?.()});
   }
   stage='enrollment';const status=instance.session.status();
   if(status.player){await instance.session.tick();instance.startLifecycle();}
@@ -52,7 +57,7 @@ document.addEventListener('click',async event=>{
  if(destination.origin!==location.origin||destination.pathname===location.pathname)return;
  event.preventDefault();if(travelling)return;
  travelling=true;const travel=$('jw-travel-status');
- const say=text=>{travel.textContent=text;$('bw-cloud-status').textContent=text;};
+ const say=text=>{travel.textContent=text;$('bw-cloud-status').textContent=text;$('jw-journey-travel').textContent=text;};
  try{
   say('Saving your world before leaving…');await instance.stop();
   if(instance.session.status().mode!=='stopped')throw Error('World not safely closed');
