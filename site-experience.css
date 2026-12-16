@@ -4782,3 +4782,37 @@ body.versus-focused #versus.is-playing .vs-finish:not([hidden]){display:block!im
 #versus.versus-balanced.is-playing,#versus.versus-balanced.is-playing *,#versus.versus-balanced.is-playing *::before,#versus.versus-balanced.is-playing *::after{
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
 }
+
+/* 2026-12-15: bounded mobile cockpit, dock and command sheet.
+   Keep desktop geometry, routes and all persisted state unchanged. */
+@media(max-width:700px){
+ #home .jw-worldcore-panel{box-sizing:border-box;width:100%;max-width:100%;grid-template-columns:minmax(0,1fr);gap:8px}
+ #home .jw-worldcore-panel>div:first-child{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
+ #home .jw-worldcore-quicknav{grid-column:1;grid-row:2;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;box-sizing:border-box;width:100%;min-width:0;gap:5px;padding:3px}
+ #home .jw-worldcore-quicknav button{width:44px;height:44px;min-height:44px;min-width:0}
+ #home .jw-worldcore-quicknav output{min-width:0;letter-spacing:.07em}
+ #home .jw-worldcore-panel p{grid-row:3;grid-column:1;display:block;overflow:visible}
+ #home #jw-worldcore-enter{grid-row:4;grid-column:1;min-height:44px}
+ #home .jw-worldcore-footer button{min-height:44px;min-width:0;white-space:normal}
+ #home .jw-worldcore-footer{background:transparent}
+ #home .jw-home-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 12px}
+ #home .jw-home-tile{min-width:0;padding:10px 8px}
+ #home .jw-home-tile strong{white-space:normal;overflow-wrap:anywhere;font-size:clamp(12px,3.5vw,16px)}
+ #home.section.active{min-height:0;padding-bottom:12px!important}
+ body:has(#jw-family-dock:not([hidden])){padding-bottom:calc(90px + env(safe-area-inset-bottom,0px));scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+ body:has(#jw-family-dock:not([hidden]))>footer{padding-bottom:16px}
+ #jw-family-dock:not([hidden]){box-sizing:border-box;padding:5px 6px 14px;bottom:max(5px,env(safe-area-inset-bottom,0px));gap:2px}
+ #jw-family-dock button{min-height:44px;padding:4px 1px;font-size:clamp(9px,2.5vw,11px)}
+ .studio-command[open]{box-sizing:border-box;display:flex;flex-direction:column;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:hidden}
+ .studio-command .studio-command-header{flex:0 0 auto;padding:12px 14px;gap:8px;position:relative}
+ .studio-command .studio-command-header h2{font-size:clamp(23px,6vw,30px);margin:5px 0 0;line-height:1}
+ .studio-command .studio-command-close{flex:0 0 44px;width:44px;height:44px}
+ .studio-command .studio-command-options{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;padding:7px;gap:5px}
+ .studio-command .studio-command-option{min-height:52px;padding:8px 10px;gap:10px}
+ .studio-command .studio-command-name{font-size:clamp(17px,4.7vw,20px);line-height:1.08}
+ .studio-command .studio-command-num{min-width:28px;font-size:18px}
+}
+@media(max-width:700px) and (max-height:450px){
+ #home .jw-worldcore-scene{width:min(100%,38dvh)}
+ .studio-command .studio-command-header h2{font-size:22px}
+}
