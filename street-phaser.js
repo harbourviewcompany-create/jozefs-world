@@ -242,17 +242,35 @@
     }
   }
 
-  const game = new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: canvas.parentElement,
-    width: W,
-    height: H,
-    backgroundColor: '#071018',
-    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: Night,
-    banner: false
-  });
-  canvas.hidden = true;
+  // Do not allocate a GPU context for a game the family has not opened.
+  // The HQ contains multiple games; only the selected section should render.
+  const section=$('street');
+  let game=null;
+  function syncRenderer(){
+    const visible=!document.hidden&&section?.classList.contains('active');
+    if(!visible){
+      if(state==='playing')pause();
+      if(game?.loop?.running)game.loop.sleep();
+      return;
+    }
+    if(!game){
+      game=new Phaser.Game({
+        type: Phaser.AUTO,
+        parent: canvas.parentElement,
+        width: W,
+        height: H,
+        backgroundColor: '#071018',
+        scale: {mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+        scene:Night,
+        banner:false
+      });
+      canvas.hidden=true;
+      game.events.once('ready',()=>{if(document.hidden||!section.classList.contains('active'))syncRenderer();});
+    }else if(game.loop?.started&&!game.loop.running)game.loop.wake();
+  }
+  if(section)new MutationObserver(syncRenderer).observe(section,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('visibilitychange',syncRenderer);
+  window.addEventListener('pageshow',syncRenderer);
 
   $('street-start')?.addEventListener('click', () => {
     if (state === 'ready' || state === 'over') newRun();
@@ -280,10 +298,11 @@
   window.addEventListener('pagehide', () => { if (state === 'playing') pause(); });
   window.JozefStreet = Object.freeze({
     getProgress: () => ({ best, state, score, shield: Boolean(shield), goldenCollected: golden, timeRemaining: Math.ceil(Math.max(0, DURATION - elapsed)) }),
-    engine: 'phaser'
+    engine: 'phaser',
+    rendererStarted:()=>!!game
   });
   announce('Slide into the night. Switch lanes to grab neon stars and dodge defenders.');
   updateHUD();
   setPanel();
-  game.scene.start('default');
+  syncRenderer();
 })();

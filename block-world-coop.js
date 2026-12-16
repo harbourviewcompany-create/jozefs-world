@@ -5,6 +5,7 @@
 'use strict';
 const g=window.BlockWorld2D,$=id=>document.getElementById(id);
 if(!g||!$('coop-panel'))return;
+const secureOnly=window.JWSecureOnly===true;
 
 /* Fixed family room — only Daddy & Jozef. No invite link required. */
 const FIXED_HOST_ID='jw2d-dadd1e70cef2a7e0b10c4a9d3e5f6781';
@@ -20,10 +21,10 @@ let hostId=FIXED_HOST_ID;
 let invitedHost=FIXED_HOST_ID;
 try{
   const m=location.hash.match(/(?:^#|&)coop=(jw2d-[a-f0-9]{32})(?:&|$)/i);
-  if(m){localStorage.setItem(FAMILY_ROLE_KEY,'Jozef');}
-  localStorage.setItem(FAMILY_GUEST_KEY,FIXED_HOST_ID);
+  if(!secureOnly&&m){localStorage.setItem(FAMILY_ROLE_KEY,'Jozef');}
+  if(!secureOnly)localStorage.setItem(FAMILY_GUEST_KEY,FIXED_HOST_ID);
 }catch(_){}
-const TAB_KEY='jozefs-block-2d-guest-v2';
+const TAB_KEY='jozefs-block-2d-guest-v2',RESUME_KEY='jozefs-block-2d-guest-resume-v1';
 const MAX_TILE=62;
 const WORLD_SIZES=new Set(['280x110','180x72']);
 const MAX_WORLD_CELLS=40000;
@@ -31,9 +32,13 @@ const MAX_WORLD_CELLS=40000;
 let peer=null,conn=null,role='solo',ready=false,peerReady=false;
 let hostGen=0,joinTimer=0,retryTimer=0,retryCount=0,hbTimer=0;
 let lastPong=0,hbNonce=0,hbSent=0;
-let lastInput={left:false,right:false,jump:false};
+let lastInput={left:false,right:false,jump:false},remoteInputAt=0;
 let inputAt=0,stateAt=0,snapshotAt=0,lastRealm=-1,editCount=0;
 let lastActionAt=0,lastGiveAt=0,lastRegroupAt=[-15000,-15000],lastResync=0;
+// Secure relay delivery is asynchronous; the guest must see the host's acknowledgement.
+let hostStamp=0,guestStamp=0,handshakeAt=0,handshakeResyncAt=0;
+const campKinds=['recruit','saw','sticks','cancel','upgrade','charcoal','auto-on','auto-off','recruit-gardener','garden-on','garden-off','recruit-logger','logger-on','logger-off'];
+let campSequence=0,campReceiveStamp=0;const campReceipts=new Map();
 
 const cfg=window.BLOCK_WORLD_NETWORK||{};
 const ep=cfg.peerServer||{host:'0.peerjs.com',port:443,path:'/',secure:true};
@@ -50,11 +55,17 @@ const otherName=()=>myIndex()===0?'Jozef':'Daddy';
 const playerName=()=>myIndex()===0?'Daddy':'Jozef';
 const connected=()=>!!conn?.open||(!!window.BlockWorldRelay?.connected?.()&&role!=='solo');
 g.isHost=()=>role==='host'&&connected()&&ready;
-g.isGuest=()=>role==='guest';
+g.isGuest=()=>role==='guest'||(window.JWSharedEntrypoint===true&&role!=='host');
 g.connected=()=>role!=='solo'&&connected()&&ready;
 g.remoteInput=lastInput;
+g.requestLoggerMark=target=>{if(role==='guest'&&ready&&Number.isInteger(target?.x)&&Number.isInteger(target?.y))send({t:'logger-mark',target});};
+g.requestCampWork=(kind,batches=1)=>{if(role==='guest'&&ready&&campKinds.includes(kind)&&Number.isSafeInteger(batches)&&batches>=1&&batches<=3)send({t:'camp-work',kind,batches,...(secureOnly?{stamp:guestStamp,seq:++campSequence}:{})});};
+g.requestDepot=(item,direction,quantity=1)=>{if(role==='guest'&&ready&&Number.isInteger(item)&&['deposit','withdraw'].includes(direction)&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=99)send({t:'depot',item,direction,quantity});};
 g.requestCraft=r=>{if(role==='guest'&&ready&&Number.isInteger(r))send({t:'craft',recipe:r});};
 g.requestAttack=()=>{if(role==='guest'&&ready)send({t:'attack'});};
+g.requestAdventure=(kind,value)=>{if(role==='guest'&&ready&&['forage','treasure','guardian','equipment'].includes(kind))send({t:'adventure',kind,value});};
+g.requestConstruction=(kind,blueprint)=>{if(role==='guest'&&ready&&(kind==='found'||kind==='stadium'||kind==='start'&&['cabin','bridge','tower'].includes(blueprint)))send({t:'construction',kind,blueprint});};
+g.requestFootball=(kind,sequence,round,choice)=>{if(role==='guest'&&ready&&['start','choice'].includes(kind)&&Number.isSafeInteger(sequence)&&Number.isInteger(round))send({t:'football',kind,sequence,round,choice});};
 g.requestAction=(kind,a,tile)=>{if(role!=='guest'||!ready||!a)return;send({t:'action',kind,x:a.x,y:a.y,tile,seq:++editCount});};
 g.onBlockChanged=(x,y,id)=>{if(g.isHost())send({t:'edit',x,y,id});};
 
@@ -88,16 +99,26 @@ function guestId(){
 }
 
 function validPlayer(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<100000&&Math.abs(p.y)<100000&&Number.isFinite(p.health)&&Number.isFinite(p.facing)&&p.inventory&&typeof p.inventory==='object'&&!Array.isArray(p.inventory);}
-function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&WORLD_SIZES.has(s.w+'x'+s.h)&&s.w*s.h<=MAX_WORLD_CELLS&&Array.isArray(s.world)&&s.world.length<=MAX_WORLD_CELLS&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
+function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&WORLD_SIZES.has(s.w+'x'+s.h)&&s.w*s.h<=MAX_WORLD_CELLS&&Array.isArray(s.world)&&s.world.length===s.h&&s.world.every(row=>Array.isArray(row)&&row.length===s.w&&row.every(id=>Number.isInteger(id)&&id>=0&&id<=MAX_TILE))&&Array.isArray(s.surface)&&s.surface.length===s.w&&s.surface.every(y=>Number.isInteger(y)&&y>=0&&y<s.h)&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 function validState(s){return s&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 
 function fullWorld(){
  try{
   const w=g.getWorld();
-  send({t:'world',w,stamp:Date.now()});
+  const stamp=secureOnly?(hostStamp=Math.max(Date.now(),hostStamp+1)):Date.now();
+  send({t:'world',w,stamp});
   lastRealm=w.realmIndex;snapshotAt=performance.now();
  }catch(_){}
 }
+
+function guestReady(){
+  ready=true;retryCount=0;clearTimeout(joinTimer);clearTimeout(retryTimer);
+  loader(false);status('Connected as '+(myIndex()===0?'Daddy':'Jozef')+'!');
+  if($('btn-switch'))$('btn-switch').style.display='none';
+  ['reset','save'].forEach(id=>{if($(id))$(id).disabled=true;});
+  if($('partner-tools'))$('partner-tools').hidden=false;hide();
+}
+function acknowledgeWorld(){handshakeAt=performance.now();send({t:'ready',stamp:guestStamp});}
 
 function onMsg(m){
  if(!m||typeof m!=='object'||Array.isArray(m)||typeof m.t!=='string'||m.t.length>32)return;
@@ -105,30 +126,60 @@ function onMsg(m){
  if(m.t==='heartbeat-ack'){if(m.nonce===hbNonce)lastPong=performance.now();return;}
  if(m.t==='world'&&role==='guest'){
   if(!validWorld(m.w)){status('Bad world data. Try again.');return;}
-  g.useWorld(m.w);g.role(myIndex());ready=true;retryCount=0;lastRealm=m.w.realmIndex;
-  clearTimeout(joinTimer);clearTimeout(retryTimer);
-  send({t:'ready'});loader(false);status('Connected as '+(myIndex()===0?'Daddy':'Jozef')+'!');
-  if($('btn-switch'))$('btn-switch').style.display='none';
-  ['reset','save'].forEach(id=>{if($(id))$(id).disabled=true;});
-  if($('partner-tools'))$('partner-tools').hidden=false;hide();
+  if(secureOnly){
+   if(!Number.isSafeInteger(m.stamp)||m.stamp<=0||m.stamp<guestStamp)return;
+   if(m.stamp===guestStamp){acknowledgeWorld();return;}
+   ready=false;
+  }
+  try{if(g.useWorld(m.w)===false){status('World could not be restored. Retrying.');return;}}catch(_){status('World could not be restored. Retrying.');return;}
+  g.role(myIndex());lastRealm=m.w.realmIndex;
+  if(secureOnly){guestStamp=m.stamp;handshakeResyncAt=performance.now();status('Waiting for partner to confirm…',true);acknowledgeWorld();}
+  else{send({t:'ready'});guestReady();}
+  return;
+ }
+ if(m.t==='ready-ack'&&secureOnly&&role==='guest'){
+  if(!ready&&guestStamp>0&&m.stamp===guestStamp)guestReady();
   return;
  }
  if(m.t==='ready'&&role==='host'){
+  if(secureOnly&&(!hostStamp||m.stamp!==hostStamp))return;
   ready=true;g.role(myIndex());status(otherName()+' joined your world!');
+  if(secureOnly)send({t:'ready-ack',stamp:hostStamp});
   if($('btn-switch'))$('btn-switch').style.display='none';
   if($('partner-tools'))$('partner-tools').hidden=false;hide();
   return;
  }
  if(m.t==='mode-request'&&role==='host'&&['creative','survival'].includes(m.mode)){g.setMode?.(m.mode);send({t:'mode-changed',mode:m.mode});return;}
  if(m.t==='mode-changed'&&role==='guest'&&['creative','survival'].includes(m.mode)){g.useState?.({...g.getState(),creative:m.mode==='creative'});return;}
- if(m.t==='input'&&g.isHost()){g.remoteInput={left:!!m.input?.left,right:!!m.input?.right,jump:!!m.input?.jump};return;}
+ if(m.t==='input'&&g.isHost()){remoteInputAt=performance.now();g.remoteInput={left:m.input?.left===true,right:m.input?.right===true,jump:m.input?.jump===true};return;}
  if(m.t==='action'&&g.isHost()){
   const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;
   if(['mine','place'].includes(m.kind))g.action(otherIndex(),m.kind,{x:m.x,y:m.y},m.tile);
   return;
  }
+ if(m.t==='adventure'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;const ok=g.adventure?.(otherIndex(),m.kind,m.value);send({t:'feedback',msg:ok?'Adventure action completed':'Action unavailable · check location, supplies or cooldown'});return;}
  if(m.t==='attack'&&g.isHost()){const now=performance.now();if(now-lastActionAt<300)return;lastActionAt=now;g.attack(otherIndex());return;}
  if(m.t==='craft'&&g.isHost()){const now=performance.now();if(now-lastActionAt<80)return;lastActionAt=now;g.craftFor(otherIndex(),m.recipe);return;}
+ if(m.t==='construction'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=m.kind==='start'?g.startConstruction?.(m.blueprint,otherIndex()):m.kind==='found'?g.foundSettlement?.(otherIndex()):m.kind==='stadium'?g.planStadium?.(otherIndex()):false;send({t:'feedback',msg:ok?(m.kind==='found'?'FOREST CAMP ESTABLISHED':'Shared construction site marked'):'Construction unavailable · check location or finish the current project'});return;}
+  // Football has a semantic replay guard (sequence, round and one choice per actor).
+  // A shared 200ms inventory cooldown incorrectly dropped valid subsequent rounds.
+  if(m.t==='football'&&g.isHost()){if(!['start','choice'].includes(m.kind)||!Number.isSafeInteger(m.sequence)||m.sequence<0||m.sequence>1000000||!Number.isInteger(m.round)||m.round<0||m.round>10||m.kind==='choice'&&(!Number.isInteger(m.choice)||m.choice<0||m.choice>2))return;const ok=g.footballAction?.(otherIndex(),m.kind,m.sequence,m.round,m.choice);send({t:'feedback',msg:ok?'Football action accepted':'Football action unavailable · check pitch, partner or round'});return;}
+ if(m.t==='logger-mark'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;send({t:'feedback',msg:g.markLogger?.(otherIndex(),m.target)?'Wood marked for Finn':'Wood designation unavailable'});return;}
+ if(m.t==='camp-work'&&g.isHost()){
+  if(!campKinds.includes(m.kind)||!Number.isSafeInteger(m.batches)||m.batches<1||m.batches>3)return;
+  const now=performance.now();
+  if(secureOnly){
+   // Separate semantic commands from unrelated depot/construction throttling.
+   if(m.stamp!==hostStamp||!Number.isSafeInteger(m.seq)||m.seq<1){send({t:'feedback',msg:'Camp command expired · try again after syncing'});return;}
+   if(campReceiveStamp!==hostStamp){campReceiveStamp=hostStamp;campReceipts.clear();}
+   const previous=campReceipts.get(m.kind);
+   if(previous&&m.seq<=previous.seq)return;
+   if(previous&&now-previous.at<200){campReceipts.set(m.kind,{seq:m.seq,at:previous.at});send({t:'feedback',msg:'Camp command too soon · try again'});return;}
+   campReceipts.set(m.kind,{seq:m.seq,at:now});
+  }else{if(now-lastGiveAt<200)return;lastGiveAt=now;}
+  const ok=g.campWork?.(otherIndex(),m.kind,m.batches);send({t:'feedback',msg:ok?'Camp workshop order accepted':'Workshop or supplies unavailable'});return;
+ }
+ if(m.t==='depot'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;const ok=g.depotTransfer?.(otherIndex(),m.item,m.direction,m.quantity);send({t:'feedback',msg:ok?'Camp supplies updated':'Camp unavailable or insufficient supplies'});return;}
  if(m.t==='give'&&g.isHost()){const now=performance.now();if(now-lastGiveAt<200)return;lastGiveAt=now;g.giveTo(otherIndex(),m.tile);return;}
  if(m.t==='regroup'&&g.isHost()){const now=performance.now();if(now-lastRegroupAt[otherIndex()]<15000)return;if(g.regroup(otherIndex()))lastRegroupAt[otherIndex()]=now;return;}
  if(m.t==='feedback'&&role==='guest'){g.setStatus(String(m.msg||'').slice(0,100));return;}
@@ -181,7 +232,7 @@ function attach(c){
   startHb();retryCount=0;clearTimeout(retryTimer);clearTimeout(joinTimer);
   if($('coop-disconnect'))$('coop-disconnect').disabled=false;
   if(role==='host'){
-   ready=false;g.role(myIndex());status('Jozef is joining…');
+   ready=false;remoteInputAt=performance.now();g.role(myIndex());status('Jozef is joining…');
    fullWorld();
    setTimeout(()=>{if(conn===c&&c.open&&role==='host')fullWorld();},400);
    setTimeout(()=>{if(conn===c&&c.open&&role==='host')fullWorld();},1200);
@@ -203,10 +254,11 @@ function destroyPeer(){
 
 function leave(opts={}){
  const gen=++hostGen;
+ try{sessionStorage.removeItem(RESUME_KEY);}catch(_){}
  clearTimeout(joinTimer);clearTimeout(retryTimer);clearTimeout(hbTimer);
  const wasGuest=role==='guest';
  destroyPeer();
- ready=false;role='solo';retryCount=0;lastRealm=-1;
+ ready=false;role='solo';retryCount=0;lastRealm=-1;guestStamp=0;handshakeAt=0;handshakeResyncAt=0;
  g.remoteInput={left:false,right:false,jump:false};
  if($('coop-share'))$('coop-share').disabled=true;
  if($('coop-disconnect'))$('coop-disconnect').disabled=true;
@@ -215,11 +267,12 @@ function leave(opts={}){
  if($('partner-tools'))$('partner-tools').hidden=true;
  loader(false);
  status(opts.reason||'Solo play');
- if(wasGuest&&!opts.skipReload)location.reload();
+ if(wasGuest&&!opts.skipReload&&!secureOnly)location.reload();
  else if(!wasGuest)g.role(myIndex());
 }
 
 function startHost(){
+ if(secureOnly){status('Secure world ownership is automatic.');return;}
  hostId=savedHostId();invitedHost=FIXED_HOST_ID;
  try{localStorage.setItem(FAMILY_ROLE_KEY,'Daddy');}catch(_){}
  if(!window.Peer&&!window.BlockWorldRelay?.connected?.()){status('Not ready yet. Refresh the page.');return;}
@@ -287,6 +340,7 @@ function scheduleGuestRetry(){
 }
 
 function join(isRetry){
+ if(secureOnly){status('Secure world joining is automatic.');return;}
  invitedHost=FIXED_HOST_ID;
  try{localStorage.setItem(FAMILY_ROLE_KEY,'Jozef');localStorage.setItem(FAMILY_GUEST_KEY,FIXED_HOST_ID);}catch(_){}
  if(!window.Peer&&!window.BlockWorldRelay?.connected?.()){status('Not ready yet. Refresh the page.');return;}
@@ -296,6 +350,7 @@ function join(isRetry){
  clearTimeout(joinTimer);clearTimeout(retryTimer);
  destroyPeer();
  role='guest';ready=false;peerReady=false;
+ try{sessionStorage.setItem(RESUME_KEY,'1');}catch(_){}
  if(window.BlockWorldRelay?.connected?.())setTimeout(relayOnline,0);
  if(!isRetry)retryCount=0;
  try{g.saveHost();}catch(_){}
@@ -338,17 +393,25 @@ function join(isRetry){
 }
 
 function tick(){
- if(!g.connected())return;
  const now=performance.now();
+ if(secureOnly&&role==='guest'&&!ready&&connected()){
+  // Retry acknowledgements idempotently; request a fresh snapshot if the handshake stalls.
+  if(now-handshakeResyncAt>=5000){handshakeResyncAt=now;send({t:'resync'});}
+  else if(guestStamp&&now-handshakeAt>=500)acknowledgeWorld();
+  return;
+ }
+ if(!g.connected())return;
  if(role==='guest'&&now-inputAt>50){
   inputAt=now;
-  const left=!!g.touch?.left,right=!!g.touch?.right,jump=!!g.touch?.jump;
+  const input=g.input?.()||{};
+  const left=input.left===true,right=input.right===true,jump=input.jump===true;
   if(left!==lastInput.left||right!==lastInput.right||jump!==lastInput.jump||now-stateAt>180){
    lastInput={left,right,jump};
    send({t:'input',input:lastInput});
    stateAt=now;
   }
  }
+ if(role==='host'&&ready&&now-remoteInputAt>600)g.remoteInput={left:false,right:false,jump:false};
  if(role==='host'&&ready&&now-snapshotAt>100){
   snapshotAt=now;
   try{const s=g.getState();if(s)send({t:'state',s});}catch(_){}
@@ -359,8 +422,9 @@ setInterval(tick,40);
 $('coop-give')?.addEventListener('click',()=>{
  if(!g.connected())return;
  const now=performance.now();if(now-lastGiveAt<200)return;
- if(role==='guest'){send({t:'give',tile:g.selected});lastGiveAt=now;return;}
- g.giveTo(myIndex(),g.selected);lastGiveAt=now;
+ const tile=g.selected?.();if(!Number.isInteger(tile))return;
+ if(role==='guest'){send({t:'give',tile});lastGiveAt=now;return;}
+ g.giveTo(myIndex(),tile);lastGiveAt=now;
 });
 $('coop-regroup')?.addEventListener('click',()=>{
  if(!g.connected())return;
@@ -383,18 +447,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&connected
 window.addEventListener('pagehide',()=>{if(role==='host')try{g.saveHost();}catch(_){}});
 
 if($('coop-code'))$('coop-code').value=FIXED_HOST_ID;
-try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
+if(!secureOnly)try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
 status('Daddy starts the room. Jozef taps the green button. Same game, two phones.');
 
 function relayMessage(m){
  if(role==='solo'||conn?.open)return;
- if(m?.t==='world'&&role==='guest')ready=false;
+ if(!secureOnly&&m?.t==='world'&&role==='guest')ready=false;
  onMsg(m);
 }
 function relayOnline(){
  if(!window.BlockWorldRelay?.connected?.()||conn?.open)return;
  if(role==='host'){ready=false;g.role(myIndex());fullWorld();status('Shared world ready · playing as '+playerName());}
- if(role==='guest'){ready=false;send({t:'resync'});status('Joining '+otherName()+' through family relay…');}
+ if(role==='guest'){ready=false;guestStamp=0;handshakeAt=handshakeResyncAt=performance.now();send({t:'resync'});status('Joining '+otherName()+' through family relay…');}
 }
 function automaticHost(){
  if(role==='host')return;
@@ -410,4 +474,6 @@ window.BlockWorldCoop=Object.freeze({
  role:()=>role,connected,host:startHost,join:()=>join(false),
  disconnect:()=>leave({reason:'Stopped'}),requestMode:mode=>{if(['creative','survival'].includes(mode))send({t:'mode-request',mode});},code:()=>hostId||invitedHost,relayMessage,relayOnline,automaticHost,automaticJoin
 });
+// Resume only an explicitly joined guest tab, never authorize access by this marker.
+try{if(!secureOnly&&localStorage.getItem(FAMILY_ROLE_KEY)==='Jozef'&&sessionStorage.getItem(RESUME_KEY)==='1')join(true);}catch(_){}
 })();

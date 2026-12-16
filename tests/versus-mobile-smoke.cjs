@@ -2,6 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
+const {nativeEvidence}=require('./native-renderer-evidence.cjs');
 const server=http.createServer((req,res)=>{const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root)){res.writeHead(403).end();return;}const file=p===root?path.join(root,'index.html'):p;fs.readFile(file,(err,body)=>{if(err){res.writeHead(404).end();return;}res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(body);});});
 // Test transport exercises two independent browser pages without depending on a public signaling server.
 const transport=`(()=>{const post=m=>window.__versusBus(m);const peers=new Map();class Events{constructor(){this.events={};}on(k,f){(this.events[k]??=[]).push(f);return this;}emit(k,v){for(const f of this.events[k]||[])f(v);}}class Conn extends Events{constructor(owner,remote){super();this.owner=owner;this.peer=remote;this.open=false;}send(data){post({type:'data',from:this.owner.id,to:this.peer,data});}close(){this.open=false;post({type:'close',from:this.owner.id,to:this.peer});this.emit('close');}}class Peer extends Events{constructor(id){super();this.id=id||crypto.randomUUID();this.connections=new Map();peers.set(this.id,this);setTimeout(()=>this.emit('open',this.id),10);}connect(id){const c=new Conn(this,id);this.connections.set(id,c);post({type:'connect',from:this.id,to:id});return c;}destroy(){peers.delete(this.id);}}window.__versusBusReceive=(m)=>{const p=peers.get(m.to);if(!p)return;if(m.type==='connect'){const c=new Conn(p,m.from);p.connections.set(m.from,c);p.emit('connection',c);c.open=true;c.emit('open');post({type:'accept',from:p.id,to:m.from});}else{const c=p.connections.get(m.from);if(!c)return;if(m.type==='accept'){c.open=true;c.emit('open');}if(m.type==='data')c.emit('data',m.data);if(m.type==='close'){c.open=false;c.emit('close');}}};window.Peer=Peer;})();`;
@@ -15,9 +16,17 @@ const viewports=selected ? selected.split(',').map(spec=>{
 }) : viewportCatalog;
 for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(',')){
  const browser=await ({chromium,webkit})[engine].launch();
+ let closingBrowser=false,scenario='startup',phase='launch';
+ const nativeSamples=[];
+ const capture=(event,role=null,failure=false)=>{const sample={engine,scenario,phase,event,role,at:Date.now(),...nativeEvidence({failure})};nativeSamples.push(sample);if(failure)console.error('VERSUS NATIVE FAILURE '+JSON.stringify(sample));const folder=process.env.VERSUS_SCREENSHOTS;if(folder){fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,engine+'-native-lifecycle.json'),JSON.stringify(nativeSamples,null,2));}};
+ const stage=next=>{phase=next;capture('checkpoint');};
+ browser.on('disconnected',()=>{if(!closingBrowser){console.error('Unexpected browser disconnect: '+engine+' '+scenario);capture('browser-disconnected',null,true);}});
  try{
  for(const viewport of viewports){
+ scenario=viewport.width+'x'+viewport.height;stage('context-create');console.log('Versus scenario start: '+engine+' '+scenario);
  const context=await browser.newContext({viewport,reducedMotion:'reduce',serviceWorkers:'block'});
+ let closingContext=false;
+ context.on('close',()=>{if(!closingContext)console.error('Unexpected context close: '+engine+' '+scenario);});
  const clients=new Set();
  if(!process.env.VERSUS_LIVE){
   // Relay events across actual browser pages, not WebKit's occasionally delayed BroadcastChannel.
@@ -27,8 +36,9 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
   await context.route(url=>url.pathname.endsWith('/peerjs.min.js'),r=>r.fulfill({contentType:'text/javascript',body:transport}));
  }
  await context.route(url=>url.pathname.endsWith('/versus.js'),r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'versus.js'),'utf8').replace('syncUI();draw();requestAnimationFrame(frame);','window.__versusTest={state,room,step,targets,onData,camera:()=>({portrait,cameraFlipped,screenScale,screenY})};syncUI();draw();requestAnimationFrame(frame);')}));
- const host=await context.newPage(),guest=await context.newPage();clients.add(host);clients.add(guest);const errors=[];for(const p of [host,guest])p.on('pageerror',e=>errors.push(e.message));
- await host.goto(url+'#versus');await guest.goto(url+'#versus');
+ const host=await context.newPage(),guest=await context.newPage();clients.add(host);clients.add(guest);const errors=[];for(const [role,p] of [['host',host],['guest',guest]]){p.on('pageerror',e=>errors.push(e.message));p.on('crash',()=>{const message='Renderer crashed: '+engine+' '+scenario+' '+role;errors.push(message);console.error(message);capture('renderer-crash',role,true);});p.on('close',()=>{if(!closingContext)console.error('Unexpected page close: '+engine+' '+scenario+' '+role);});}
+ stage('document-navigation');await host.goto(url+'#versus');await guest.goto(url+'#versus');stage('multiplayer-setup');
+ for(const p of [host,guest])assert.equal(await p.evaluate(()=>window.JozefStreet?.rendererStarted?.()),false,'unvisited Night Run must not allocate a Phaser renderer during soccer');
  await guest.locator('#versus-tutorial-open').click();
  assert.equal(await guest.locator('#versus-tutorial-title').textContent(),'MOVE');
  await guest.locator('#versus-tutorial-next').click();
@@ -72,8 +82,13 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
          boardBottom:board.bottom,controlsTop:controls.top,phase:window.__versusTest.room.phase};
      };
      // Capture the visible pitch before assertions, including on a failing run.
-     if(process.env.VERSUS_SCREENSHOTS)await page.screenshot({path:path.join(process.env.VERSUS_SCREENSHOTS,
-       engine+'-'+viewport.width+'-'+(page===host?'dad':'jozef')+'-framing.png')});
+     if(process.env.VERSUS_SCREENSHOTS){
+       const role=page===host?'dad':'jozef';
+       const evidence=await page.evaluate(()=>({visible:document.visibilityState,canvas:[...document.querySelectorAll('canvas')].map(c=>({id:c.id,width:c.width,height:c.height})),phase:window.__versusTest.room.phase}));
+       console.log('Versus screenshot start '+engine+' '+scenario+' '+role+' '+JSON.stringify(evidence));
+       await page.screenshot({path:path.join(process.env.VERSUS_SCREENSHOTS,engine+'-'+viewport.width+'-'+role+'-framing.png')});
+       console.log('Versus screenshot complete '+engine+' '+scenario+' '+role);
+     }
      await page.waitForFunction(()=>{
        const camera=window.__versusTest.camera(),state=window.__versusTest.state;
        const me=window.__versusTest.room.who==='Dad'?state.dad:state.jozef;
@@ -109,6 +124,7 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  for(const p of [host,guest]){
  const box=await p.locator('#versus-kick').boundingBox();assert.ok(box.y>=0&&box.y+box.height<=viewport.height,'shoot within viewport');const stick=await p.locator('#versus-stick').boundingBox();assert.ok(stick.y>=0&&stick.y+stick.height<=viewport.height,'stick within viewport');assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow');
  const dims=await p.locator('#versus-canvas').evaluate(c=>({width:c.width,height:c.height}));assert.equal(dims.width>dims.height,viewport.width>viewport.height,'stadium camera follows orientation rather than viewport width');
+ if(engine==='webkit')assert.ok(dims.width*dims.height<=240000,'WebKit balanced backing buffer pixel budget');
  }
  await host.locator('#versus-canvas').focus();await host.keyboard.down('ArrowLeft');await host.waitForTimeout(200);await host.keyboard.up('ArrowLeft');await host.keyboard.press('Space');
  if(process.env.VERSUS_SCREENSHOTS){
@@ -184,6 +200,7 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
    for(let i=0;i<4;i++)t.onData({type:'state',state,phase:'finished',active:true});
  },finalState);
  for(const p of [host,guest]){
+   await p.waitForFunction(id=>{try{return JSON.parse(localStorage.getItem('jozefs-world-season-match-ids')||'[]').includes(id)}catch{return false}},finalState.matchId,{timeout:5000});
    const scores=await p.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-season')||'[]'));
    assert.equal(scores.length,1,'one match only counts once despite repeated finished packets');
     const ids=await p.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-season-match-ids')||'[]'));
@@ -193,7 +210,7 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  await host.locator('#versus-ready').click();await guest.locator('#versus-ready').click();await host.waitForFunction(()=>!document.querySelector('#versus-kick').disabled);
  await host.locator('#versus-leave').click({timeout:7000});await guest.waitForFunction(()=>document.querySelector('#versus-status').textContent.includes('disconnected'));
  await guest.locator('#versus-leave').click();
- await guest.locator('#versus-cpu-difficulty').selectOption('legend');
+ stage('solo-practice-setup');await guest.locator('#versus-cpu-difficulty').selectOption('legend');
  await guest.locator('#versus-practice-length').selectOption('60');
  await guest.locator('#versus-practice').click();await guest.waitForFunction(()=>!document.querySelector('#versus-kick').disabled);
  assert.ok(await guest.evaluate(()=>window.__versusTest.state.matchLeft<=60&&window.__versusTest.state.matchLeft>55),'Quick practice starts with a one-minute clock');
@@ -202,21 +219,21 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
 
  await guest.evaluate(()=>{window.__versusTest.state.score.dad=1;window.__versusTest.state.matchLeft=.02;});
  await guest.waitForFunction(()=>!document.querySelector('#versus-again').hidden);
- const solo=await guest.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-versus-v1')));
+ stage('solo-practice-finished');const solo=await guest.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-versus-v1')));
  assert.equal(solo.played,1,'one full-time Solo Challenge equals one local record');
  assert.match(await guest.locator('#versus-practice-record').textContent(),/1 PLAYED/);
  await guest.locator('#versus-leave').click();
  // The new modes are real match rules, not cosmetic lobby selections.
- await guest.locator('#versus-match-mode').selectOption('first5');
+ stage('first-five-setup');await guest.locator('#versus-match-mode').selectOption('first5');
  await guest.locator('#versus-practice').click();
  await guest.waitForFunction(()=>!document.querySelector('#versus-kick').disabled);
- assert.equal(await guest.evaluate(()=>window.__versusTest.room.mode),'first5');
+ stage('first-five-playing');assert.equal(await guest.evaluate(()=>window.__versusTest.room.mode),'first5');
  assert.ok(await guest.evaluate(()=>window.__versusTest.state.matchLeft>175),'First to Five starts a three-minute match');
  await guest.evaluate(()=>{const t=window.__versusTest;t.state.score.jozef=5;t.state.freeze=0;t.state.matchLeft=40;});
  await guest.waitForFunction(()=>window.__versusTest.room.phase==='finished',{},{timeout:3000});
  await guest.locator('#versus-leave').click();
 
- await guest.locator('#versus-match-mode').selectOption('golden');
+ stage('golden-goal-setup');await guest.locator('#versus-match-mode').selectOption('golden');
  await guest.locator('#versus-practice').click();
  await guest.waitForFunction(()=>!document.querySelector('#versus-kick').disabled);
  assert.equal(await guest.evaluate(()=>window.__versusTest.room.mode),'golden');
@@ -276,14 +293,17 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  await guest.locator('#versus-progress-import').click();
  assert.match(await guest.locator('#versus-progress-status').textContent(),/Progress imported/);
  // Real two-device Same Team now faces two host-authoritative Rovers defenders.
- await host.locator('#versus-match-mode').selectOption('duo');
+ stage('cooperative-room-setup');await host.locator('#versus-match-mode').selectOption('duo');
  await host.locator('#versus-together').click();
  await host.waitForFunction(()=>document.querySelector('#versus-room-code').textContent.length===6);
  const teamCode=await host.locator('#versus-room-code').textContent();
  await guest.locator('#versus-code').fill(teamCode);await guest.locator('#versus-join').click();
  await host.waitForFunction(()=>!document.querySelector('#versus-approval').hidden,undefined,{timeout:7000});
- await host.locator('#versus-approve').click();
- await guest.waitForFunction(()=>!document.querySelector('#versus-ready').disabled,undefined,{timeout:20000});
+ stage('cooperative-room-approval');await host.locator('#versus-approve').click();
+ await guest.waitForFunction(()=>!document.querySelector('#versus-ready').disabled,undefined,{timeout:20000}).catch(async error=>{
+  for(const [role,page] of [['host',host],['guest',guest]])try{const status=await page.evaluate(()=>{const r=window.__versusTest.room;return {phase:r.phase,host:r.host,otherPresent:!!r.other,ready:r.ready,remoteReady:r.remoteReady,connectionOpen:r.conn?.open===true,pending:!!r.pending,reconnecting:r.reconnecting};});console.error('VERSUS JOIN STATE '+role+' '+JSON.stringify(status));}catch{}
+  throw error;
+ });
  assert.equal(await guest.evaluate(()=>window.__versusTest.room.together),true,'joined mode is cooperative');
  assert.equal(await host.evaluate(()=>window.__versusTest.room.mode),'duo','host selected the two-defender mode');
  assert.equal(await guest.evaluate(()=>window.__versusTest.room.mode),'duo','guest receives the approved host mode');
@@ -321,8 +341,8 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  assert.equal(await host.evaluate(()=>JSON.parse(localStorage.getItem('jozefs-world-season')||'[]').length),1,'coop match must not pollute competitive season');
  await host.locator('#versus-leave').click();
  assert.equal(await host.evaluate(()=>window.__versusTest.room.together),false,'leaving clears co-op mode');
- assert.deepEqual(errors,[]);console.log(engine+' '+viewport.width+'x'+viewport.height+' versus PASS');await context.close();
+ stage('context-close');assert.deepEqual(errors,[]);closingContext=true;await context.close();assert.deepEqual(errors,[]);console.log(engine+' '+viewport.width+'x'+viewport.height+' versus PASS');
  }
- }finally{await browser.close();}
+ }catch(error){capture('scenario-failure',null,true);throw error;}finally{closingBrowser=true;await browser.close();}
 }
 }finally{await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});

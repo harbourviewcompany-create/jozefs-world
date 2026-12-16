@@ -86,7 +86,7 @@ const server=http.createServer((req,res)=>{
       assert.ok((await canvas.boundingBox()).width>140,'touch target is usefully sized');
      }
      await Promise.all([page.waitForURL('**/family-video.html'),page.locator('#jw-worldcore-enter').click()]);
-     assert.equal(new URL(page.url()).pathname,'/family-video.html');
+     assert.equal(new URL(page.url()).pathname,'/family-video.html','Video Chat opens its real full-screen route');
      await page.goBack({waitUntil:'domcontentloaded'});
      await page.waitForFunction(()=>document.querySelector('#home').classList.contains('active'),null,{timeout:7000});
      await page.locator('#jw-worldcore-dashboard').click();

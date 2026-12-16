@@ -70,3 +70,14 @@ test('offline shell pre-caches Prime sport, Neon City, and their hashed public b
  assert.match(sw,/assetUrls\.add/);
  assert.match(sw,/ignoreSearch:(?:request\.mode==='navigate'|true)/);
 });
+
+test('Pages release artifact excludes database and server-only files and records the deployed commit',()=>{
+ const workflow=fs.readFileSync(path.join(root,'.github/workflows/pages.yml'),'utf8');
+ for(const entry of ['/supabase/','/multiplayer-server/','/MASTER_ENGINEERING_REGISTER.md','/render.yaml'])assert.ok(workflow.includes("--exclude '"+entry+"'"),'missing package exclusion '+entry);
+ assert.match(workflow,/test ! -e _site\/supabase/);
+ assert.match(workflow,/release-sha\.txt/);
+ const gate="if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha";
+ assert.equal(workflow.split(gate).length-1,2,'both upload and deploy must require explicit approved main SHA');
+ assert.doesNotMatch(workflow,/if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
+ assert.match(workflow,/node scripts\/certify-release\.cjs/);
+});

@@ -1701,6 +1701,12 @@ body.versus-focused #versus.is-playing .vs-finish:not([hidden]){display:block!im
 #home .jw-worldcore{min-height:0!important;margin-top:0;background:transparent;border-color:#7cb9ce22}
 #home .jw-worldcore-scene{filter:drop-shadow(0 18px 28px #000a)}
 @media(max-width:600px){#home .jw-worldcore{min-height:0!important;padding-top:4px}#home .jw-worldcore-scene{max-height:46dvh}}
+
+/* Balanced football HUD: retain tinted surfaces, typography and shadows without
+   recapturing the animated pitch behind every control. Cinematic mode unchanged. */
+#versus.versus-balanced.is-playing,#versus.versus-balanced.is-playing *,#versus.versus-balanced.is-playing *::before,#versus.versus-balanced.is-playing *::after{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
 /* Public HQ: direct civilization access before the globe, without moving saves. */
 #home .jw-civilization-launch{position:relative;z-index:4;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:9px;padding:13px;margin:10px 0 3px;border:1px solid #baff8266;border-radius:15px;background:linear-gradient(135deg,#1c443c,#132a3b);color:#f0fff6}
 #home .jw-civilization-launch span,#home .jw-civilization-launch strong,#home .jw-civilization-launch small{display:block;line-height:1.25}

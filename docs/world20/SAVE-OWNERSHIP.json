@@ -1,0 +1,208 @@
+{
+  "baseline": "dfc9b9dd6b22d8e938232cda16b0d7a464c8c889",
+  "scope": [
+    {
+      "path": "family-backup.js",
+      "blob": "b6b9810d7bf089ca285242b9a61f3ab063823aea"
+    },
+    {
+      "path": "src/block-world-engine-source.js",
+      "blob": "b1028d431aa997f2fb72d07fbb0d903f012f6ffa"
+    },
+    {
+      "path": "block-world-3d.js",
+      "blob": "541343d83ce3bd3afc774e5c2338843c206dd282"
+    },
+    {
+      "path": "jozefworld-frontier.js",
+      "blob": "54847acdb589e426ce0ffc6dccf87d0df4291992"
+    },
+    {
+      "path": "jozefworld-frontier-3d.js",
+      "blob": "eab39e50bc8d2f2f6c11bd5c2cd0c62255f7aebc"
+    },
+    {
+      "path": "jozefworld-frontier-backups.js",
+      "blob": "117169f0f0199de4a46e4e18473cdb14307ef755"
+    },
+    {
+      "path": "jozefworld-kingdom.js",
+      "blob": "1dc4c040a94c63bc0f50a33ed9024b13fb581856"
+    },
+    {
+      "path": "jozefworld-universe.js",
+      "blob": "9a18a9314f260a37be967b022484a6a03e560b41"
+    },
+    {
+      "path": "jozefworld-arena.js",
+      "blob": "66808bf20d6201eb7edb5aadadcc0377070bed2d"
+    },
+    {
+      "path": "src/secure-world-client.mjs",
+      "blob": "94e2ccd1c14331f8765ccb6f296b23d41c2bd9f9"
+    },
+    {
+      "path": "src/secure-world-entry.mjs",
+      "blob": "3fcd9a2d7dbc9e4cd09f35f506a93e9e329b64e0"
+    },
+    {
+      "path": "family-video.js",
+      "blob": "c942be52a261afc0758dd566c9102c13a95a05d2"
+    },
+    {
+      "path": "family-photos.js",
+      "blob": "c4407cf7f8a923aa260930d95da45bc04bbb403d"
+    }
+  ],
+  "allowlist": [
+    "jozefs-world-player-v1",
+    "jozefs-world-tour-v1",
+    "jozefs-world-career-v1",
+    "jozefKeepyBest",
+    "jozefs-world-street-best-v1",
+    "jozefs-world-notes-v1",
+    "jozefs-world-album-v1",
+    "jozefs-world-sports-v1",
+    "jozefs-world-chronicle-v1",
+    "jozefs-world-multisport-v1",
+    "jozefs-world-playbook-v1",
+    "jozefs-world-versus-v1",
+    "jozefs-world-adventure-v1",
+    "jozefs-world-together-v1",
+    "jozefs-world-block-v1",
+    "jozefs-world-matchday-v1",
+    "jozefs-world-formation-v1",
+    "jozefs-world-training-v1",
+    "jozefs-world-jersey-v1",
+    "jozefs-world-bingo-v1",
+    "jozefs-world-missions-v1",
+    "jozefs-world-squad-v1",
+    "jozefs-world-arena-v1",
+    "jozefs-world-prime-football-v1",
+    "jozefs-world-wacky-v1",
+    "jozefs-world-club-design-v1",
+    "jozefs-world-ghost-v1",
+    "jozefs-world-block-v3",
+    "jozef-block-adventure-v4",
+    "jozef-block-realms-v1",
+    "jozefs-block-3d-v1",
+    "jozefs-block-3d-dimensions-v1",
+    "jozefs-world-season",
+    "jozefs-world-season-match-ids",
+    "jozefs-world-versus-result"
+  ],
+  "domains": [
+    {
+      "domain": "Classic Block World",
+      "source": "src/block-world-engine-source.js",
+      "line": 9,
+      "key": "jozefs-world-block-v4",
+      "role": "local world snapshot",
+      "familyBackupAllowlist": false,
+      "action": "preserve; validate v4 recovery"
+    },
+    {
+      "domain": "Secure Block World local",
+      "source": "src/block-world-engine-source.js",
+      "line": 9,
+      "key": "jw-shared-v2-local",
+      "role": "secure engine local namespace",
+      "familyBackupAllowlist": false,
+      "action": "do not treat local as canonical server"
+    },
+    {
+      "domain": "Native 3D Block World",
+      "source": "block-world-3d.js",
+      "line": 6,
+      "key": "jozefs-block-3d-v1",
+      "role": "local world",
+      "familyBackupAllowlist": true,
+      "action": "preserve dedicated 3D schema"
+    },
+    {
+      "domain": "Frontier 2D",
+      "source": "jozefworld-frontier.js",
+      "line": 2,
+      "key": "jw-frontier-v1",
+      "role": "local civilization snapshot",
+      "familyBackupAllowlist": false,
+      "action": "export and preserve"
+    },
+    {
+      "domain": "Frontier 3D",
+      "source": "jozefworld-frontier-3d.js",
+      "line": 12,
+      "key": "jw-frontier-v1",
+      "role": "same local civilization namespace",
+      "familyBackupAllowlist": false,
+      "action": "verify cross-renderer compatibility"
+    },
+    {
+      "domain": "Frontier 3D avatar",
+      "source": "jozefworld-frontier-3d.js",
+      "line": 34,
+      "key": "jw-frontier-avatar-v1",
+      "role": "local position",
+      "familyBackupAllowlist": false,
+      "action": "preserve; separate state"
+    },
+    {
+      "domain": "Frontier history",
+      "source": "jozefworld-frontier-backups.js",
+      "line": 4,
+      "key": "jw-frontier-backups-v1",
+      "role": "rolling local snapshots",
+      "familyBackupAllowlist": false,
+      "action": "dedicated 4-version archive"
+    },
+    {
+      "domain": "Living Kingdom",
+      "source": "jozefworld-kingdom.js",
+      "line": 2,
+      "key": "jw-kingdom-v1",
+      "role": "local kingdom",
+      "familyBackupAllowlist": false,
+      "action": "preserve separately"
+    },
+    {
+      "domain": "Legacy universe",
+      "source": "jozefworld-universe.js",
+      "line": 2,
+      "key": "jw-universe-v1",
+      "role": "local XP/achievements",
+      "familyBackupAllowlist": false,
+      "action": "archive; not secure reward evidence"
+    },
+    {
+      "domain": "Standalone stadium",
+      "source": "jozefworld-arena.js",
+      "line": 4,
+      "key": "jozefworld-sports-achievements-v1",
+      "role": "local match achievements",
+      "familyBackupAllowlist": false,
+      "action": "archive; not secure reward evidence"
+    },
+    {
+      "domain": "Video pairing",
+      "source": "family-video.js",
+      "line": 1,
+      "key": "jozefs-world-family-pair-v1",
+      "role": "credential-like pairing metadata",
+      "familyBackupAllowlist": false,
+      "action": "exclude from portable progress export"
+    }
+  ],
+  "secure": {
+    "clientDefault": "jw-secure-v2",
+    "entryNamespaceExpressions": [
+      "namespace:'jw-shared-production-v2'"
+    ],
+    "patterns": [
+      "namespace:pending:family:uid",
+      "namespace:pending:family:uid:draft",
+      "namespace:auth:endpoint"
+    ],
+    "authority": "Server family identity, revision and award ledger; pending and draft local recovery are not general backups"
+  },
+  "limitations": "Named-key source verification only; separate IndexedDB, dynamic storage keys, actual records and remote backup contents not inventoried."
+}

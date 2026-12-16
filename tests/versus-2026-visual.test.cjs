@@ -2,11 +2,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+// Require real versioned script tags, unique and ordered, independently of cache-busting release numbers.
+function scriptOrder(html,...names){const tags=[...html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)\?v=([A-Za-z0-9._-]+)"[^>]*>/g)].map(m=>m[1]);let last=-1;for(const name of names){const i=tags.indexOf(name);assert.equal(tags.filter(x=>x===name).length,1,'unique versioned '+name);assert.ok(i>last,name+' must follow its dependency');last=i;}}
 function render(){
  const events=[];
  const gradient={addColorStop(){}};
  const c=new Proxy({}, {get(target,key){
-   if(key==='createLinearGradient'||key==='createRadialGradient')return()=>gradient;
+   if(key==='createLinearGradient'||key==='createRadialGradient')return()=>{events.push(['gradient']);return gradient;};
    if(key==='fillText')return text=>events.push(['text',text]);
    if(key==='fillRect'||key==='strokeRect')return()=>events.push([key]);
    if(key==='roundRect')return()=>events.push(['roundRect']);
@@ -33,8 +35,7 @@ test('stadium, actors, glowing star and ball render offline without external ass
 test('both published pages use the new renderer before gameplay and retain all match actions',()=>{
  const html=read('index.html');
  assert.equal(html,read('world.html'),'published homepage and world must be identical');
- const a=html.indexOf('src="versus-visual-2026.js?v=4"'),b=html.indexOf('src="versus.js?v=91"');
- assert.ok(a>=0&&b>a,'art renderer precedes match controller');
+ scriptOrder(html,'versus-visual-2026.js','versus.js');
  for(const id of ['versus-score-jozef','versus-score-dad','versus-clock','versus-stick','versus-aim','versus-deke','versus-pass','versus-sprint','versus-kick','versus-again','versus-leave']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id+' id must be unique');
  }
@@ -106,7 +107,7 @@ test('curved shots remain bounded and lose spin rather than gaining energy',()=>
 test('mode selector, rule engine and match detail HUD appear in both entrypoints',()=>{
  const html=read('index.html');
  assert.equal(html,read('world.html'));
- assert.ok(html.indexOf('versus-modes-2026.js?v=2')<html.indexOf('versus.js?v=91'),'rule module precedes controller');
+ scriptOrder(html,'versus-modes-2026.js','versus.js');
  for(const id of ['versus-match-mode','versus-mode-description','versus-match-detail','versus-mode-label']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'unique '+id);
  }
@@ -121,7 +122,7 @@ test('tutorial and match-end reporting are present on both mobile entrypoints',(
  for(const id of ['versus-tutorial-open','versus-tutorial-next','versus-tutorial-close','versus-finish','versus-finish-next','versus-finish-exit','versus-progress-code','versus-progress-export','versus-progress-import']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'single '+id);
  }
- assert.ok(html.indexOf('versus-experience-2026.js?v=2')<html.indexOf('versus.js?v=91'));
+ scriptOrder(html,'versus-experience-2026.js','versus.js');
  assert.match(read('sw.js'),/versus-experience-2026\.js/);
  assert.match(read('site-experience.css'),/\.vs-finish/);
  assert.match(read('versus-experience-2026.js'),/JozefVersusExperience/);
@@ -137,4 +138,59 @@ test('match report lists host-supplied goals and saves without inserting HTML',(
  assert.match(game,/recordMoment\('SAVE'/);
  assert.match(game,/state\.highlights=\[\]/);
  assert.match(game,/state\.highlights\.length>8/);
+});
+
+test('goal prediction uses actual spin trajectory and never mutates the live ball',()=>{const window={};vm.runInNewContext(read('versus-physics.js'),{window,Math,Number});const P=window.JozefPhysics,ball={x:510,y:205,vx:12,vy:0,spin:.01},before={...ball},mouth=y=>y>145&&y<275;const arrival=P.predictGoal(ball,'right',720,420,mouth);assert.ok(arrival&&arrival.y>205&&arrival.frames>0);assert.deepEqual(ball,before);assert.equal(P.predictGoal({...ball,vx:0,vy:0,spin:0},'right',720,420,mouth),null);});
+test('swept contact detects an opponent during kick cooldown and ignores only the kicker',()=>{const window={};vm.runInNewContext(read('versus-physics.js'),{window,Math,Number});const P=window.JozefPhysics,kicker={x:0,y:0},near={x:50,y:0},far={x:90,y:0};const hit=P.firstContact({x:0,y:0},{x:120,y:0},[far,kicker,near],kicker);assert.equal(hit.player,near);assert.ok(hit.t>0&&hit.t<.5);assert.equal(P.firstContact({x:50,y:0},{x:65,y:0},[near],kicker),null);});
+test('balanced players and balls retain animation and labels without creating per-frame gradients',()=>{const {c,g,events}=render();g.player(c,{x:100,y:200,vx:3,vy:0,face:1},'#6dd5ff','Jozef',true,true,10,false,'kick',true);g.ball(c,{x:100,y:200},8,10,true);assert.equal(events.filter(e=>e[0]==='gradient').length,0);assert.ok(events.some(([k,v])=>k==='text'&&v==='Jozef'));});
+
+test('balanced pitch avoids live backdrop filtering without changing cinematic canvas or physics',()=>{
+ const code=read('versus.js'),css=read('ui-refine-2026.css'),built=read('site-experience.css');
+ assert.match(code,/\$\('versus'\)\.classList\.toggle\('versus-balanced',balanced\)/);
+ assert.match(css,/#versus\.versus-balanced\.is-playing[^{]*\{[\s\S]*?backdrop-filter:none!important/);
+ assert.ok(built.includes(css.trimEnd()),'published stylesheet must include candidate rule');
+ assert.match(code,/while\(accumulator>=1\/60\)\{step\(\);accumulator-=1\/60;\}/);
+ assert.match(code,/Math\.min\(dpr,Math\.sqrt\(240000\/\(width\*height\)\)\)/);
+});
+test('Versus page teardown releases audio once and permits lazy recreation',()=>{
+ const code=read('versus.js'),source=code.slice(code.indexOf('let soundContext=null;'),code.indexOf('function tone(freqs, type)'));
+ const api=new Function(source+';return {set:x=>soundContext=x,release:releaseVersusAudio,current:()=>soundContext};')();
+ let closed=0;api.set({state:'running',close(){closed++;return Promise.resolve();}});
+ api.release();api.release();assert.equal(closed,1);assert.equal(api.current(),null);
+ api.set({state:'closed',close(){closed++;return Promise.resolve();}});api.release();assert.equal(closed,1);
+ assert.match(code,/pagehide',\(\)=>\{window\.speechSynthesis\?\.cancel\(\);releaseVersusAudio\(\);\}/);
+ assert.match(code,/if\(!soundContext\|\|soundContext\.state==='closed'\)soundContext=new AudioCtx\(\)/);
+});
+
+test('match presentation cleanup cancels stale effects and prevents inactive audio without replacing the page-owned context',()=>{
+ const code=read('versus.js'),start=code.indexOf('function matchPresentationActive()'),end=code.indexOf('function tone(freqs, type)');
+ assert.ok(start>=0&&end>start);
+ const factory=new Function('document','window','$','clearTimeout',`let room={phase:'playing'},state={call:'Full time'},trail=[1],sparks=[2],shake=4,goalFxFrames=9,lastCall='Full time',callFlashUntil=42,callFlashTimer=7,kickoffCallTimer=8;
+ ${code.slice(start,end)}
+ return {active:matchPresentationActive,reset:resetMatchPresentation,room,snapshot:()=>({call:state.call,trail:trail.length,sparks:sparks.length,shake,goalFxFrames,lastCall,callFlashUntil,callFlashTimer})};`);
+ let cancelled=0,cleared=[],removed=[],visible=true;const document={hidden:false,querySelector:()=>({classList:{remove:x=>removed.push(x)}})};
+ const api=factory(document,{speechSynthesis:{cancel:()=>cancelled++}},()=>({classList:{contains:()=>visible}}),x=>cleared.push(x));
+ assert.equal(api.active(),true);api.room.phase='finished';assert.equal(api.active(),true);api.room.phase='lobby';assert.equal(api.active(),false);api.room.phase='playing';document.hidden=true;assert.equal(api.active(),false);document.hidden=false;visible=false;assert.equal(api.active(),false);
+ api.reset();assert.deepEqual(api.snapshot(),{call:'',trail:0,sparks:0,shake:0,goalFxFrames:0,lastCall:'',callFlashUntil:0,callFlashTimer:null});assert.deepEqual(cleared,[7,8]);assert.deepEqual(removed,['goal']);assert.equal(cancelled,1);
+ assert.match(code,/function tone\(freqs, type\) \{\s*if\(!matchPresentationActive\(\)\)return;/);
+ assert.match(code,/function freshMatch\(\)\{resetMatchPresentation\(\);/);
+ assert.match(code,/room\.phase='lobby';cameraYReady=false;cameraPhase='';resetMatchPresentation\(\);/);
+});
+
+
+test('retired Versus connections cannot mutate a replacement match',()=>{
+ const code=read('versus.js'),start=code.indexOf('function wire(conn,resuming=false)'),end=code.indexOf('function connect(host,together=false)');
+ assert.ok(start>=0&&end>start);
+ const make=new Function(`let room={conn:null,phase:'connecting',host:false,other:'',otherPeer:''},connectTimer=null,lastPacket=0,events=[];const clearTimeout=()=>{},performance={now:()=>1},syncUI=()=>{},send=m=>events.push(m),onData=m=>events.push(m),queueMicrotask=()=>{},say=()=>{};
+ ${code.slice(start,end)};return {room,wire,events};`);
+ const api=make();const connection=peer=>({peer,open:false,handlers:{},on(k,f){this.handlers[k]=f;},close(){}});
+ const old=connection('old'),next=connection('new');api.wire(old);old.handlers.data({type:'first'});assert.equal(api.events.length,1);
+ api.room.conn=null;api.wire(next);old.handlers.data({type:'stale'});assert.equal(api.events.length,1);
+ next.handlers.data({type:'current'});assert.equal(api.events.length,2);
+ api.room.phase='playing';next.handlers.open();assert.equal(api.room.phase,'playing','delayed open must not rewind active play');
+ assert.match(code,/peer\.on\('connection',conn=>\{\s*if\(room\.peer!==peer\)\{conn\.close\(\);return;\}/);
+ assert.match(code,/msg\.type==='hello'&&!room\.host&&!room\.reconnecting&&\['connecting','waiting'\]\.includes\(room\.phase\)/);
+});
+test('match timers and layout are scoped to their owner',()=>{
+ const code=read('versus.js');assert.match(code,/clearTimeout\(kickoffCallTimer\);kickoffCallTimer=null/);assert.match(code,/state\.matchId===matchId&&room\.phase==='playing'/);assert.match(code,/if\(lastLayoutPlaying!==playing\)\{\s*lastLayoutPlaying=playing;/);
 });

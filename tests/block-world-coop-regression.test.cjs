@@ -41,3 +41,10 @@ test('guest reconnect uses a new peer identity and bounded delay', () => {
   assert.match(coop, /Generate a fresh guest PeerJS ID on every reconnect/);
   assert.match(coop, /Math\.min\(15000,800\+retryCount\*500\)/);
 });
+
+test('guest readiness requires complete validated terrain and accepted restore',()=>{
+ assert.match(coop,/s\.world\.length===s\.h/);
+ assert.match(coop,/row\.length===s\.w/);
+ assert.match(coop,/s\.surface\.length===s\.w/);
+ assert.match(coop,/if\(g\.useWorld\(m\.w\)===false\)/);
+});

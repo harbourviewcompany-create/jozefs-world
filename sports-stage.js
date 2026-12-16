@@ -28,6 +28,7 @@
     const stage=document.getElementById('multi-stage');
     stage?.classList?.add('has-canvas');
     let activeSport='hockey',round=0,rank=0,turnStart=Date.now(),action=null,raf=0,lastFrame=0,alive=true;
+    let timing=null;
     const reduced=()=>Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
     const visible=()=>!document.hidden&&Boolean(document.getElementById('sports-arcade')?.classList?.contains('active'));
     function stadium(c,s){
@@ -129,7 +130,7 @@
       if(activeSport==='hockey'){
         // Start the dive exactly where the moving keeper stood when the
         // shot was taken; don't snap him back to centre at release.
-        const goalieX=inFlight?lerp(action.fromX??320,[257,320,383][action.goalie??1],easeOut(t)) :
+        const goalieX=inFlight?lerp(action.fromX??320,action.goalieX??[257,320,383][action.goalie??1],easeOut(t)) :
           motion?movingGoalieX(now):320;
         goalkeeper(c,goalieX,98);
         if(inFlight){
@@ -140,15 +141,15 @@
         if(!inFlight)text(c,'THE GOALIE IS MOVING! PICK A CORNER',320,205,13,'#153f55');
       }else if(activeSport==='baseball'){
         // Ball approaches home plate over each 1.9-second cycle; swing outcome is authoritative in multisport.js.
-        const cycle=clamp((elapsed%1900)/1900,0,1);
+        const period=2*(timing?.half||950),cycle=clamp((elapsed%period)/period,0,1);
         const p=inFlight?easeOut(t):motion?clamp((cycle<.5?cycle:1-cycle)*2,0,1):.55;
-        const ballX=lerp(320,360,p),ballY=lerp(115,240,p),radius=lerp(6,22,p);
+        const ballX=lerp(320,360,p)+(timing?.curve||0)*Math.sin(p*Math.PI),ballY=lerp(115,240,p),radius=lerp(6,22,p);
         baseball(c,ballX,ballY,radius);
         line(c,440,155,390,245,'#e4bf7c',14);
         if(inFlight){
           line(c,440,155,390-t*90,245-t*70,'#ffcf8a',14);
           if(action.made){baseball(c,lerp(320,160,t),lerp(205,20,t)-Math.sin(t*Math.PI)*85,11);}
-          if(t===1)text(c,action.made?'BASE HIT!':'NEXT PITCH!',320,60,34,'#fff5cc');
+          if(t===1)text(c,action.made?(action.contact==='perfect'?'HOME RUN!':'BASE HIT!'):(action.contact==='early'?'EARLY!':'LATE!'),320,60,34,'#fff5cc');
         }
       }else if(activeSport==='basketball'){
         rect(c,469,64,18,150,'#ebdcc3');
@@ -157,12 +158,12 @@
         c.strokeStyle='#ed622d';c.lineWidth=7;c.stroke();
         for(let k=-3;k<=3;k++)line(c,475+k*10,140,475+k*5,195,'#fff0dc88',2);
         if(inFlight){
-          const endX=action.made?475:525;
-          const x=lerp(146,endX,easeOut(t)),y=lerp(253,135,easeOut(t))-Math.sin(t*Math.PI)*140;
+          const endX=action.made?475:action.contact==='early'?433:525;
+          const x=lerp(timing?.x||146,endX,easeOut(t)),y=lerp(253,135,easeOut(t))-Math.sin(t*Math.PI)*140;
           basketball(c,x,y,18);
           if(t===1)text(c,action.made?'SWISH!':'KEEP SHOOTING!',315,67,32,'#fff2cf');
         }else{
-          basketball(c,146,251,21);
+          basketball(c,timing?.x||146,251,21);
           if(!motion)text(c,'RELEASE TO SHOOT',304,230,20,'#fff3dc');
         }
       }else{
@@ -187,6 +188,7 @@
     }
     // The visible goalie, not a hidden roll, determines the Pro shot lane.
     // Keep a fallback for reduced-motion and old browsers.
+    function getGoalieState(){if(activeSport!=='hockey'||reduced())return null;const now=Date.now();return {x:movingGoalieX(now),vx:Math.cos((now-turnStart)/460)*78/460};}
     function getGoalie(){
       if(activeSport!=='hockey')return null;
       if(reduced())return 1;
@@ -195,7 +197,7 @@
     }
     function begin(s,opts={}){
       if(!sports.includes(s))return;
-      activeSport=s;round=opts.round||0;rank=opts.rank||0;action=null;turnStart=Date.now();
+      activeSport=s;round=opts.round||0;rank=opts.rank||0;action=null;turnStart=Number.isFinite(opts.start)?opts.start:Date.now();timing=opts.timing||null;
       refresh();
     }
     function shoot(opts={}){
@@ -203,7 +205,7 @@
       action={
         at:now,fromX:activeSport==='hockey'?movingGoalieX(now):320,
         made:Boolean(opts.made),goalie:clamp(Number(opts.goalie)||0,0,2),
-        choice:clamp(Number(opts.choice)||0,0,2)
+        choice:clamp(Number(opts.choice)||0,0,2),goalieX:Number.isFinite(opts.goalieX)?opts.goalieX:null,contact:opts.contact
       };
       refresh();
     }
@@ -211,7 +213,7 @@
     window.addEventListener?.('pageshow',refresh);
     document.addEventListener?.('visibilitychange',()=>{if(document.hidden)suspend();else refresh()});
     document.querySelector?.('[data-section="sports-arcade"]')?.addEventListener?.('click',refresh);
-    return Object.freeze({begin,shoot,refresh,suspend,getGoalie});
+    return Object.freeze({begin,shoot,refresh,suspend,getGoalie,getGoalieState});
   }
   window.JozefSportStage=Object.freeze({create});
 })();

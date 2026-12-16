@@ -1,0 +1,27 @@
+name: World20 Home Valley isolated prototype
+on:
+  push:
+    branches: [design/world-20-preproduction]
+    paths: ['prototypes/home-valley/**','tests/home-valley-*','.github/workflows/world20-prototype.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prototype:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/home-valley-model.test.mjs
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/home-valley-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-valley-prototype
+          path: .home-valley-evidence/
+          include-hidden-files: true

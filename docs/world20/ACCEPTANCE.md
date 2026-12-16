@@ -1,0 +1,22 @@
+# Acceptance matrix — all targets proposed; none claimed passed by this document
+| ID | Gate | Observable criterion | Required evidence |
+|---|---|---|---|
+| PP-01 | Inventory | Complete both pinned trees, source/derived/dependency map, asset provenance/rights, save schemas and ownership | TSV and reviewed audit; no missing dynamic dependencies |
+| PP-02 | Architecture | Matched A/B/C renderer fixture and performance comparison, selected engine rationale, old state adapters and failure model | Raw traces, video, decision record and reproducible commands |
+| PP-03 | Design | One title/world/pause flow, original art reference, greybox task testing, no duplicate hubs | Reviewed screenshots, interaction recording and player feedback |
+| PP-04 | Recovery | Reconcile branches with exact heads, preserve old data, isolated migration/restore, security and release plan | Diff, tests, archive hashes, rollback evidence |
+| VS-01 | Resume | Enrolled player returns to saved world with one tap; no role picker, safe position | Two browser contexts and physical phone recordings |
+| VS-02 | Onboarding | First movement/interaction within 60s; first valid construction within 5min in fresh fixture; resource-starved save gets reachable recovery action | Task observation, no adult coaching beyond enrollment; record actual results |
+| VS-03 | World | Gather, cost debit, build, unlock resident/workshop, save, reload exactly; no invented materials | Deterministic state assertions, rendered footage and ledger |
+| VS-04 | Sport | Reach pitch naturally, play entire Village Cup, result and return, verified trophy; solo practice grants no co-op award | Both views, command logs, server award evidence and reload |
+| VS-05 | Private join | Only enrolled Daddy/Jozef, auto reconnect, device replacement via authorized operator, deny unrelated third device | SQL/RLS/RPC and actual browser tests; no public channel fallback |
+| VS-06 | Durability | Zero confirmed data loss, duplicate rewards or stale writes under disconnect, concurrent changes, lost responses, background/foreground, refresh | Revision and journal evidence; history restore and independent cluster rehearsal |
+| VS-07 | Rendering | 30 fps sustained on target iPhone, 60 target when sustainable; per-player/window p95 frame interval <=33.33ms in mandatory existing gates; zero renderer crashes | Raw timing, frame histograms, native memory and thermal observations; >=60 minutes physical multiplayer after existing 180-cycle browser gate |
+| VS-08 | Responsiveness | p95 input-to-visible feedback <=100ms local, startup target <=5s warm and <=12s cold on documented normal Wi-Fi (provisional measured budgets), no stuck controls | Real touch traces, cold/warm repetitions and network profile; no timer inflation |
+| VS-09 | Layout | 320×568, 390×844, 844×390 and actual safe areas; no overlaps/clipping; 44px touch targets; text scale, reduced motion, contrast, consistent back | Screenshot and interaction tests, physical Safari |
+| VS-10 | Lifecycle | No duplicate render loops, timers, relay or audio owners; no unbounded heap/GPU growth after 30 repeated scene transitions; compare memory after warmup and GC where observable | Instrumentation, heap/native timeline; no fabricated memory numbers |
+| VS-11 | Joy/usability | Jozef independently chooses an activity, returns from it and wants to revisit; observe errors/time/voluntary play, not forced completion | Human playtest, guardian consent; qualitative notes not surveillance |
+| REL-01 | Release | Exact approved commit all mandatory CI, physical device acceptance, security preflight, rollback and production authorization | Immutable artifact SHA, signed/recorded approval, post-deploy live smoke |
+| REL-02 | Live | Actual hosted title/game build matches artifact and playable entry, verify no stale SW; never clear user storage as upgrade strategy | Live URL, build marker, screenshots and physical acceptance |
+ 
+Test evidence schema: objective ID, commit, artifact digest, device model/OS/browser/viewport, fixture ID, initial state, action trace, measured values, expected vs observed, pass/fail, artifact URL, reviewer, residual defects, rollback. Missing evidence means NOT CERTIFIED. Exact failures must be reproduced and recorded. No skipping existing gates, lowering performance or weakening assertions. Tests must run on candidate, not previous head. Child playtest data stays private, no recording or upload without guardian authorization. 
