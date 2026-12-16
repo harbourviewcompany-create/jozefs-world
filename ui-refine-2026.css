@@ -1701,3 +1701,34 @@ body.versus-focused #versus.is-playing .vs-finish:not([hidden]){display:block!im
 #home .jw-worldcore{min-height:0!important;margin-top:0;background:transparent;border-color:#7cb9ce22}
 #home .jw-worldcore-scene{filter:drop-shadow(0 18px 28px #000a)}
 @media(max-width:600px){#home .jw-worldcore{min-height:0!important;padding-top:4px}#home .jw-worldcore-scene{max-height:46dvh}}
+/* Public HQ: direct civilization access before the globe, without moving saves. */
+#home .jw-civilization-launch{position:relative;z-index:4;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:9px;padding:13px;margin:10px 0 3px;border:1px solid #baff8266;border-radius:15px;background:linear-gradient(135deg,#1c443c,#132a3b);color:#f0fff6}
+#home .jw-civilization-launch span,#home .jw-civilization-launch strong,#home .jw-civilization-launch small{display:block;line-height:1.25}
+#home .jw-civilization-launch span{font-size:10px;font-weight:900;letter-spacing:.09em;color:#baff82}
+#home .jw-civilization-launch strong{font-size:clamp(22px,5vw,32px);font-weight:900}
+#home .jw-civilization-launch small{font-size:11px;color:#c5e3df}
+#home .jw-civilization-launch>small{grid-column:1/-1}
+#home .jw-civilization-launch nav{display:grid;gap:6px;min-width:0}
+#home .jw-civilization-launch a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:7px;border-radius:9px;background:#cafa82;color:#0a2a28;font:900 12px/1.2 system-ui;text-decoration:none;white-space:normal}
+#home .jw-civilization-launch a:last-child{background:#20495b;border:1px solid #9ae4e4;color:white}
+#home .jw-civilization-launch a:focus-visible{outline:3px solid white;outline-offset:2px}
+@media(max-width:700px){
+ #home .jw-civilization-launch{grid-template-columns:minmax(0,1fr);padding:10px;gap:7px;margin:7px 0 0}
+ #home .jw-civilization-launch nav{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+ #home .jw-worldcore-panel{box-sizing:border-box;width:100%;max-width:100%;grid-template-columns:minmax(0,1fr);gap:7px}
+ #home .jw-worldcore-panel>div:first-child{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
+ #home .jw-worldcore-quicknav{grid-column:1;grid-row:2;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;box-sizing:border-box;width:100%;min-width:0;gap:5px;padding:3px}
+ #home .jw-worldcore-quicknav button{width:44px;height:44px;min-height:44px;min-width:0}
+ #home .jw-worldcore-quicknav output{min-width:0}
+ #home .jw-worldcore-panel p{grid-row:3;grid-column:1;display:block;overflow:visible}
+ #home #jw-worldcore-enter{grid-row:4;grid-column:1;min-height:44px}
+ #home .jw-worldcore-footer button{min-height:44px;min-width:0;white-space:normal}
+ #home .jw-worldcore-footer{background:transparent}
+ #home .jw-home-tile strong{white-space:normal;overflow-wrap:anywhere;font-size:clamp(12px,3.5vw,16px)}
+ #home.section.active{min-height:0;padding-bottom:12px!important}
+ body:has(#jw-family-dock:not([hidden])){padding-bottom:calc(90px + env(safe-area-inset-bottom,0px));scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+ .studio-command[open]{display:flex;flex-direction:column;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:hidden}
+ .studio-command .studio-command-header{flex:0 0 auto;padding:12px 14px;gap:8px}
+ .studio-command .studio-command-header h2{font-size:clamp(23px,6vw,30px);margin:5px 0 0;line-height:1}
+ .studio-command .studio-command-options{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;padding:7px;gap:5px}
+}

@@ -147,8 +147,8 @@ function glRenderer(canvas){
    float face=smoothstep(.85,.99,finish);
    float machining=sin(point.x*240.+point.y*75.)*.011;
    vec3 titanium=metal*1.26+vec3(.105,.19,.23)*(key*.25);
-   vec3 enamel=vec3(.032,.075,.103)+color*.13;
-   enamel*=.44+key*.54+fill*.12;
+   vec3 enamel=vec3(.045,.085,.115)+color*.30;
+   enamel*=.62+key*.54+fill*.16;
    enamel+=vec3(.12,.21,.24)*specA*.24+vec3(grain+machining);
    result=mix(titanium,enamel,face);
    result=mix(result,vec3(.006,.017,.025),gasket);

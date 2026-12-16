@@ -29,7 +29,7 @@ const server=http.createServer((req,res)=>{
      assert.ok(box.y<160,'globe starts above the fold; top='+box.y+' viewport='+viewport.width+'x'+viewport.height);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal scroll');
      const state=await page.evaluate(()=>window.JozefWorldCore.progress());
-     assert.equal(state.selected,'adventure');
+     assert.equal(state.selected,'video-chat');
      assert.equal(await page.locator('.studio-hero').isVisible(),false,'old marketing hero remains optional');
      assert.ok(state.webgl||state.fallback,'game is usable even without graphics support');
      const gpuAvailable=await page.evaluate(()=>{
@@ -37,10 +37,28 @@ const server=http.createServer((req,res)=>{
      });
      if(gpuAvailable)assert.equal(state.webgl,true,'WebGL renderer failed: '+(state.rendererError||'unknown'));
 
+     const civilization=page.locator('#jw-play-frontier');
+     assert.ok(await civilization.isVisible(),'civilization launch is visible without opening globe or menu');
+     const launch=await civilization.boundingBox();assert.ok(launch.height>=44&&launch.x>=0&&launch.x+launch.width<=viewport.width+1,'civilization touch target fits');
+     const dest=await civilization.getAttribute('href');assert.equal(dest,'jozefworld-frontier.html');
+     assert.equal(await page.locator('#jw-play-frontier-3d').getAttribute('href'),'jozefworld-frontier-3d.html');
+     if(viewport.width===390){
+      const frontier=await browser.newPage({viewport,hasTouch:true});
+      const errs=[];frontier.on('pageerror',e=>errs.push(e.message));
+      await frontier.goto(new URL(dest,url).href);
+      await frontier.waitForFunction(()=>document.querySelector('#buildings')?.children.length>=7);
+      assert.ok(await frontier.locator('#world').isVisible());
+      await frontier.locator('#quick-house').click();
+      assert.equal(await frontier.locator('#buildings [data-type="home"]').getAttribute('aria-pressed'),'true');
+      assert.deepEqual(errs,[],'civilization initializes without exceptions');
+      await frontier.close();
+      const arrows=await page.evaluate(()=>{const p=document.querySelector('#jw-worldcore-detail').getBoundingClientRect();return ['jw-worldcore-prev','jw-worldcore-next'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1&&r.height>=44})});
+      assert.ok(arrows,'destination arrows fit inside panel');
+     }
      await page.locator('#jw-worldcore-next').click();
      assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Together','next plate previews without navigating');
      await page.locator('#jw-worldcore-prev').click();
-     assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Adventure');
+     assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Video Chat');
      const nextBox=await page.locator('#jw-worldcore-enter').boundingBox();
      assert.ok(nextBox.height>=40,'primary CTA stays tappable');
      await page.locator('#jw-worldcore-list-toggle').click();
@@ -58,7 +76,7 @@ const server=http.createServer((req,res)=>{
      await page.locator('#jw-worldcore-index button[data-world="1"]').click();
      assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Together');
      await page.locator('#jw-worldcore-index button[data-world="0"]').click();
-     assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Adventure');
+     assert.equal(await page.locator('#jw-worldcore-selected-title').textContent(),'Video Chat');
      if(!state.fallback){
       const canvas=page.locator('#jw-worldcore-canvas');
       await canvas.focus();
@@ -67,9 +85,9 @@ const server=http.createServer((req,res)=>{
       assert.ok(await canvas.isVisible(),'webgl canvas still interactive');
       assert.ok((await canvas.boundingBox()).width>140,'touch target is usefully sized');
      }
-     await page.locator('#jw-worldcore-enter').click();
-     await page.waitForFunction(()=>location.hash==='#adventure'&&document.querySelector('#adventure').classList.contains('active'),null,{timeout:7000});
-     await page.goBack();
+     await Promise.all([page.waitForURL('**/family-video.html'),page.locator('#jw-worldcore-enter').click()]);
+     assert.equal(new URL(page.url()).pathname,'/family-video.html');
+     await page.goBack({waitUntil:'domcontentloaded'});
      await page.waitForFunction(()=>document.querySelector('#home').classList.contains('active'),null,{timeout:7000});
      await page.locator('#jw-worldcore-dashboard').click();
      assert.ok(await page.locator('.hq-launchpad').isVisible(),'legacy launchpad remains accessible behind dashboard');
