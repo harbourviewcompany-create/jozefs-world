@@ -42,3 +42,15 @@ test('reward service interruption does not freeze a successfully saved world; id
 test('project changing during save cannot award the newer unsaved project',async()=>{const f=fixture();await f.api.start();let project='cabin';f.game.getConstruction=()=>({complete:true,project:{id:project}});const save=f.client.save;f.client.save=async w=>{project='tower';return save(w);};await f.api.tick();assert.ok(f.events.some(e=>e[0]==='award'&&e[1]==='block:build:cabin'));assert.ok(!f.events.some(e=>e[0]==='award'&&e[1]==='block:build:tower'));});
 
 test('stadium and first cup award only after persistence, including travel',async()=>{const f=fixture();await f.api.start();f.game.getStadium=()=>({complete:true});f.game.getFootball=()=>({trophy:true});await f.api.stop();const names=f.events.map(e=>e[0]);const awards=f.events.filter(e=>e[0]==='award').map(e=>e[1]);assert.deepEqual(awards,['block:build:stadium','football:village-cup:first']);assert.ok(names.lastIndexOf('save')<names.indexOf('award'));assert.ok(names.lastIndexOf('award')<names.lastIndexOf('release'));});
+
+test('reload freezes simulation before asynchronous device authorization; denial cannot attach or claim',async()=>{
+ const f=fixture();let release;f.client.connect=()=>new Promise((_,reject)=>{release=reject;});
+ const starting=f.api.start();
+ assert.equal(f.api.status().mode,'connecting');
+ assert.ok(f.events.some(e=>e[0]==='guest'));
+ assert.ok(!f.events.some(e=>e[0]==='host'||e[0]==='world'||e[0]==='save'));
+ release(Object.assign(Error('Device enrollment required'),{code:'42501'}));
+ await assert.rejects(starting,/enrollment/);
+ assert.equal(f.api.status().mode,'held');
+ assert.ok(!f.events.some(e=>e[0]==='online'||e[0]==='host'||e[0]==='world'||e[0]==='save'));
+});

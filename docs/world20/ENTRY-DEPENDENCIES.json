@@ -1,0 +1,1315 @@
+{
+  "baseline": "dfc9b9dd6b22d8e938232cda16b0d7a464c8c889",
+  "scope": [
+    {
+      "path": "index.html",
+      "blob": "955b8a4828ccefc0f35694d2f1ecc07fbed73366"
+    },
+    {
+      "path": "block-world.html",
+      "blob": "ebf1f37e7ded99fea2480c19eecf223366fe6ff3"
+    },
+    {
+      "path": "block-world-3d.html",
+      "blob": "1ca04411f713931b4b52d05beae778cc214e8e4d"
+    },
+    {
+      "path": "jozefworld-frontier.html",
+      "blob": "66ec8be368e1c65677d97384b23a326035201f20"
+    },
+    {
+      "path": "jozefworld-frontier-3d.html",
+      "blob": "fece178c1e7a4900bf55b4fda0ae32dcb7bbdfdf"
+    },
+    {
+      "path": "jozefworld-hub.html",
+      "blob": "12cb8aaecafc61a5ee4bcdc2c18073e02e57b866"
+    },
+    {
+      "path": "jozefworld-kingdom.html",
+      "blob": "3905f683568e47575f009ecf5f95e19e9908467b"
+    },
+    {
+      "path": "jozefworld-sports.html",
+      "blob": "f8cb179a3a677f800962586fc22bfe13f3e3dc4d"
+    },
+    {
+      "path": "family-hub.html",
+      "blob": "1f1245002faa8cdef821dab948aaa69c5560a862"
+    },
+    {
+      "path": "family-video.html",
+      "blob": "198e0d02a1717c52e0ae16d1c31c033c70a1038a"
+    },
+    {
+      "path": "family-photos.html",
+      "blob": "2dcdae5fac620c3a716346bd9e936baf03e85547"
+    },
+    {
+      "path": "prime/index.html",
+      "blob": "7dac2f49a7e3b4e016f6859bc638c8db153ed23a"
+    },
+    {
+      "path": "prime/source.html",
+      "blob": "019e548d97a34340c7c8695ab8a440cdb12a2c21"
+    }
+  ],
+  "method": "Static lexical pass; not a runtime graph. Query and fragment stripped. No player data or live calls.",
+  "generated": [
+    "block-world-engine.js",
+    "block-world-art-engine.js",
+    "jozefworld-shared.html",
+    "secure-world-config.js",
+    "vendor/jw-supabase-2.118.0.js",
+    "prime/neon.html"
+  ],
+  "stats": {
+    "tracked": 140,
+    "external": 21,
+    "non-file": 2,
+    "generated": 6,
+    "package": 7,
+    "unresolved": 1
+  },
+  "edges": [
+    {
+      "source": "index.html",
+      "line": 15,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "favicon.svg"
+    },
+    {
+      "source": "index.html",
+      "line": 16,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "manifest.webmanifest"
+    },
+    {
+      "source": "index.html",
+      "line": 17,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "site-foundation.css"
+    },
+    {
+      "source": "index.html",
+      "line": 18,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "site-experience.css"
+    },
+    {
+      "source": "index.html",
+      "line": 19,
+      "type": "markup-link",
+      "kind": "external",
+      "target": "https://fonts.googleapis.com"
+    },
+    {
+      "source": "index.html",
+      "line": 20,
+      "type": "markup-link",
+      "kind": "external",
+      "target": "https://fonts.gstatic.com"
+    },
+    {
+      "source": "index.html",
+      "line": 21,
+      "type": "markup-link",
+      "kind": "external",
+      "target": "https://fonts.googleapis.com/css2"
+    },
+    {
+      "source": "index.html",
+      "line": 56,
+      "type": "navigation",
+      "kind": "non-file",
+      "target": "same-page"
+    },
+    {
+      "source": "index.html",
+      "line": 64,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 66,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://jozefworld-playtest-lab.tylercampbell5.chatgpt.site/"
+    },
+    {
+      "source": "index.html",
+      "line": 135,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "family-video.html"
+    },
+    {
+      "source": "index.html",
+      "line": 135,
+      "type": "navigation",
+      "kind": "non-file",
+      "target": "same-page"
+    },
+    {
+      "source": "index.html",
+      "line": 141,
+      "type": "navigation",
+      "kind": "generated",
+      "target": "jozefworld-shared.html"
+    },
+    {
+      "source": "index.html",
+      "line": 144,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "family-video.html"
+    },
+    {
+      "source": "index.html",
+      "line": 149,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "family-hub.html"
+    },
+    {
+      "source": "index.html",
+      "line": 178,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 179,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 180,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 181,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 182,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 183,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 201,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 498,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 521,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "prime/index.html"
+    },
+    {
+      "source": "index.html",
+      "line": 1175,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.youtube.com/@NHL/videos"
+    },
+    {
+      "source": "index.html",
+      "line": 1176,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.nhl.com/senators/video"
+    },
+    {
+      "source": "index.html",
+      "line": 1177,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.youtube.com/@mls/videos"
+    },
+    {
+      "source": "index.html",
+      "line": 1178,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.youtube.com/@TorontoRaptors/videos"
+    },
+    {
+      "source": "index.html",
+      "line": 1179,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.youtube.com/@buffalobills/videos"
+    },
+    {
+      "source": "index.html",
+      "line": 1188,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.nhl.com/senators/video"
+    },
+    {
+      "source": "index.html",
+      "line": 1189,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.tsn.ca/nhl/video/"
+    },
+    {
+      "source": "index.html",
+      "line": 1203,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.youtube.com/@mls"
+    },
+    {
+      "source": "index.html",
+      "line": 1204,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.youtube.com/@premierleague"
+    },
+    {
+      "source": "index.html",
+      "line": 1214,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.nba.com/raptors/"
+    },
+    {
+      "source": "index.html",
+      "line": 1215,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.buffalobills.com/video/highlights"
+    },
+    {
+      "source": "index.html",
+      "line": 1220,
+      "type": "markup-audio",
+      "kind": "external",
+      "target": "https://playerservices.streamtheworld.com/api/livestream-redirect/CFGOAMAAC.aac"
+    },
+    {
+      "source": "index.html",
+      "line": 1222,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.tsn.ca/"
+    },
+    {
+      "source": "index.html",
+      "line": 1223,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://watch.sportsnet.ca/team/Ottawa_Senators_155346"
+    },
+    {
+      "source": "index.html",
+      "line": 1224,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.primevideo.com/"
+    },
+    {
+      "source": "index.html",
+      "line": 1225,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.tsn.ca/radio/ottawa-1200"
+    },
+    {
+      "source": "index.html",
+      "line": 1226,
+      "type": "navigation",
+      "kind": "external",
+      "target": "https://www.nhl.com/senators"
+    },
+    {
+      "source": "index.html",
+      "line": 1487,
+      "type": "navigation",
+      "kind": "generated",
+      "target": "prime/neon.html"
+    },
+    {
+      "source": "index.html",
+      "line": 1488,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-quest.html"
+    },
+    {
+      "source": "index.html",
+      "line": 1493,
+      "type": "navigation",
+      "kind": "generated",
+      "target": "jozefworld-shared.html"
+    },
+    {
+      "source": "index.html",
+      "line": 1793,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "site-core.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1794,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "tournament.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1795,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "career.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1796,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-backup.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1797,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-transfer-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1798,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "clubhouse.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1799,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "squad.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1801,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "arena-bundle.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1802,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "scramble-positions.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1803,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "celebrate.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1804,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "training.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1805,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jersey-bingo.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1806,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "matchday.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1807,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "site-features.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1808,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "arcade.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1809,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "phaser.min.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1810,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "street-phaser.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1811,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "street.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1812,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "peerjs.min.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1813,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "versus-physics.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1814,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "versus-modes-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1815,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "versus-experience-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1816,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "versus-visual-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1817,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "versus.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1818,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "adventure.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1819,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "together-renderer.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1820,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "together.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1821,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "presence.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1822,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "visual-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1823,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "campaign-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1824,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "club-hq.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1825,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "world-core.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1826,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "versus-broadcast-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1827,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-navigation-2026.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1828,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "chronicle.js"
+    },
+    {
+      "source": "index.html",
+      "line": 1829,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "playbook.js"
+    },
+    {
+      "source": "index.html",
+      "line": 454,
+      "type": "module",
+      "kind": "package",
+      "target": " type="
+    },
+    {
+      "source": "index.html",
+      "line": 1016,
+      "type": "module",
+      "kind": "package",
+      "target": " type="
+    },
+    {
+      "source": "index.html",
+      "line": 1569,
+      "type": "module",
+      "kind": "package",
+      "target": ">LOAD CODE</button></div>\n        <output id="
+    },
+    {
+      "source": "block-world.html",
+      "line": 13,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "block-world.css"
+    },
+    {
+      "source": "block-world.html",
+      "line": 13,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "block-world-visual-2026.css"
+    },
+    {
+      "source": "block-world.html",
+      "line": 13,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "block-world-mobile-fixes.css"
+    },
+    {
+      "source": "block-world.html",
+      "line": 61,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "block-world-premium-forest.css"
+    },
+    {
+      "source": "block-world.html",
+      "line": 116,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "block-world.html",
+      "line": 119,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world-select.html"
+    },
+    {
+      "source": "block-world.html",
+      "line": 121,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-sports.html"
+    },
+    {
+      "source": "block-world.html",
+      "line": 122,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world-3d.html"
+    },
+    {
+      "source": "block-world.html",
+      "line": 209,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "peerjs.min.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 210,
+      "type": "markup-script",
+      "kind": "generated",
+      "target": "block-world-art-engine.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 211,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-visual-fx.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 212,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-network.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 221,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-construction.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 222,
+      "type": "markup-script",
+      "kind": "generated",
+      "target": "block-world-engine.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 223,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-coop.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 224,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-ui.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 225,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-universe.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 226,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-adventure.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 227,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-cloud-config.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 228,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-cloud.js"
+    },
+    {
+      "source": "block-world.html",
+      "line": 188,
+      "type": "module",
+      "kind": "package",
+      "target": " type="
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 12,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "block-world-3d.css"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 13,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "block-world-3d-next.css"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 14,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "block-world-3d-premium.css"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 15,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "iphone-performance-2026.css"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 50,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 51,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world-select.html"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 56,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world.html"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 70,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world.html"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 110,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-3d-textures.js"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 111,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "peerjs.min.js"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 112,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "block-world-3d.js"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 113,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "iphone-performance-2026.js"
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 55,
+      "type": "module",
+      "kind": "package",
+      "target": ">IMPORT SAVE</button>\n   <a href="
+    },
+    {
+      "source": "block-world-3d.html",
+      "line": 100,
+      "type": "css-url",
+      "kind": "unresolved",
+      "target": "location.href"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-premium.css"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-gamefirst.css"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-character.css"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-mobile-layout.css"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-hub.html"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-3d.html"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-mobile-nav.js"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-backups.js"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier.js"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-character.js"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-strategy.js"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-expedition.js"
+    },
+    {
+      "source": "jozefworld-frontier.html",
+      "line": 1,
+      "type": "module",
+      "kind": "package",
+      "target": ">Import world</button><input id="
+    },
+    {
+      "source": "jozefworld-frontier-3d.html",
+      "line": 1,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-3d-construction.css"
+    },
+    {
+      "source": "jozefworld-frontier-3d.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-frontier.html"
+    },
+    {
+      "source": "jozefworld-frontier-3d.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-backups.js"
+    },
+    {
+      "source": "jozefworld-frontier-3d.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-frontier-3d.js"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-frontier.html"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-kingdom.html"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world.html"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-sports.html"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-cloud-config.js"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-universe.js"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-live-sync.js"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-backup-tools.js"
+    },
+    {
+      "source": "jozefworld-hub.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-globe.js"
+    },
+    {
+      "source": "jozefworld-kingdom.html",
+      "line": 2,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "jozefworld-kingdom-v2.css"
+    },
+    {
+      "source": "jozefworld-kingdom.html",
+      "line": 2,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "jozefworld-hub.html"
+    },
+    {
+      "source": "jozefworld-kingdom.html",
+      "line": 2,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-universe.js"
+    },
+    {
+      "source": "jozefworld-kingdom.html",
+      "line": 2,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-kingdom.js"
+    },
+    {
+      "source": "jozefworld-kingdom.html",
+      "line": 2,
+      "type": "module",
+      "kind": "package",
+      "target": ">Import save</button><input id="
+    },
+    {
+      "source": "jozefworld-sports.html",
+      "line": 1,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world.html"
+    },
+    {
+      "source": "jozefworld-sports.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-cloud-config.js"
+    },
+    {
+      "source": "jozefworld-sports.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-universe.js"
+    },
+    {
+      "source": "jozefworld-sports.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-live-sync.js"
+    },
+    {
+      "source": "jozefworld-sports.html",
+      "line": 1,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "jozefworld-arena.js"
+    },
+    {
+      "source": "family-hub.html",
+      "line": 15,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "family-hub.html",
+      "line": 17,
+      "type": "navigation",
+      "kind": "generated",
+      "target": "jozefworld-shared.html"
+    },
+    {
+      "source": "family-hub.html",
+      "line": 22,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "block-world.html"
+    },
+    {
+      "source": "family-hub.html",
+      "line": 23,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "family-video.html"
+    },
+    {
+      "source": "family-hub.html",
+      "line": 23,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "family-photos.html"
+    },
+    {
+      "source": "family-video.html",
+      "line": 45,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "family-photos.html"
+    },
+    {
+      "source": "family-video.html",
+      "line": 45,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "family-video.html",
+      "line": 45,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "peerjs.min.js"
+    },
+    {
+      "source": "family-video.html",
+      "line": 45,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-games.js"
+    },
+    {
+      "source": "family-video.html",
+      "line": 45,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-video.js"
+    },
+    {
+      "source": "family-photos.html",
+      "line": 3,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "family-video.html"
+    },
+    {
+      "source": "family-photos.html",
+      "line": 3,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "family-photos.html",
+      "line": 3,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-cloud-config.js"
+    },
+    {
+      "source": "family-photos.html",
+      "line": 3,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-photos.js"
+    },
+    {
+      "source": "family-photos.html",
+      "line": 3,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "family-cloud.js"
+    },
+    {
+      "source": "prime/index.html",
+      "line": 6,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "prime/assets/source-UtQMVpjA.js"
+    },
+    {
+      "source": "prime/index.html",
+      "line": 7,
+      "type": "markup-link",
+      "kind": "tracked",
+      "target": "prime/assets/source-DByEVkRH.css"
+    },
+    {
+      "source": "prime/index.html",
+      "line": 11,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "prime/index.html",
+      "line": 52,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "prime/source.html",
+      "line": 6,
+      "type": "markup-script",
+      "kind": "tracked",
+      "target": "prime/src/main.ts"
+    },
+    {
+      "source": "prime/source.html",
+      "line": 10,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    },
+    {
+      "source": "prime/source.html",
+      "line": 51,
+      "type": "navigation",
+      "kind": "tracked",
+      "target": "index.html"
+    }
+  ]
+}
