@@ -54,3 +54,18 @@ test('connection status distinguishes solo, live, and reconnecting',()=>{
  assert.match(coop,/LIVE TOGETHER/);
  assert.match(cloud,/OFFLINE · RECONNECTING/);
 });
+
+test('cloud runtime differentiates network loss, relay retry and successful reconnection',async()=>{
+ const vm=require('node:vm'),listeners={},status={textContent:''},live={textContent:'',classList:{remove(){}}};
+ let subscribed,claims=0;
+ const channel={on(){return this},subscribe(fn){subscribed=fn;}};
+ const db={channel:()=>channel,rpc:async(name)=>{assert.equal(name,'block_world_open_claim');claims++;return {data:false,error:null}}};
+ const navigator={onLine:true};
+ const window={JW_FAMILY_CLOUD:{url:'https://example.invalid',publishableKey:'fixture'},BlockWorld2D:{},addEventListener:(name,fn)=>{listeners[name]=fn},BlockWorldCoop:{automaticJoin(){}}};
+ const context={window,navigator,document:{hidden:false,getElementById:id=>id==='bw-cloud-status'?status:live,addEventListener(){}},localStorage:{getItem:key=>key==='jw2d-family-role-v4'?'Daddy':null,setItem(){}},createClient:()=>db,setInterval(){},setTimeout(){},clearTimeout(){}};
+ vm.runInNewContext(cloud.replace(/^import .*;\n/m,''),context);
+ assert.equal(typeof subscribed,'function');
+ await subscribed('CHANNEL_ERROR');assert.match(status.textContent,/retrying · cloud status unconfirmed/);assert.doesNotMatch(status.textContent,/OFFLINE/);
+ navigator.onLine=false;listeners.offline();assert.match(status.textContent,/OFFLINE · RECONNECTING/);await subscribed('TIMED_OUT');assert.match(status.textContent,/cloud sync unavailable/);
+ navigator.onLine=true;await subscribed('SUBSCRIBED');assert.match(status.textContent,/Joined Jozef/);assert.equal(claims,1);
+});

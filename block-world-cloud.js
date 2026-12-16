@@ -7,6 +7,10 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
  let player=localStorage.getItem(key),owner=false,revision=0,lastSaved='',loaded=false,saving=false,relay=false,channel=null,busy=false,transferSeq=0,offlineEdits=false,offlineBase=null,lastPoll=0;
  const valid=w=>w&&['180x72','280x110'].includes(w.w+'x'+w.h)&&Array.isArray(w.world)&&w.world.length===w.h&&w.world.every(r=>Array.isArray(r)&&r.length===w.w)&&Array.isArray(w.players)&&w.players.length===2;
  const set=t=>{el.textContent=t;};
+ // A failed live relay is not proof that the cloud or internet is offline.
+ const connectionStatus=()=>navigator.onLine===false?'OFFLINE · RECONNECTING — cloud sync unavailable':'Live connection retrying · cloud status unconfirmed';
+ window.addEventListener('offline',()=>set(connectionStatus()));
+ window.addEventListener('online',()=>{set(connectionStatus());void session();});
  const localKey='jw-block-open-offline-'+player;
  const cacheLocal=()=>{try{const w=game.getWorld?.();if(valid(w))localStorage.setItem(localKey,JSON.stringify({world:w,revision,at:Date.now()}));}catch(_){}};
  const mergePending=(base,edited)=>{if(!valid(base)||!valid(edited))return 0;const live=game.getWorld?.();if(!valid(live)||live.w!==base.w||live.h!==base.h)return 0;let changed=0;for(let y=0;y<live.h;y++)for(let x=0;x<live.w;x++){if(base.world[y][x]!==edited.world[y][x]){live.world[y][x]=edited.world[y][x];changed++;}}if(changed)game.useWorld(live);return changed;};
@@ -91,7 +95,7 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
     if(relay)window.BlockWorldCoop?.automaticJoin?.();
     set(relay?'Joined '+(player==='Daddy'?'Jozef':'Daddy')+'’s world':'Shared world online · live connection retrying');
    }
-  }catch(e){set('Reconnecting: '+e.message);}
+  }catch(e){set(navigator.onLine===false?connectionStatus():'Reconnecting: '+e.message);}
   finally{busy=false;}
  }
  async function start(){
@@ -118,7 +122,7 @@ if(cfg?.url&&cfg?.publishableKey&&game&&el){
   channel.subscribe(async state=>{
    relay=state==='SUBSCRIBED';
    if(relay)await session();
-   else {set('Live connection retrying · cloud saves still available');const live=document.getElementById('coop-live');if(live){live.textContent='● SHARED WORLD · CONNECTING';live.classList.remove('online');}}
+   else {set(connectionStatus());const live=document.getElementById('coop-live');if(live){live.textContent='● SHARED WORLD · CONNECTING';live.classList.remove('online');}}
   });
  }
  const versions=async()=>{const {data,error}=await db.rpc('jw_block_world_versions',{p_world:worldId});if(error)throw error;return data||[]};
