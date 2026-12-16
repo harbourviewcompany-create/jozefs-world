@@ -9,7 +9,7 @@ const validId=x=>typeof x==='string'&&UUID.test(x);
 function unwrap(result){if(result?.error)throw Object.assign(new Error('Secure world request failed'),{code:result.error.code||'NETWORK'});return result?.data;}
 export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.randomUUID(),namespace='jw-secure-v2'}){
  if(!db||!storage)throw Error('Explicit isolated service and storage required');
- let identity=null,localRevision=null,baseWorld=null,channels=[],ready=false,saveBusy=false,relayEpoch=0;
+ let identity=null,localRevision=null,baseWorld=null,channels=[],ready=false,saveBusy=false,relayEpoch=0,authorizationLost=false;
  function get(key){const raw=storage.getItem(key);return raw?JSON.parse(raw):null;}
  function put(key,value){storage.setItem(key,JSON.stringify(value));}
  function requireIdentity(){if(!identity)throw Error('Device not enrolled');return identity;}
@@ -30,11 +30,11 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
  }
  function hasRecovery(){return !!(get(journalKey())||draft());}
  function clearMatchingDraft(world){const d=draft();if(d&&same(d.world,world))storage.removeItem(draftKey());}
- async function rpc(name,args){return unwrap(await db.rpc(name,args));}
+ async function rpc(name,args){if(authorizationLost)throw Error('Device authorization changed; reconnect explicitly');return unwrap(await db.rpc(name,args));}
  async function closeRelay(){relayEpoch++;ready=false;const old=channels;channels=[];await Promise.allSettled(old.map(c=>db.removeChannel(c)));}
  async function connect({invitation=null,captchaToken}={}){
   if(saveBusy)throw Error('Save already in progress');
-  await closeRelay();identity=null;localRevision=null;baseWorld=null;
+  await closeRelay();identity=null;localRevision=null;baseWorld=null;authorizationLost=false;
   if(invitation!==null&&!/^[a-f0-9]{64}$/.test(invitation))throw Error('Invalid invitation');
   let session=unwrap(await db.auth.getSession())?.session;
   // No anonymous user creation without an explicit invitation.
@@ -66,8 +66,14 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
  }
  async function refreshAuthorization(){
   const i=requireIdentity();let member;
-  try{member=await rpc('jw_v2_identity',{});}catch(error){await closeRelay();throw error;}
-  if(member?.family_id!==i.family||member.player!==i.player||!rev(member.relay_epoch??0)){await closeRelay();throw Error('Device authorization changed');}
+  if(authorizationLost)throw Error('Device authorization changed; reconnect explicitly');
+  try{
+   // Validate the actual authenticated principal, not just the family role.
+   const user=unwrap(await db.auth.getUser())?.user;
+   if(!validId(user?.id)||user.id!==i.uid){authorizationLost=true;throw Error('Device authorization changed');}
+   member=await rpc('jw_v2_identity',{});
+  }catch(error){if(error.code==='42501')authorizationLost=true;await closeRelay();throw error;}
+  if(member?.family_id!==i.family||member.player!==i.player||!rev(member.relay_epoch??0)){authorizationLost=true;await closeRelay();throw Error('Device authorization changed');}
   const epoch=member.relay_epoch??0;if(epoch!==i.relayEpoch){i.relayEpoch=epoch;await closeRelay();return true;}return false;
  }
  async function claim(){return (await rpc('jw_v2_claim',{p_family:requireIdentity().family}))===true;}
@@ -151,9 +157,13 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
  function recoveryReport(){requireIdentity();return {format:'JozefSecureWorldRecovery',version:1,createdAt:new Date().toISOString(),revision:localRevision,pending:clone(pending()),draft:clone(draft())};}
  function revision(){requireIdentity();return localRevision;}
  async function openRelay(onMessage){
-  const i=requireIdentity();await closeRelay();const epoch=relayEpoch,receiver=createRelayReceiver();
+  const i=requireIdentity();await refreshAuthorization();
+  const closing=closeRelay(),epoch=relayEpoch;await closing;
+  if(epoch!==relayEpoch||identity!==i||authorizationLost)throw Error('Relay superseded');
+  const receiver=createRelayReceiver();
   // Server-side policies restrict send to the member's own role topic and receive to the opposite topic.
   await db.realtime.setAuth();
+  if(epoch!==relayEpoch||identity!==i||authorizationLost)throw Error('Relay superseded');
   const other=i.player==='Daddy'?'Jozef':'Daddy';const suffix=i.relayEpoch?':e'+i.relayEpoch:'';
   const own=db.channel('jw-v2:'+i.family+':'+i.player+suffix,{config:{private:true,broadcast:{self:false,ack:true}}});
   const peer=db.channel('jw-v2:'+i.family+':'+other+suffix,{config:{private:true,broadcast:{self:false}}});
@@ -177,7 +187,7 @@ export function createSecureWorldClient({db,storage,randomUUID=()=>crypto.random
    const frames=await encodeRelay(payload);
    for(const frame of frames){if(!ready||epoch!==relayEpoch)throw Error('Private relay disconnected');const result=await own.send({type:'broadcast',event:'game',payload:frame});if(result!=='ok')throw Error('Private relay send failed');}
    return true;
-  },connected:()=>ready&&channels.includes(own),close:closeRelay};
+  },connected:()=>ready&&epoch===relayEpoch&&channels.includes(own),close:async()=>{if(epoch===relayEpoch)await closeRelay();}};
  }
  return {connect,read,refreshAuthorization,claim,release,save,pending,reconcilePending,stageDraft,draft,hasRecovery,recoverDraft,history,previewVersion,restoreVersion,recoveryReport,revision,progress,award,openRelay,closeRelay};
 }

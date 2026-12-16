@@ -89,3 +89,33 @@ test('historical restore creates a new CAS operation and refuses pending progres
 test('recovery export preserves pending and draft snapshots but contains no session credentials or invitation',async()=>{const f=fixture({failSave:true});await f.api.connect({invitation});await assert.rejects(f.api.save({tiles:1}));f.api.stageDraft({tiles:2});const report=f.api.recoveryReport();assert.equal(report.format,'JozefSecureWorldRecovery');assert.equal(report.pending.world.tiles,1);assert.equal(report.draft.world.tiles,2);assert.ok(!JSON.stringify(report).includes(invitation));assert.equal(f.api.hasRecovery(),true);});
 
 test('authorization refresh rotates private topics and detaches old relay on revocation',async()=>{const f=fixture();await f.api.connect({invitation});const old=await f.api.openRelay(()=>{});const original=f.db.rpc;let epoch=1,revoked=false;f.db.rpc=async(name,args)=>name==='jw_v2_identity'?(revoked?{error:{code:'42501'}}:{data:{family_id:family,player:'Daddy',relay_epoch:epoch}}):original(name,args);assert.equal(await f.api.refreshAuthorization(),true);assert.equal(old.connected(),false);const next=await f.api.openRelay(()=>{});assert.equal(f.channels.at(-2).topic,'jw-v2:'+family+':Daddy:e1');assert.equal(f.channels.at(-1).topic,'jw-v2:'+family+':Jozef:e1');revoked=true;await assert.rejects(f.api.refreshAuthorization());assert.equal(next.connected(),false);});
+
+test('enrolled reload retains verified role and journal without repeating enrollment',async()=>{
+ const f=fixture({hasSession:true,enrolled:true,player:'Jozef'});
+ const first=await f.api.connect();assert.equal(first.identity.player,'Jozef');
+ f.api.stageDraft({tiles:'retained'});
+ const next=createSecureWorldClient({db:f.db,storage:{getItem:k=>f.store.get(k)??null,setItem:(k,v)=>f.store.set(k,v),removeItem:k=>f.store.delete(k)},randomUUID:()=>op});
+ const resumed=await next.connect();assert.deepEqual(resumed.identity,first.identity);assert.deepEqual(next.draft().world,{tiles:'retained'});
+ assert.ok(!f.calls.some(c=>c[0]==='auth'||c[0]==='jw_v2_enroll'));
+ const relay=await next.openRelay(()=>{});assert.equal(relay.connected(),true);
+});
+test('principal replacement closes relay and preserves old journal without remote writes',async()=>{
+ const f=fixture({hasSession:true,enrolled:true});
+ await f.api.connect();const relay=await f.api.openRelay(()=>{});f.api.stageDraft({tiles:'old principal'});
+ f.db.auth.getUser=async()=>({data:{user:{id:'00000000-0000-4000-8000-000000000099'}}});
+ await assert.rejects(f.api.refreshAuthorization(),/authorization changed/);
+ assert.equal(relay.connected(),false);
+ await assert.rejects(f.api.claim(),/authorization changed/);
+ await assert.rejects(f.api.openRelay(()=>{}),/authorization changed/);
+ assert.deepEqual(f.api.recoveryReport().draft.world,{tiles:'old principal'});
+ assert.ok(!f.calls.some(c=>c[0]==='jw_v2_save'||c[0]==='jw_v2_claim'));
+});
+test('retired relay cannot close successor or deliver late packets',async()=>{
+ const f=fixture({hasSession:true,enrolled:true});await f.api.connect();
+ const oldMessages=[],nextMessages=[],old=await f.api.openRelay(m=>oldMessages.push(m)),oldPeer=f.channels.at(-1);
+ const next=await f.api.openRelay(m=>nextMessages.push(m));await old.close();
+ assert.equal(old.connected(),false);assert.equal(next.connected(),true);
+ oldPeer.handler({payload:{t:'input'}});f.channels.at(-1).handler({payload:{t:'input'}});
+ await Promise.resolve();await Promise.resolve();
+ assert.deepEqual(oldMessages,[]);assert.deepEqual(nextMessages,[{t:'input'}]);
+});

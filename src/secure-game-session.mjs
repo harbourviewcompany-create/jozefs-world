@@ -50,10 +50,11 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   if(busy||!stopped)throw Error('Session already started');
   stopped=false;busy=true;
   try{
+   // Freeze local authority before any asynchronous authentication request.
+   installRelay(null);coop.automaticJoin();status('connecting');
    const state=await client.connect(options);identity=state.identity;
    setPlayer(identity.player);game.role(identity.player==='Jozef'?1:0);
    // Guest mode prevents local authoritative writes until the lease is obtained.
-   coop.automaticJoin();status('connecting');
    await attach();await acquire();return {mode,identity};
   }catch(error){freeze('Connection failed; existing progress retained');if(!identity){stopped=true;await client.closeRelay();}throw error;}
   finally{busy=false;}
