@@ -1,0 +1,240 @@
+{
+  "baseline": "22423755d384abf49a881b1ef0057926b0615a34",
+  "groups": [
+    {
+      "id": "play",
+      "title": "Play",
+      "intro": "Pick a game.",
+      "routes": [
+        [
+          "football",
+          "Football",
+          "Full pitch match",
+          "index.html#arena"
+        ],
+        [
+          "versus",
+          "Versus",
+          "Challenge Daddy or Jozef",
+          "index.html#versus"
+        ],
+        [
+          "arcade",
+          "Sports arcade",
+          "Hockey, baseball and more",
+          "index.html#sports-arcade"
+        ],
+        [
+          "prime",
+          "Prime Arena",
+          "Multi-sport games",
+          "prime/index.html"
+        ],
+        [
+          "street",
+          "Street // 11",
+          "Street skills",
+          "prime/index.html?mode=street"
+        ],
+        [
+          "skills",
+          "Football skills",
+          "Mini-games",
+          "index.html#games"
+        ],
+        [
+          "stadium",
+          "Stadium",
+          "Four sports",
+          "jozefworld-sports.html"
+        ]
+      ]
+    },
+    {
+      "id": "world",
+      "title": "Our World",
+      "intro": "Build a place of your own.",
+      "routes": [
+        [
+          "block",
+          "Block World",
+          "Build and explore",
+          "block-world.html"
+        ],
+        [
+          "frontier",
+          "Frontier",
+          "Build a civilization",
+          "jozefworld-frontier.html"
+        ],
+        [
+          "frontier3",
+          "Frontier 3D",
+          "Explore your local civilization",
+          "jozefworld-frontier-3d.html"
+        ],
+        [
+          "kingdom",
+          "Living Kingdom",
+          "Grow a kingdom",
+          "jozefworld-kingdom.html"
+        ],
+        [
+          "block3",
+          "Block World 3D",
+          "A separate 3D world",
+          "block-world-3d.html"
+        ],
+        [
+          "quest",
+          "Block Quest",
+          "Block adventure",
+          "block-quest.html"
+        ],
+        [
+          "adventure",
+          "Adventure",
+          "Solo and Together story",
+          "index.html#adventure"
+        ]
+      ]
+    },
+    {
+      "id": "club",
+      "title": "My Club",
+      "intro": "Your football story.",
+      "routes": [
+        [
+          "club",
+          "Clubhouse",
+          "Kits, squad and trophies",
+          "index.html#club"
+        ],
+        [
+          "career",
+          "Career",
+          "Build your seasons",
+          "index.html#career"
+        ],
+        [
+          "tour",
+          "World Tour",
+          "Travel and compete",
+          "index.html#tour"
+        ],
+        [
+          "playbook",
+          "Missions",
+          "Coach playbook",
+          "index.html#playbook"
+        ],
+        [
+          "chronicle",
+          "Chronicle",
+          "Your club history",
+          "index.html#chronicle"
+        ],
+        [
+          "album",
+          "Sticker album",
+          "Your collection",
+          "index.html#album"
+        ],
+        [
+          "learn",
+          "Learn",
+          "Football knowledge",
+          "index.html#learn"
+        ],
+        [
+          "watch",
+          "Highlights",
+          "Watch sports",
+          "index.html#watch"
+        ],
+        [
+          "live",
+          "Live sports",
+          "Sports scores",
+          "index.html#sports"
+        ],
+        [
+          "news",
+          "Football scores",
+          "Scoreboard",
+          "index.html#news"
+        ],
+        [
+          "locker",
+          "Locker room",
+          "Matchday extras",
+          "index.html#fun"
+        ]
+      ]
+    },
+    {
+      "id": "family",
+      "title": "Family",
+      "intro": "Time together.",
+      "routes": [
+        [
+          "call",
+          "Video call",
+          "Talk to Daddy or Jozef",
+          "family-video.html"
+        ],
+        [
+          "photos",
+          "Photos",
+          "Family memories",
+          "family-photos.html"
+        ],
+        [
+          "notes",
+          "Club notes",
+          "Shared board",
+          "index.html#notes"
+        ],
+        [
+          "familyhub",
+          "Family setup",
+          "Pair devices and manage family options",
+          "family-hub.html"
+        ],
+        [
+          "legacy",
+          "Classic HQ",
+          "Older games and settings",
+          "index.html#home"
+        ]
+      ]
+    }
+  ],
+  "omissions": [
+    {
+      "id": "home-valley",
+      "reason": "Uncertified isolated prototype; no launch route."
+    },
+    {
+      "id": "neon",
+      "reason": "Generated Prime route not present in pinned tracked public tree; legacy access retained pending build verification."
+    },
+    {
+      "id": "training",
+      "reason": "Old menu points to missing top-level section; preserve classic HQ access."
+    },
+    {
+      "id": "matchday",
+      "reason": "Old menu points to missing top-level section; preserve classic HQ access."
+    },
+    {
+      "id": "together",
+      "reason": "Requires JozefTogether.start; use existing Adventure section rather than fabricated hash."
+    },
+    {
+      "id": "globe",
+      "reason": "Legacy HQ and separate globe retained; no duplicate default navigation."
+    }
+  ],
+  "notes": "Routes checked against tracked public tree and section markup, not actual browser gameplay. No production changes."
+}
