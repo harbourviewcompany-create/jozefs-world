@@ -1,0 +1,34 @@
+name: HQ21 launcher candidate
+on:
+  push:
+    branches: [main, release/hq21-secure-world-20261216]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/hq21-contract.test.cjs tests/hq21-stage.test.cjs
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/hq21-browser.cjs
+      - run: node tests/hq21-staged-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hq21-review
+          path: .hq21-evidence/
+          include-hidden-files: true
