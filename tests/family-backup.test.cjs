@@ -77,3 +77,34 @@ test('older game records on a new device survive partial family backup restores'
 test('legacy backup format remains delegated to existing Clubhouse importer',()=>{
  assert.throws(()=>kit.validate({format:'jozefs-world-local-backup',version:1,data:{}}),/Unrecognized/);
 });
+const currentGrid=()=>({version:4,world:Array.from({length:110},()=>Array(280).fill(60)),players:[{x:400,y:800,inventory:{51:1,59:2}},{x:440,y:800,inventory:{7:8}}],constructionProject:{id:'cabin'},settlement:{economy:{stock:{4:8}}},craftOperations:[]});
+test('current v4 280x110 local world and IndexedDB mirror round-trip without dropping fields',async()=>{
+ const world=currentGrid(),raw=JSON.stringify(world),mirror={...currentGrid(),seed:99,extra:{questStage:2}};
+ const source=storage({'jozefs-world-block-v4':raw,'jw-shared-v2-local':raw,'jozefs-world-family-pair-v1':'PRIVATE'});
+ const pack=kit.create(source,mirror);
+ assert.equal(pack.data['jozefs-world-block-v4'],raw);
+ assert.equal(Object.hasOwn(pack.data,'jw-shared-v2-local'),false);
+ assert.equal(Object.hasOwn(pack.data,'jozefs-world-family-pair-v1'),false);
+ const target=storage({'jozefs-world-block-v3':JSON.stringify(grid())});
+ let restoredMirror=null;
+ const result=await kit.restore(JSON.stringify(pack),target,{read:async()=>null,write:async value=>{restoredMirror=value;}});
+ assert.equal(target.getItem('jozefs-world-block-v4'),raw);
+ assert.deepEqual(restoredMirror,mirror);
+ assert.equal(result.worlds,2);
+ assert.equal(target.getItem('jozefs-world-block-v3'),JSON.stringify(grid()));
+});
+test('v4 export and restore reject malformed current grids before writing anything',async()=>{
+ const good=JSON.stringify(currentGrid()),target=storage({'jozefs-world-block-v4':good});
+ const pack=kit.create(target);
+ for(const invalid of [grid(4),{...currentGrid(),version:3},{...currentGrid(),world:currentGrid().world.slice(1)}]){
+   const raw=JSON.stringify(invalid);
+   assert.throws(()=>kit.create(storage({'jozefs-world-block-v4':raw})),/Invalid current 2D world/);
+   await assert.rejects(kit.restore({...pack,data:{'jozefs-world-block-v4':raw}},target),/Invalid current 2D world/);
+ }
+ for(const tile of [-1,63,1.5,'2']){
+   const invalid=currentGrid();invalid.world[0][0]=tile;
+   assert.throws(()=>kit.create(storage({}),invalid),/Invalid 2D recovery snapshot/);
+   await assert.rejects(kit.restore({...pack,indexedDb2D:invalid},target,{read:async()=>{throw Error('must not read DB');},write:async()=>{throw Error('must not write DB');}}),/Invalid 2D recovery snapshot/);
+ }
+ assert.equal(target.getItem('jozefs-world-block-v4'),good);
+});

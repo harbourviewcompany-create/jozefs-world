@@ -19,7 +19,7 @@
   'jozefs-world-jersey-v1','jozefs-world-bingo-v1','jozefs-world-missions-v1',
   'jozefs-world-squad-v1','jozefs-world-arena-v1','jozefs-world-prime-football-v1',
   'jozefs-world-wacky-v1','jozefs-world-club-design-v1','jozefs-world-ghost-v1',
-  'jozefs-world-block-v3','jozef-block-adventure-v4','jozef-block-realms-v1',
+  'jozefs-world-block-v3','jozefs-world-block-v4','jozef-block-adventure-v4','jozef-block-realms-v1',
   'jozefs-block-3d-v1','jozefs-block-3d-dimensions-v1',
   'jozefs-world-season','jozefs-world-season-match-ids','jozefs-world-versus-result'
  ]);
@@ -36,10 +36,15 @@
    return entries.length<=300&&entries.every(([key,val])=>
     key.length<=180&&!['__proto__','prototype','constructor'].includes(key)&&validData(val,depth+1));
  };
- const validGrid=(value,version)=>{
-   if(!plain(value)||value.version!==version||!Array.isArray(value.world)||value.world.length!==72)return false;
-   return value.world.every(row=>Array.isArray(row)&&row.length===180&&
-     row.every(n=>Number.isInteger(n)&&n>=0&&n<=31));
+ // The current engine uses 280x110 and IDs 0..62. Historical v3 and
+ // earlier v4 IndexedDB exports used 180x72 and IDs 0..31.
+ const validGrid=(value,version,allowHistoricalMirror=false)=>{
+   if(!plain(value)||value.version!==version||!Array.isArray(value.world))return false;
+   const fits=(w,h,max)=>value.world.length===h&&value.world.every(row=>
+     Array.isArray(row)&&row.length===w&&row.every(n=>Number.isInteger(n)&&n>=0&&n<=max));
+   if(version===3)return fits(180,72,31);
+   if(version===4)return fits(280,110,62)||(allowHistoricalMirror&&fits(180,72,31));
+   return false;
  };
  const validEdits=edits=>Array.isArray(edits)&&edits.length<=14000&&edits.every(row=>
     Array.isArray(row)&&row.length===2&&typeof row[0]==='string'&&
@@ -64,6 +69,7 @@
    let value;try{value=JSON.parse(raw);}catch(_){throw Error('Damaged saved activity: '+key);}
    if(!validData(value))throw Error('Untrusted or oversize data for '+key);
    if(key==='jozefs-world-block-v3'&&!validGrid(value,3))throw Error('Invalid 2D world');
+   if(key==='jozefs-world-block-v4'&&!validGrid(value,4))throw Error('Invalid current 2D world');
    if(key==='jozefs-block-3d-v1'&&!valid3D(value))throw Error('Invalid 3D world');
    if(key==='jozefs-block-3d-dimensions-v1'&&!validRealms(value))throw Error('Invalid 3D realms');
    if(key==='jozefs-world-player-v1'&&value?.xp!==undefined&&
@@ -80,7 +86,7 @@
    }
    const backup={format:FORMAT,version:VERSION,createdAt:new Date().toISOString(),data};
    if(snapshot!==undefined&&snapshot!==null){
-     if(!validGrid(snapshot,4)||!validData(snapshot))throw Error('Invalid 2D recovery snapshot');
+     if(!validGrid(snapshot,4,true)||!validData(snapshot))throw Error('Invalid 2D recovery snapshot');
      backup.indexedDb2D=snapshot;
    }
    const packed=JSON.stringify(backup);
@@ -99,7 +105,7 @@
      validateRecord(key,value);
    }
    if(backup.indexedDb2D!==undefined&&
-      (!validGrid(backup.indexedDb2D,4)||!validData(backup.indexedDb2D)))throw Error('Invalid 2D recovery snapshot');
+      (!validGrid(backup.indexedDb2D,4,true)||!validData(backup.indexedDb2D)))throw Error('Invalid 2D recovery snapshot');
    if(JSON.stringify(backup).length>MAX_BYTES)throw Error('Backup exceeds the maximum size');
    return backup;
  }
