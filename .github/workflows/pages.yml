@@ -133,6 +133,13 @@ jobs:
           test ! -e _site/render.yaml
           if find _site -type f \( -name '*.sql' -o -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then echo 'Non-runtime database or environment file in release artifact'; exit 1; fi
           git rev-parse HEAD > _site/release-sha.txt
+          node scripts/verify-published-release.cjs manifest _site "$(git rev-parse HEAD)"
+      - name: Retain independent release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: certified-release-manifest
+          path: _site/release-manifest.json
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha
         with:
@@ -164,7 +171,21 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/certify-release.cjs
+      - name: Require GitHub Actions publishing source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/verify-published-release.cjs pages-mode
+      - name: Download trusted artifact manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: certified-release-manifest
+          path: "${{ runner.temp }}/certified-release-manifest"
       - uses: actions/configure-pages@v5
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify actual deployed HQ and secure runtime bytes
+        env:
+          LIVE_BASE: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          node scripts/verify-published-release.cjs verify "$RUNNER_TEMP/certified-release-manifest/release-manifest.json" "$GITHUB_SHA" "${LIVE_BASE%/}/"
