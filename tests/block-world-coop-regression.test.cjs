@@ -65,7 +65,7 @@ function secureHarness(){
 }
 const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 test('secure host coalesces overlapping full snapshot transfers without invalidating acknowledgements',async()=>{
- const f=secureHarness();f.api.automaticHost();f.api.relayOnline();
+ const f=secureHarness();f.api.automaticHost();f.api.relayOnline({refresh:false});
  const first=f.sent.find(m=>m.t==='world');
  assert.ok(first);
  f.advance();f.api.relayMessage({t:'resync'});f.api.relayMessage({t:'resync'});
@@ -90,4 +90,34 @@ test('failed secure snapshot can be retried and old generation cannot clear newe
  assert.equal(f.api.handshakeDiagnostics().transferInFlight,true);
  next(true);await settle();
  assert.equal(f.api.handshakeDiagnostics().transferInFlight,false);
+});
+
+test('explicit authoritative refresh during transfer delivers newest snapshot without acknowledging stale world',async()=>{
+ const f=secureHarness();let revision=1;f.game.getWorld=()=>({realmIndex:0,revision});
+ f.api.automaticHost();const first=f.sent.find(m=>m.t==='world');
+ revision=2;f.api.relayOnline();
+ revision=3;f.api.relayOnline();
+ assert.equal(f.api.handshakeDiagnostics().refreshPending,true);
+ assert.equal(f.sent.filter(m=>m.t==='world').length,1);
+ f.api.relayMessage({t:'ready',stamp:first.stamp});
+ assert.equal(f.game.connected(),false);
+ f.pending.shift()(true);await settle();
+ const worlds=f.sent.filter(m=>m.t==='world');
+ assert.equal(worlds.length,2);
+ assert.equal(worlds[1].w.revision,3);
+ assert.equal(f.api.handshakeDiagnostics().refreshPending,false);
+ f.api.relayMessage({t:'ready',stamp:first.stamp});
+ assert.equal(f.game.connected(),false);
+ f.api.relayMessage({t:'ready',stamp:worlds[1].stamp});
+ assert.equal(f.game.connected(),true);
+ f.pending.shift()(true);await settle();
+});
+test('queued authoritative refresh cannot cross host generation',async()=>{
+ const f=secureHarness();f.api.automaticHost();f.api.relayOnline();const first=f.pending.shift();
+ f.api.automaticJoin();f.api.automaticHost();const second=f.pending.shift();
+ assert.equal(f.api.handshakeDiagnostics().refreshPending,false);
+ first(true);await settle();
+ assert.equal(f.sent.filter(m=>m.t==='world').length,2);
+ assert.equal(f.api.handshakeDiagnostics().transferInFlight,true);
+ second(true);await settle();
 });

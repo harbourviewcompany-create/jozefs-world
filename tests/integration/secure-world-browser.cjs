@@ -157,7 +157,10 @@ const server=http.createServer((req,res)=>{
     if(!g.useWorld(w))throw Error('Synthetic camp fixture failed');
     BlockWorldCoop.relayOnline();
    });
-   await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getConstruction()?.complete,null,{timeout:20000});
+   try{await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getConstruction()?.complete,null,{timeout:20000});}catch(error){
+    const peers=await Promise.allSettled([daddy.page,jozef.page].map(page=>page.evaluate(()=>({handshake:BlockWorldCoop.handshakeDiagnostics(),constructionComplete:BlockWorld2D.getConstruction()?.complete??false,session:window.__secureTest?.session?.status?.()??null}))));
+    console.error('Synthetic camp refresh failure:',JSON.stringify(peers.map(p=>p.status==='fulfilled'?p.value:{unavailable:true})));throw error;
+   }
    await jozef.page.evaluate(()=>BlockWorld2D.requestConstruction('found'));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.workshop,null,{timeout:20000});
    await daddy.page.evaluate(()=>{for(const [id,n] of [[7,4],[59,3]])if(!BlockWorld2D.depotTransfer(0,id,'deposit',n))throw Error('Camp funding failed');});

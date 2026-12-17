@@ -37,8 +37,8 @@ let inputAt=0,stateAt=0,snapshotAt=0,lastRealm=-1,editCount=0;
 let lastActionAt=0,lastGiveAt=0,lastRegroupAt=[-15000,-15000],lastResync=0;
 // Secure relay delivery is asynchronous; the guest must see the host's acknowledgement.
 let hostStamp=0,guestStamp=0,handshakeAt=0,handshakeResyncAt=0;
-let worldTransfer=null,worldTransferGeneration=0,lastWorldTransfer=null;
-const handshakeCounts={started:0,coalesced:0,completed:0,failed:0,acknowledged:0,staleAck:0};
+let worldTransfer=null,worldTransferGeneration=0,lastWorldTransfer=null,worldRefreshQueued=false;
+const handshakeCounts={started:0,coalesced:0,completed:0,failed:0,acknowledged:0,staleAck:0,refreshQueued:0};
 const campKinds=['recruit','saw','sticks','cancel','upgrade','charcoal','auto-on','auto-off','recruit-gardener','garden-on','garden-off','recruit-logger','logger-on','logger-off'];
 let campSequence=0,campReceiveStamp=0;const campReceipts=new Map();
 
@@ -104,8 +104,12 @@ function validPlayer(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Ma
 function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&WORLD_SIZES.has(s.w+'x'+s.h)&&s.w*s.h<=MAX_WORLD_CELLS&&Array.isArray(s.world)&&s.world.length===s.h&&s.world.every(row=>Array.isArray(row)&&row.length===s.w&&row.every(id=>Number.isInteger(id)&&id>=0&&id<=MAX_TILE))&&Array.isArray(s.surface)&&s.surface.length===s.w&&s.surface.every(y=>Number.isInteger(y)&&y>=0&&y<s.h)&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 function validState(s){return s&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 
-function fullWorld(){
- if(secureOnly&&worldTransfer){handshakeCounts.coalesced++;return;}
+function fullWorld({refresh=false}={}){
+ if(secureOnly&&worldTransfer){
+  if(refresh){if(!worldRefreshQueued)handshakeCounts.refreshQueued++;worldRefreshQueued=true;ready=false;}
+  else handshakeCounts.coalesced++;
+  return;
+ }
  try{
   const w=g.getWorld();
   const stamp=secureOnly?(hostStamp=Math.max(Date.now(),hostStamp+1)):Date.now();
@@ -113,6 +117,7 @@ function fullWorld(){
   if(!secureOnly){send({t:'world',w,stamp});return;}
   // Keep the acknowledgement stamp stable throughout an asynchronous chunk transfer.
   // Subsequent resync requests may retry after this transfer settles.
+  ready=false;
   const generation=worldTransferGeneration,transfer={stamp};
   worldTransfer=transfer;handshakeCounts.started++;
   Promise.resolve(send({t:'world',w,stamp})).then(ok=>{
@@ -122,7 +127,11 @@ function fullWorld(){
   },()=>{
    if(generation!==worldTransferGeneration)return;
    lastWorldTransfer='failed';handshakeCounts.failed++;
-  }).finally(()=>{if(worldTransfer===transfer)worldTransfer=null;});
+  }).finally(()=>{
+   if(worldTransfer!==transfer||generation!==worldTransferGeneration)return;
+   worldTransfer=null;
+   if(worldRefreshQueued){worldRefreshQueued=false;if(role==='host'&&connected())fullWorld({refresh:true});}
+  });
  }catch(_){if(secureOnly){worldTransfer=null;lastWorldTransfer='failed';handshakeCounts.failed++;}}
 }
 
@@ -157,7 +166,7 @@ function onMsg(m){
   return;
  }
  if(m.t==='ready'&&role==='host'){
-  if(secureOnly&&(!hostStamp||m.stamp!==hostStamp)){handshakeCounts.staleAck++;return;}
+  if(secureOnly&&(!hostStamp||m.stamp!==hostStamp||worldRefreshQueued)){handshakeCounts.staleAck++;return;}
   if(secureOnly)handshakeCounts.acknowledged++;
   ready=true;g.role(myIndex());status(otherName()+' joined your world!');
   if(secureOnly)send({t:'ready-ack',stamp:hostStamp});
@@ -275,7 +284,7 @@ function leave(opts={}){
  const wasGuest=role==='guest';
  destroyPeer();
  ready=false;role='solo';retryCount=0;lastRealm=-1;guestStamp=0;handshakeAt=0;handshakeResyncAt=0;
- worldTransferGeneration++;worldTransfer=null;lastWorldTransfer=null;
+ worldTransferGeneration++;worldTransfer=null;lastWorldTransfer=null;worldRefreshQueued=false;
  g.remoteInput={left:false,right:false,jump:false};
  if($('coop-share'))$('coop-share').disabled=true;
  if($('coop-disconnect'))$('coop-disconnect').disabled=true;
@@ -472,15 +481,15 @@ function relayMessage(m){
  if(!secureOnly&&m?.t==='world'&&role==='guest')ready=false;
  onMsg(m);
 }
-function relayOnline(){
+function relayOnline({refresh=true}={}){
  if(!window.BlockWorldRelay?.connected?.()||conn?.open)return;
- if(role==='host'){ready=false;g.role(myIndex());fullWorld();status('Shared world ready · playing as '+playerName());}
+ if(role==='host'){if(!secureOnly||refresh||!worldTransfer)ready=false;g.role(myIndex());fullWorld({refresh});status('Shared world ready · playing as '+playerName());}
  if(role==='guest'){ready=false;guestStamp=0;handshakeAt=handshakeResyncAt=performance.now();send({t:'resync'});status('Joining '+otherName()+' through family relay…');}
 }
 function automaticHost(){
  if(role==='host')return;
  leave({skipReload:true,reason:'Shared world ready'});
- role='host';ready=false;g.role(myIndex());hide();relayOnline();
+ role='host';ready=false;g.role(myIndex());hide();relayOnline({refresh:false});
 }
 function automaticJoin(){
  if(role==='guest')return;
@@ -489,7 +498,7 @@ function automaticJoin(){
 }
 window.BlockWorldCoop=Object.freeze({
  role:()=>role,connected,host:startHost,join:()=>join(false),
- handshakeDiagnostics:()=>({role,ready,transport:connected(),hostStamp,guestStamp,transferInFlight:!!worldTransfer,lastWorldTransfer,...handshakeCounts}),
+ handshakeDiagnostics:()=>({role,ready,transport:connected(),hostStamp,guestStamp,transferInFlight:!!worldTransfer,refreshPending:worldRefreshQueued,lastWorldTransfer,...handshakeCounts}),
  disconnect:()=>leave({reason:'Stopped'}),requestMode:mode=>{if(['creative','survival'].includes(mode))send({t:'mode-request',mode});},code:()=>hostId||invitedHost,relayMessage,relayOnline,automaticHost,automaticJoin
 });
 // Resume only an explicitly joined guest tab, never authorize access by this marker.
