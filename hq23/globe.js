@@ -230,7 +230,7 @@ function glRenderer(canvas,onTexture){
   const rotation=[yaw,pitch];
   drawMesh(globe,rgb('#112935'),1,0,rotation,scale,time);
   for(let i=0;i<panels.length;i++)drawMesh(panels[i],colors[i],0,i===selected?1:0,rotation,scale,time,{...DESTINATIONS[FACES[i].route],normal:FACES[i].normal});
-  if(reliefEnabled)relief.draw(yaw,pitch,scale);
+  if(reliefEnabled)relief.draw(yaw,pitch,scale,selected);
   else relief.resetFrame();
   return true;
  };

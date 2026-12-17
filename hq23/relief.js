@@ -90,13 +90,31 @@ function scene(kind,seed=1){
  }
  return triangles;
 }
-function mesh(face,index){
+// Match the exact triangulated inner surface used by plateGeometry(), instead
+// of assuming the inset is a perfect sphere. Share the face coordinate frame.
+function surfaceFrame(face){
  const n=face.normal,pole=Math.abs(n[1])>.93?[1,0,0]:[0,1,0],u=norm(cross(pole,n)),v=norm(cross(n,u));
- // Stay strictly inside the inset face. Low relief follows the curved panel.
- const radius=Math.min(...face.vertices.map(p=>Math.hypot(dot(p,u),dot(p,v))))*.72;
+ const corners=face.vertices.map(c=>norm(c.map((x,i)=>x*.805+n[i]*.195)).map(x=>x*1.081));
+ const projected=corners.map(c=>[dot(c,u),dot(c,v),dot(c,n)]);
+ const radius=Math.min(...face.vertices.map(c=>Math.hypot(dot(c,u),dot(c,v))))*.72;
+ function depth(x,y){
+  for(let i=0;i<projected.length;i++){
+   const [ax,ay,az]=projected[i],[bx,by,bz]=projected[(i+1)%projected.length],det=ax*by-ay*bx;
+   if(Math.abs(det)<1e-10)continue;
+   const a=(x*by-y*bx)/det,b=(ax*y-ay*x)/det;
+   if(a>=-1e-6&&b>=-1e-6&&a+b<=1+1e-6)return (1-a-b)*1.088+a*az+b*bz;
+  }
+  throw Error('Relief coordinate outside inset face');
+ }
+ return {n,u,v,radius,depth};
+}
+function mesh(face,index){
+ const {n,u,v,radius,depth}=surfaceFrame(face);
  const map=([x,y,z])=>{
-  const a=x*radius,b=y*radius,depth=Math.sqrt(1.0865**2-a*a-b*b)+z*radius*.70+.004;
-  return n.map((q,i)=>q*depth+u[i]*a+v[i]*b);
+  const a=x*radius,b=y*radius;
+  // Embed the base slightly below the panel; only real raised geometry protrudes.
+  const h=depth(a,b)+z*radius*.70-.0018;
+  return n.map((q,i)=>q*h+u[i]*a+v[i]*b);
  };
  const verts=[];
  for(const t of scene(face.art,index)){
@@ -106,27 +124,27 @@ function mesh(face,index){
  return new Float32Array(verts);
 }
 function createRenderer(gl,faces){
- const vs='attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform vec2 rot;uniform float scale;varying mediump vec3 N;varying lowp vec3 C;void main(){float cy=cos(rot.x),sy=sin(rot.x),cx=cos(rot.y),sx=sin(rot.y);vec3 a=vec3(p.x*cy+p.z*sy,p.y,p.z*cy-p.x*sy);vec3 b=vec3(a.x,a.y*cx-a.z*sx,a.y*sx+a.z*cx);vec3 nn=vec3(n.x*cy+n.z*sy,n.y,n.z*cy-n.x*sy);N=normalize(vec3(nn.x,nn.y*cx-nn.z*sx,nn.y*sx+nn.z*cx));C=c;gl_Position=vec4(b.xy*scale,-b.z*.24,1.);}';
+ const vs='attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform vec2 rot;uniform float scale;uniform float lift;varying mediump vec3 N;varying lowp vec3 C;void main(){float cy=cos(rot.x),sy=sin(rot.x),cx=cos(rot.y),sx=sin(rot.y);vec3 q=p*(1.+lift*.018);vec3 a=vec3(q.x*cy+q.z*sy,q.y,q.z*cy-q.x*sy);vec3 b=vec3(a.x,a.y*cx-a.z*sx,a.y*sx+a.z*cx);vec3 nn=vec3(n.x*cy+n.z*sy,n.y,n.z*cy-n.x*sy);N=normalize(vec3(nn.x,nn.y*cx-nn.z*sx,nn.y*sx+nn.z*cx));C=c;gl_Position=vec4(b.xy*scale,-b.z*.24,1.);}';
  const fs='precision mediump float;varying mediump vec3 N;varying lowp vec3 C;void main(){vec3 n=normalize(N);float sun=max(dot(n,normalize(vec3(-.58,.76,1.08))),0.);float fill=max(dot(n,normalize(vec3(.79,-.32,.62))),0.);vec3 lit=C*(.47+.57*sun+.15*fill);gl_FragColor=vec4(lit,1.);}';
  function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error('Relief shader: '+message);}return s;}
  const prog=gl.createProgram(),sv=shader(gl.VERTEX_SHADER,vs),sf=shader(gl.FRAGMENT_SHADER,fs);gl.attachShader(prog,sv);gl.attachShader(prog,sf);gl.linkProgram(prog);gl.deleteShader(sv);gl.deleteShader(sf);
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){const message=gl.getProgramInfoLog(prog);gl.deleteProgram(prog);throw Error('Relief link: '+message);}
- const attrs=['p','n','c'].map(a=>gl.getAttribLocation(prog,a)),rotation=gl.getUniformLocation(prog,'rot'),size=gl.getUniformLocation(prog,'scale');
- const geometries=faces.map((f,i)=>{const data=mesh(f,i),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return{buffer,count:data.length/9,normal:f.normal};});
+ const attrs=['p','n','c'].map(a=>gl.getAttribLocation(prog,a)),rotation=gl.getUniformLocation(prog,'rot'),size=gl.getUniformLocation(prog,'scale'),lift=gl.getUniformLocation(prog,'lift');
+ const geometries=faces.map((f,i)=>{const data=mesh(f,i),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return{buffer,count:data.length/9,normal:f.normal,index:i};});
  let frame={drawnFaces:0,vertices:0},disposed=false;
- function draw(yaw,pitch,scale){
+ function draw(yaw,pitch,scale,selectedFace){
   if(disposed||gl.isContextLost())return;
   frame={drawnFaces:0,vertices:0};gl.useProgram(prog);gl.uniform2fv(rotation,[yaw,pitch]);gl.uniform1f(size,scale);
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch);
   for(const geo of geometries){
    const [x,y,z]=geo.normal,front=y*sx+(z*cy-x*sy)*cx;
    if(front<.12||!geo.count)continue;
-   gl.bindBuffer(gl.ARRAY_BUFFER,geo.buffer);
+   gl.uniform1f(lift,geo.index===selectedFace?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,geo.buffer);
    attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,36,i*12);});
    gl.drawArrays(gl.TRIANGLES,0,geo.count);frame.drawnFaces++;frame.vertices+=geo.count;
   }
  }
  return {draw,resetFrame:()=>{frame={drawnFaces:0,vertices:0};},status:()=>({...frame,totalVertices:geometries.reduce((a,g)=>a+g.count,0)}),dispose:()=>{if(disposed)return;disposed=true;geometries.forEach(g=>gl.deleteBuffer(g.buffer));gl.deleteProgram(prog);}};
 }
-return Object.freeze({scene,mesh,createRenderer});
+return Object.freeze({scene,mesh,surfaceFrame,createRenderer});
 });
