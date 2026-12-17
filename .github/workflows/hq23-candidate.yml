@@ -26,6 +26,14 @@ jobs:
       - run: npm install --no-save playwright@1.56.1
       - run: npx playwright install --with-deps chromium webkit
       - run: node tests/hq23-browser.cjs
+      - name: Compare actual screenshots against approved reference derivative
+        if: always()
+        run: |
+          python -m pip install Pillow==11.3.0
+          for engine in chromium webkit; do
+            test -f ".hq23-evidence/$engine-390x520.png"
+            python scripts/compare-hq23-reference.py docs/hq23/approved-reference-390x520.webp ".hq23-evidence/$engine-390x520.png" --out ".hq23-evidence/visual-$engine"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

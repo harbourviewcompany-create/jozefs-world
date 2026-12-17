@@ -1,0 +1,105 @@
+{
+  "reference_sha256": "cf3c48df1dc971e4b03b9f9548df47fb6f6df5d7f565f3692a018c82cccdd93a",
+  "reference_dimensions": [
+    1086,
+    1448
+  ],
+  "crop_boxes_in_1056x1408_coordinates": {
+    "town": [
+      660,
+      560,
+      1016,
+      678
+    ],
+    "block": [
+      43,
+      807,
+      346,
+      926
+    ],
+    "stadium": [
+      390,
+      807,
+      685,
+      922
+    ],
+    "mountain": [
+      818,
+      155,
+      1055,
+      536
+    ],
+    "castle": [
+      442,
+      218,
+      623,
+      358
+    ],
+    "cave": [
+      733,
+      1023,
+      1012,
+      1137
+    ],
+    "arena": [
+      661,
+      246,
+      775,
+      368
+    ],
+    "club": [
+      432,
+      436,
+      609,
+      522
+    ]
+  },
+  "assets": [
+    {
+      "path": "hq23/art/town.webp",
+      "size": 19776,
+      "sha256": "a3563d764be261b7b1c5dda76dfdc26a65d749d698bf6db678760b5fb529a3de"
+    },
+    {
+      "path": "hq23/art/block.webp",
+      "size": 16278,
+      "sha256": "e70485154519a92792facf367f4840444937062699e0a80a80d94d2bfa779544"
+    },
+    {
+      "path": "hq23/art/stadium.webp",
+      "size": 15054,
+      "sha256": "c957d6b6a214e3844e84adb448265582de0464941f237d16a554fa6ba8a45773"
+    },
+    {
+      "path": "hq23/art/mountain.webp",
+      "size": 14694,
+      "sha256": "e4c56b307ba9f478e5744d9820ca72a51cc33d2641126647896230b0c82d62c1"
+    },
+    {
+      "path": "hq23/art/castle.webp",
+      "size": 17120,
+      "sha256": "300b5cf6832f0ff64c3497c05841dba30520933f3acf1787658a8a691bfbb336"
+    },
+    {
+      "path": "hq23/art/cave.webp",
+      "size": 15300,
+      "sha256": "7dba76b1f9b728268f44313c466613f58e8317639f40b4cfeea2ecdd66f2f1cc"
+    },
+    {
+      "path": "hq23/art/arena.webp",
+      "size": 8352,
+      "sha256": "e901166c978fa3eb96ff192eebc4ad68309e944164eabd9b0319f708b554be30"
+    },
+    {
+      "path": "hq23/art/club.webp",
+      "size": 8260,
+      "sha256": "01da7c41819e28a3acf29147c4d9b015e4b0936e9d9bbd74fc6eabd66b34e876"
+    },
+    {
+      "path": "docs/hq23/approved-reference-390x520.webp",
+      "size": 72840,
+      "sha256": "7dd2d4d87bef047d111280d85bb7ea610c8ce9b7f6927cb3b548f83e59097587"
+    }
+  ],
+  "limitation": "Scene crops are concept artwork, not rendered game screenshots or real miniature meshes; the comparison reference is a 390x520 WebP derivative of the original PNG."
+}
