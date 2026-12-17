@@ -12,6 +12,24 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const add=(a,b,s=1)=>[a[0]+b[0]*s,a[1]+b[1]*s,a[2]+b[2]*s];
 const DESTINATIONS=root.HQ23Routes.routes.map((entry,i)=>({...entry,normal:norm(V[i]),color:'#c7f33b'}));
+/* Truncated icosahedron: 12 pentagons + 20 hexagons, shared edge vertices. */
+function buildFaces(){
+ const edges=V.map((a,i)=>V.map((b,j)=>({j,d:Math.hypot(...add(a,b,-1))})).filter(x=>x.j!==i));
+ const edgeLength=Math.min(...edges.flat().map(x=>x.d));
+ const adj=edges.map(a=>a.filter(x=>Math.abs(x.d-edgeLength)<1e-5).map(x=>x.j));
+ const q=(i,j)=>norm(add(V[i].map(x=>2*x),V[j]));
+ const sorted=(vertices,n)=>{const pole=Math.abs(n[1])>.93?[1,0,0]:[0,1,0],u=norm(cross(pole,n)),v=norm(cross(n,u));return [...vertices].sort((a,b)=>Math.atan2(dot(a,v),dot(a,u))-Math.atan2(dot(b,v),dot(b,u)));};
+ const faces=V.map((a,i)=>({normal:norm(a),vertices:sorted(adj[i].map(j=>q(i,j)),norm(a)),route:i}));
+ for(let i=0;i<V.length;i++)for(const j of adj[i])if(j>i)for(const k of adj[j])if(k>j&&adj[i].includes(k)){
+  const n=norm(add(add(V[i],V[j]),V[k]));
+  // Deterministic artwork inheritance from one adjacent destination.
+  const route=[i,j,k][faces.length%3];
+  faces.push({normal:n,vertices:sorted([q(i,j),q(j,i),q(j,k),q(k,j),q(k,i),q(i,k)],n),route});
+ }
+ if(faces.length!==32||faces.filter(f=>f.vertices.length===5).length!==12)throw Error('Invalid football topology');
+ return faces;
+}
+const FACES=buildFaces();
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const rotate=(v,yaw,pitch)=>{
  const x=v[0]*Math.cos(yaw)+v[2]*Math.sin(yaw),
@@ -26,51 +44,25 @@ const unrotate=(v,yaw,pitch)=>{
 function hitTest(nx,ny,yaw,pitch){
  const rr=nx*nx+ny*ny;if(rr>1)return -1;
  const ray=unrotate([nx,ny,Math.sqrt(1-rr)],yaw,pitch);
- let best=-1,score=Math.cos(.48);
- for(let i=0;i<DESTINATIONS.length;i++){
-  const s=dot(ray,DESTINATIONS[i].normal);
+ let best=-1,score=0;
+ for(let i=0;i<FACES.length;i++){
+  const s=dot(ray,FACES[i].normal);
   if(s>score){score=s;best=i;}
  }
  return best;
 }
-function plateGeometry(normal){
- // Inset carbon gaskets, brushed titanium ribs and a recessed enamel face.
- // Seven concentric, real 3D rings give each destination its own metal edge.
- const pole=Math.abs(normal[1])>.93?[1,0,0]:[0,1,0];
- const u=norm(cross(pole,normal)),v=norm(cross(normal,u));
- const pt=(angle,r,height)=>{
-  const tang=add(u.map(x=>x*Math.cos(angle)),v,Math.sin(angle));
-  return norm(add(normal.map(x=>x*Math.cos(r)),tang,Math.sin(r))).map(x=>x*height);
- };
- const rings=[
-  [.518,1.010,.04],[.495,1.016,.15],[.479,1.045,.46],
-  [.462,1.066,.65],[.445,1.073,.82],[.425,1.074,.98],
-  [.409,1.075,1.]
- ];
- const verts=[],normals=[],colors=[];
- const triangle=(a,b,c,fa,fb,fc)=>{
-  const n=norm(cross(add(b,a,-1),add(c,a,-1)));
-  const points=[a,b,c],face=[fa,fb,fc];
-  for(let i=0;i<3;i++){verts.push(...points[i]);normals.push(...n);colors.push(face[i]);}
- };
- const radial=5,rot=Math.PI/2;
- for(let k=0;k<rings.length-1;k++){
-  const [r1,h1,f1]=rings[k],[r2,h2,f2]=rings[k+1];
-  for(let j=0;j<radial;j++){
-   const a=rot+(j/radial)*Math.PI*2,b=rot+((j+1)/radial)*Math.PI*2;
-   const p1=pt(a,r1,h1),p2=pt(b,r1,h1),q1=pt(a,r2,h2),q2=pt(b,r2,h2);
-   triangle(p1,p2,q1,f1,f1,f2);
-   triangle(p2,q2,q1,f1,f2,f2);
-  }
- }
- for(let j=0;j<radial;j++){
-  const a=rot+(j/radial)*Math.PI*2,b=rot+((j+1)/radial)*Math.PI*2;
-  triangle(pt(a,.409,1.075),pt(b,.409,1.075),normal.map(x=>x*1.083),1,1,1);
- }
- return {positions:new Float32Array(verts),normals:new Float32Array(normals),tints:new Float32Array(colors)};
+function plateGeometry(face){
+ const {normal,vertices:corners}=face;
+ const point=(corner,r,height)=>norm(add(normal.map(x=>x*(1-r)),corner,r)).map(x=>x*height);
+ const rings=[[.991,1.008,.04],[.964,1.032,.15],[.928,1.052,.42],[.895,1.064,.65],[.86,1.073,.82],[.823,1.08,.98],[.805,1.081,1]];
+ const positions=[],normals=[],tints=[];
+ function triangle(a,b,c,fa,fb,fc){let n=norm(cross(add(b,a,-1),add(c,a,-1)));if(dot(n,normal)<0)n=n.map(x=>-x);for(const [p,t] of [[a,fa],[b,fb],[c,fc]]){positions.push(...p);normals.push(...n);tints.push(t);}}
+ for(let k=0;k<rings.length-1;k++){const [r1,h1,f1]=rings[k],[r2,h2,f2]=rings[k+1];for(let i=0;i<corners.length;i++){const a=corners[i],b=corners[(i+1)%corners.length],p1=point(a,r1,h1),p2=point(b,r1,h1),q1=point(a,r2,h2),q2=point(b,r2,h2);triangle(p1,p2,q1,f1,f1,f2);triangle(p2,q2,q1,f1,f2,f2);}}
+ for(let i=0;i<corners.length;i++)triangle(point(corners[i],.805,1.081),point(corners[(i+1)%corners.length],.805,1.081),normal.map(x=>x*1.088),1,1,1);
+ return {positions:new Float32Array(positions),normals:new Float32Array(normals),tints:new Float32Array(tints)};
 }
 function sphereGeometry(){
- const vertices=[],normals=[],tints=[],r=1,lat=28,lon=48;
+ const vertices=[],normals=[],tints=[],r=.975,lat=28,lon=48;
  for(let y=0;y<lat;y++)for(let x=0;x<lon;x++){
   const sample=(row,col)=>{const t=row/lat*Math.PI,p=col/lon*Math.PI*2;
    return [Math.sin(t)*Math.cos(p),Math.cos(t),Math.sin(t)*Math.sin(p)];};
@@ -93,7 +85,7 @@ function glRenderer(canvas,onTexture){
  vec3 b=vec3(a.x,a.y*cx-a.z*sx,a.y*sx+a.z*cx);
  vec3 nn=vec3(n.x*cy+n.z*sy,n.y,n.z*cy-n.x*sy);
  normal=normalize(vec3(nn.x,nn.y*cx-nn.z*sx,nn.y*sx+nn.z*cx));
- point=b;finish=bevel;artUV=vec2(.5+dot(p,plateU)/.89,.5+dot(p,plateV)/.89);
+ point=b;finish=bevel;artUV=vec2(.5+dot(p,plateU)/.70,.5+dot(p,plateV)/.70);
  gl_Position=vec4(b.xy*scale,-b.z*.24,1.);
  }`;
  const fragment=`precision mediump float;
@@ -138,7 +130,7 @@ function glRenderer(canvas,onTexture){
    vec3 scene=texture2D(art,clamp(artUV,0.,1.)).rgb;enamel=mix(enamel,scene*(.75+key*.30),hasArt);result=mix(titanium,enamel,face);
    result=mix(result,vec3(.006,.017,.025),gasket);
    result+=frame*vec3(.065,.11,.135)*specB;
-   result+=edge*mix(vec3(.19,.25,.25),color,selected)*(0.38+selected*1.15);
+   result+=edge*mix(vec3(.19,.25,.25),color,selected)*(0.38+selected*1.15);result=mix(result,vec3(.68,.93,.10),frame*selected*.77);
    result+=face*color*selected*(.095+.055*sin(time*2.2));
    result+=fresnel*color*.05;
   }
@@ -155,10 +147,10 @@ function glRenderer(canvas,onTexture){
   const make=data=>{const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return buffer;};
   return {b:[make(geo.positions),make(geo.normals),make(geo.tints)],count:geo.tints.length};
  };
- let disposed=false;const textures=new Map();const blank=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,blank);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);for(const d of DESTINATIONS){if(textures.has(d.art))continue;const entry={texture:gl.createTexture(),ready:false};textures.set(d.art,entry);const image=new Image();image.onload=()=>{if(disposed||gl.isContextLost())return;const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');if(!ctx)return;const crop=Math.min(image.width,image.height);ctx.drawImage(image,(image.width-crop)/2,(image.height-crop)/2,crop,crop,0,0,256,256);gl.bindTexture(gl.TEXTURE_2D,entry.texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);entry.ready=true;onTexture();};image.src='hq23/art/'+d.art+'.svg';}
+ let disposed=false;const textures=new Map();const blank=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,blank);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);for(const d of DESTINATIONS){if(textures.has(d.art))continue;const entry={texture:gl.createTexture(),ready:false};textures.set(d.art,entry);const image=new Image();image.onload=()=>{if(disposed||gl.isContextLost())return;const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');if(!ctx)return;const crop=Math.min(image.width,image.height);ctx.drawImage(image,(image.width-crop)/2,(image.height-crop)/2,crop,crop,0,0,256,256);gl.bindTexture(gl.TEXTURE_2D,entry.texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);entry.ready=true;onTexture();};image.src=root.HQ23Art.url(d.art);image.onerror=()=>onTexture();}
  const globe=createMesh(sphereGeometry());
- const panels=DESTINATIONS.map(item=>createMesh(plateGeometry(item.normal)));
- const colors=DESTINATIONS.map(item=>item.color.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)/255));
+ const panels=FACES.map(face=>createMesh(plateGeometry(face)));
+ const colors=FACES.map(face=>DESTINATIONS[face.route].color.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)/255));
  const rgb=hex=>hex.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)/255);
  const drawMesh=(mesh,color,core,selected,rotation,scale,time,d)=>{ const n=d?.normal||[0,0,1],pole=Math.abs(n[1])>.93?[1,0,0]:[0,1,0],u=norm(cross(pole,n)),v=norm(cross(n,u)),tex=d&&textures.get(d.art);gl.uniform3fv(uniforms.plateU,u);gl.uniform3fv(uniforms.plateV,v);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.ready?tex.texture:blank);gl.uniform1i(uniforms.art,0);gl.uniform1f(uniforms.hasArt,tex?.ready?1:0);
   gl.uniform3fv(uniforms.color,color);gl.uniform1f(uniforms.core,core);gl.uniform1f(uniforms.selected,selected);gl.uniform2fv(uniforms.rotation,rotation);gl.uniform1f(uniforms.scale,scale);gl.uniform1f(uniforms.time,time);
@@ -173,11 +165,11 @@ function glRenderer(canvas,onTexture){
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
   const rotation=[yaw,pitch];
   drawMesh(globe,rgb('#112935'),1,0,rotation,scale,time);
-  for(let i=0;i<panels.length;i++)drawMesh(panels[i],colors[i],0,i===selected?1:0,rotation,scale,time,DESTINATIONS[i]);
+  for(let i=0;i<panels.length;i++)drawMesh(panels[i],colors[i],0,i===selected?1:0,rotation,scale,time,{...DESTINATIONS[FACES[i].route],normal:FACES[i].normal});
   return true;
  };
  const dispose=()=>{disposed=true;for(const t of textures.values())gl.deleteTexture(t.texture);gl.deleteTexture(blank);[globe,...panels].forEach(mesh=>mesh.b.forEach(b=>gl.deleteBuffer(b)));gl.deleteProgram(prog);};
  return {render,dispose,gl};
 }
 
-let instance=null;function mount(canvas,opts){let renderer=null,frame=0,last=0,yaw=0,pitch=0,selected=0,target=null,velocity=[0,0],pointer=null,visible=true,quality=opts.quality,motion=opts.motion,failed=false,intersect=true;const wrap=(a,c)=>a+Math.PI*2*Math.round((c-a)/(Math.PI*2));function active(){return visible&&intersect&&!document.hidden&&!failed&&!!renderer;}function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}function request(){if(active()&&!frame)frame=requestAnimationFrame(paint);}function fail(){stop();failed=true;renderer?.dispose();renderer=null;opts.onFallback();}function resize(){const size=Math.max(180,Math.min(quality==='eco'?400:760,Math.round(canvas.clientWidth*Math.min(devicePixelRatio||1,quality==='eco'?1:1.65))));if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;}function paint(t){frame=0;if(!active())return;const dt=last?Math.min(.05,(t-last)/1000):.016;last=t;if(target){const k=motion?1:1-Math.exp(-dt*9);yaw+=(target[0]-yaw)*k;pitch+=(target[1]-pitch)*k;if(Math.abs(target[0]-yaw)+Math.abs(target[1]-pitch)<.003){[yaw,pitch]=target;target=null;}}else if(!pointer&&!motion){yaw+=velocity[0]*dt;pitch+=velocity[1]*dt;velocity=velocity.map(v=>v*Math.exp(-dt*5));if(Math.abs(velocity[0])+Math.abs(velocity[1])<.02)velocity=[0,0];}try{resize();if(!renderer.render(yaw,pitch,.86,selected,t/1000)){fail();return;}}catch{fail();return;}if(target||(!pointer&&Math.abs(velocity[0])+Math.abs(velocity[1])>.02))request();else last=0;}function focus(i,immediate=false){selected=i;const n=DESTINATIONS[i].normal;target=[wrap(-Math.atan2(n[0],n[2]),yaw),wrap(Math.atan2(n[1],Math.hypot(n[0],n[2])),pitch)];velocity=[0,0];if(immediate||motion){[yaw,pitch]=target;target=null;}request();}function init(){try{renderer=glRenderer(canvas,request);if(!renderer){fail();return;}focus(selected,true);}catch{fail();}}canvas.addEventListener('pointerdown',e=>{if(pointer||!active()||(e.pointerType==='mouse'&&e.button!==0))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};target=null;velocity=[0,0];canvas.setPointerCapture?.(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.travel+=Math.hypot(dx,dy);const k=3.6/Math.max(180,canvas.clientWidth);yaw+=dx*k;pitch+=dy*k;velocity=motion?[0,0]:[dx*k*30,dy*k*30];pointer.x=e.clientX;pointer.y=e.clientY;request();});canvas.addEventListener('pointerup',e=>{if(pointer?.id!==e.pointerId)return;const travel=pointer.travel;pointer=null;if(travel<9){const b=canvas.getBoundingClientRect(),i=hitTest((e.clientX-b.left-b.width/2)/(b.width*.43),-(e.clientY-b.top-b.height/2)/(b.height*.43),yaw,pitch);if(i>=0){opts.onSelect(i);focus(i);}}request();});for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{pointer=null;velocity=[0,0];});canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail();});document.addEventListener('visibilitychange',()=>{if(active())request();else stop();});root.addEventListener('resize',request,{passive:true});root.addEventListener('pagehide',()=>{stop();if(renderer){renderer.dispose();renderer=null;}});root.addEventListener('pageshow',e=>{if(e.persisted&&!failed&&!renderer)init();});if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{intersect=entries[0].isIntersecting;if(active())request();else stop();}).observe(canvas);init();instance={focus,preferences(q,m){quality=q;motion=m;if(m)velocity=[0,0];request();},setVisible(v){visible=v;if(v)request();else stop();},status:()=>failed?'fallback':renderer?'webgl':'inactive'};return instance;}root.HQ23Globe={mount,setVisible:v=>instance?.setVisible(v)};})(window);
+let instance=null;function mount(canvas,opts){let renderer=null,frame=0,last=0,yaw=0,pitch=0,selected=0,selectedFace=0,target=null,velocity=[0,0],pointer=null,visible=true,quality=opts.quality,motion=opts.motion,failed=false,intersect=true;const wrap=(a,c)=>a+Math.PI*2*Math.round((c-a)/(Math.PI*2));function active(){return visible&&intersect&&!document.hidden&&!failed&&!!renderer;}function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}function request(){if(active()&&!frame)frame=requestAnimationFrame(paint);}function fail(){stop();failed=true;renderer?.dispose();renderer=null;opts.onFallback();}function resize(){const size=Math.max(180,Math.min(quality==='eco'?400:760,Math.round(canvas.clientWidth*Math.min(devicePixelRatio||1,quality==='eco'?1:1.65))));if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;}function paint(t){frame=0;if(!active())return;const dt=last?Math.min(.05,(t-last)/1000):.016;last=t;if(target){const k=motion?1:1-Math.exp(-dt*9);yaw+=(target[0]-yaw)*k;pitch+=(target[1]-pitch)*k;if(Math.abs(target[0]-yaw)+Math.abs(target[1]-pitch)<.003){[yaw,pitch]=target;target=null;}}else if(!pointer&&!motion){yaw+=velocity[0]*dt;pitch+=velocity[1]*dt;velocity=velocity.map(v=>v*Math.exp(-dt*5));if(Math.abs(velocity[0])+Math.abs(velocity[1])<.02)velocity=[0,0];}try{resize();if(!renderer.render(yaw,pitch,.86,selectedFace,t/1000)){fail();return;}}catch{fail();return;}if(target||(!pointer&&Math.abs(velocity[0])+Math.abs(velocity[1])>.02))request();else last=0;}function focus(i,immediate=false,faceIndex=i){selected=i;selectedFace=faceIndex;const n=FACES[faceIndex].normal;target=[wrap(-Math.atan2(n[0],n[2]),yaw),wrap(Math.atan2(n[1],Math.hypot(n[0],n[2])),pitch)];velocity=[0,0];if(immediate||motion){[yaw,pitch]=target;target=null;}request();}function init(){try{renderer=glRenderer(canvas,request);if(!renderer){fail();return;}focus(selected,true,selectedFace);}catch{fail();}}canvas.addEventListener('pointerdown',e=>{if(pointer||!active()||(e.pointerType==='mouse'&&e.button!==0))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};target=null;velocity=[0,0];canvas.setPointerCapture?.(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.travel+=Math.hypot(dx,dy);const k=3.6/Math.max(180,canvas.clientWidth);yaw+=dx*k;pitch+=dy*k;velocity=motion?[0,0]:[dx*k*30,dy*k*30];pointer.x=e.clientX;pointer.y=e.clientY;request();});canvas.addEventListener('pointerup',e=>{if(pointer?.id!==e.pointerId)return;const travel=pointer.travel;pointer=null;if(travel<9){const b=canvas.getBoundingClientRect(),i=hitTest((e.clientX-b.left-b.width/2)/(b.width*.43),-(e.clientY-b.top-b.height/2)/(b.height*.43),yaw,pitch);if(i>=0){opts.onSelect(FACES[i].route);focus(FACES[i].route,false,i);}}request();});for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{pointer=null;velocity=[0,0];});canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail();});canvas.addEventListener('webglcontextrestored',()=>{if(!failed)return;failed=false;opts.onRestore?.();init();});document.addEventListener('visibilitychange',()=>{if(active())request();else stop();});root.addEventListener('resize',request,{passive:true});root.addEventListener('pagehide',()=>{stop();if(renderer){renderer.dispose();renderer=null;}});root.addEventListener('pageshow',e=>{if(e.persisted&&!failed&&!renderer)init();});if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{intersect=entries[0].isIntersecting;if(active())request();else stop();}).observe(canvas);init();instance={focus,preferences(q,m){quality=q;motion=m;if(m)velocity=[0,0];request();},setVisible(v){visible=v;if(v)request();else stop();},status:()=>failed?'fallback':renderer?'webgl':'inactive'};return instance;}root.HQ23Globe={mount,setVisible:v=>instance?.setVisible(v),topology:()=>FACES.map(f=>({route:f.route,vertices:f.vertices.length}))};})(window);
