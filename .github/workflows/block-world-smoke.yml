@@ -30,7 +30,7 @@ jobs:
       - name: Validate Block World
         run: |
           node --test tests/block-world-cloud*.test.cjs tests/block-world-construction.test.cjs tests/block-world-settlement.test.mjs
-          node --test tests/block-world-render-lifecycle.test.cjs
+          node --test tests/block-world-render-lifecycle.test.cjs tests/block-world-coop-regression.test.cjs
           node tests/block-world-smoke.cjs
           node tests/block-world-coop-smoke.cjs
           node tests/block-world-3d-smoke.cjs
