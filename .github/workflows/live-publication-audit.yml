@@ -1,0 +1,42 @@
+name: Read-only live publication audit
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: read
+jobs:
+  live-read-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test publication verification contracts
+        run: node --test tests/published-release.test.cjs
+      - name: Read current Pages publishing mode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/verify-published-release.cjs pages-mode
+      - name: Inspect ordinary live player URLs (read-only)
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/verify-published-release.cjs probe https://harbourviewcompany-create.github.io/jozefs-world/ | tee "$RUNNER_TEMP/live-publication-audit.json"
+      - name: Retain diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-publication-audit
+          path: ${{ runner.temp }}/live-publication-audit.json
+          if-no-files-found: warn
