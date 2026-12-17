@@ -25,6 +25,10 @@ for(const engine of (process.env.VERSUS_BROWSERS||'chromium,webkit').split(','))
  for(const viewport of viewports){
  scenario=viewport.width+'x'+viewport.height;stage('context-create');console.log('Versus scenario start: '+engine+' '+scenario);
  const context=await browser.newContext({viewport,reducedMotion:'reduce',serviceWorkers:'block'});
+ const audioTreatment=process.env.VERSUS_AUDIO_TREATMENT||'normal';
+ if(!['normal','off'].includes(audioTreatment))throw Error('Unsupported audio diagnostic treatment');
+ if(audioTreatment==='off')await context.addInitScript(()=>localStorage.setItem('jozefs-world-voice-alerts','off'));
+ console.log('Versus audio treatment: '+audioTreatment);
  let closingContext=false;
  context.on('close',()=>{if(!closingContext)console.error('Unexpected context close: '+engine+' '+scenario);});
  const clients=new Set();
