@@ -1,5 +1,7 @@
 name: Hosted shared-world read-only preflight
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:

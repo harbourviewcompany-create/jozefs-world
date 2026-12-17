@@ -44,7 +44,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
   const latest=await client.read();
   useWorld(latest.world);
   if(latest.world===null)await client.save(game.getWorld());
-  savedProjects=projectIds();status('host');coop.automaticHost();coop.relayOnline();await syncProgress(true);return true;
+  savedProjects=projectIds();status('host');coop.automaticHost();coop.relayOnline({refresh:false});await syncProgress(true);return true;
  }
  async function start(options={}){
   if(busy||!stopped)throw Error('Session already started');
@@ -107,7 +107,7 @@ export function createSecureGameSession({client,game,coop,setPlayer,installRelay
    client.stageDraft?.(before);const protectedRevision=await client.save(before);
    if(hasRecovery())throw Error('Unresolved protective save');
    const result=await client.restoreVersion({revision,expectedRevision:protectedRevision});
-   useWorld(result.world);savedProjects=projectIds();await attach();status('host');coop.automaticHost();coop.relayOnline();await syncProgress(true);
+   useWorld(result.world);savedProjects=projectIds();await attach();status('host');coop.automaticHost();coop.relayOnline({refresh:false});await syncProgress(true);
    return result;
   }catch(error){freeze('Historical recovery interrupted; check saved revisions');throw error;}
   finally{busy=false;}

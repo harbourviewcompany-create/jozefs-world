@@ -19,27 +19,33 @@
   'jozefs-world-jersey-v1','jozefs-world-bingo-v1','jozefs-world-missions-v1',
   'jozefs-world-squad-v1','jozefs-world-arena-v1','jozefs-world-prime-football-v1',
   'jozefs-world-wacky-v1','jozefs-world-club-design-v1','jozefs-world-ghost-v1',
-  'jozefs-world-block-v3','jozef-block-adventure-v4','jozef-block-realms-v1',
+  'jozefs-world-block-v3','jozefs-world-block-v4','jozef-block-adventure-v4','jozef-block-realms-v1',
   'jozefs-block-3d-v1','jozefs-block-3d-dimensions-v1',
-  'jozefs-world-season','jozefs-world-season-match-ids','jozefs-world-versus-result'
+  'jozefs-world-season','jozefs-world-season-match-ids','jozefs-world-versus-result',
+  'jw-frontier-v1','jw-frontier-backups-v1','jw-frontier-avatar-v1','jw-kingdom-v1'
  ]);
  const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&
    (Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);
- const validData=(x,depth=0)=>{
+ const validData=(x,depth=0,limits={})=>{
    if(depth>15)return false;
    if(x===null||typeof x==='boolean')return true;
    if(typeof x==='string')return x.length<=10000;
-   if(typeof x==='number')return Number.isFinite(x)&&Math.abs(x)<=1e12;
-   if(Array.isArray(x))return x.length<=20000&&x.every(y=>validData(y,depth+1));
+   if(typeof x==='number')return Number.isFinite(x)&&Math.abs(x)<=(limits.number??1e12);
+   if(Array.isArray(x))return x.length<=20000&&x.every(y=>validData(y,depth+1,limits));
    if(!plain(x))return false;
    const entries=Object.entries(x);
-   return entries.length<=300&&entries.every(([key,val])=>
-    key.length<=180&&!['__proto__','prototype','constructor'].includes(key)&&validData(val,depth+1));
+   return entries.length<=(limits.entries??300)&&entries.every(([key,val])=>
+    key.length<=180&&!['__proto__','prototype','constructor'].includes(key)&&validData(val,depth+1,limits));
  };
- const validGrid=(value,version)=>{
-   if(!plain(value)||value.version!==version||!Array.isArray(value.world)||value.world.length!==72)return false;
-   return value.world.every(row=>Array.isArray(row)&&row.length===180&&
-     row.every(n=>Number.isInteger(n)&&n>=0&&n<=31));
+ // The current engine uses 280x110 and IDs 0..62. Historical v3 and
+ // earlier v4 IndexedDB exports used 180x72 and IDs 0..31.
+ const validGrid=(value,version,allowHistoricalMirror=false)=>{
+   if(!plain(value)||value.version!==version||!Array.isArray(value.world))return false;
+   const fits=(w,h,max)=>value.world.length===h&&value.world.every(row=>
+     Array.isArray(row)&&row.length===w&&row.every(n=>Number.isInteger(n)&&n>=0&&n<=max));
+   if(version===3)return fits(180,72,31);
+   if(version===4)return fits(280,110,62)||(allowHistoricalMirror&&fits(180,72,31));
+   return false;
  };
  const validEdits=edits=>Array.isArray(edits)&&edits.length<=14000&&edits.every(row=>
     Array.isArray(row)&&row.length===2&&typeof row[0]==='string'&&
@@ -52,6 +58,34 @@
    plain(value.dimensions)&&Object.entries(value.dimensions).length<=3&&
    Object.entries(value.dimensions).every(([k,v])=>
       ['0','1','2'].includes(k)&&plain(v)&&Number.isFinite(v.seed)&&validEdits(v.edits));
+ // Frontier's world can occupy all 48x48 tiles, and construction times
+ // are epoch milliseconds. Keep the legacy generic limits for other saves.
+ const frontierLimits={entries:2304,number:Number.MAX_SAFE_INTEGER};
+ const frontierTile=/^(0|[1-9][0-9]?),(0|[1-9][0-9]?)$/;
+ const frontierTypes=new Set(['home','farm','mill','quarry','road','market','stadium']);
+ const legalTile=k=>frontierTile.test(k)&&k.split(',').every(v=>Number(v)<48);
+ function validFrontier(raw){
+   if(typeof raw!=='string'||raw.length>500000)return false;
+   let v;try{v=JSON.parse(raw);}catch{return false;}
+   return plain(v)&&v.version===1&&Number.isSafeInteger(v.seed)&&
+     Number.isInteger(v.year)&&v.year>=1&&v.year<=999999&&
+     plain(v.stock)&&['wood','stone','food','coins'].every(k=>Number.isFinite(v.stock[k])&&v.stock[k]>=0)&&
+     plain(v.buildings)&&Object.keys(v.buildings).length<=2304&&
+     Object.entries(v.buildings).every(([k,t])=>legalTile(k)&&frontierTypes.has(t))&&
+     (v.constructionTimes===undefined||(plain(v.constructionTimes)&&Object.entries(v.constructionTimes).every(([k,t])=>legalTile(k)&&Number.isSafeInteger(t)&&t>0)))&&
+     validData(v,0,frontierLimits);
+ }
+ const validFrontierHistory=v=>Array.isArray(v)&&v.length<=4&&v.every(entry=>
+   plain(entry)&&Object.keys(entry).every(k=>['at','reason','raw'].includes(k))&&
+   Number.isSafeInteger(entry.at)&&entry.at>=0&&typeof entry.reason==='string'&&entry.reason.length<=40&&validFrontier(entry.raw));
+ const validAvatar=v=>plain(v)&&['x','y'].every(k=>Number.isFinite(v[k])&&v[k]>=0&&v[k]<48)&&validData(v);
+ const kingdomTypes=new Set(['home','farm','forest','market','school','stadium','clinic','castle']);
+ const validKingdom=v=>plain(v)&&v.version===1&&Array.isArray(v.tiles)&&v.tiles.length===64&&
+   v.tiles.every(t=>t===null||kingdomTypes.has(t))&&
+   ['turn','coins','wood','food','population','happiness','research','trophies'].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0)&&
+   ['balanced','growth','nature'].includes(v.policy)&&
+   Array.isArray(v.history)&&v.history.length<=20&&v.history.every(t=>typeof t==='string')&&
+   Array.isArray(v.achievements)&&v.achievements.length<=100&&v.achievements.every(t=>typeof t==='string')&&validData(v);
  const rawScore=new Set(['jozefKeepyBest','jozefs-world-street-best-v1','jozefs-world-versus-result']);
  function validateRecord(key,raw){
    if(typeof raw!=='string'||raw.length>6000000)throw Error('Invalid save format for '+key);
@@ -62,8 +96,13 @@
      return;
    }
    let value;try{value=JSON.parse(raw);}catch(_){throw Error('Damaged saved activity: '+key);}
+   if(key==='jw-frontier-v1'){if(!validFrontier(raw))throw Error('Invalid Frontier world');return;}
+   if(key==='jw-frontier-backups-v1'){if(!validFrontierHistory(value))throw Error('Invalid Frontier backup history');return;}
+   if(key==='jw-frontier-avatar-v1'){if(!validAvatar(value))throw Error('Invalid Frontier avatar');return;}
+   if(key==='jw-kingdom-v1'){if(!validKingdom(value))throw Error('Invalid Kingdom world');return;}
    if(!validData(value))throw Error('Untrusted or oversize data for '+key);
    if(key==='jozefs-world-block-v3'&&!validGrid(value,3))throw Error('Invalid 2D world');
+   if(key==='jozefs-world-block-v4'&&!validGrid(value,4))throw Error('Invalid current 2D world');
    if(key==='jozefs-block-3d-v1'&&!valid3D(value))throw Error('Invalid 3D world');
    if(key==='jozefs-block-3d-dimensions-v1'&&!validRealms(value))throw Error('Invalid 3D realms');
    if(key==='jozefs-world-player-v1'&&value?.xp!==undefined&&
@@ -80,7 +119,7 @@
    }
    const backup={format:FORMAT,version:VERSION,createdAt:new Date().toISOString(),data};
    if(snapshot!==undefined&&snapshot!==null){
-     if(!validGrid(snapshot,4)||!validData(snapshot))throw Error('Invalid 2D recovery snapshot');
+     if(!validGrid(snapshot,4,true)||!validData(snapshot))throw Error('Invalid 2D recovery snapshot');
      backup.indexedDb2D=snapshot;
    }
    const packed=JSON.stringify(backup);
@@ -99,7 +138,7 @@
      validateRecord(key,value);
    }
    if(backup.indexedDb2D!==undefined&&
-      (!validGrid(backup.indexedDb2D,4)||!validData(backup.indexedDb2D)))throw Error('Invalid 2D recovery snapshot');
+      (!validGrid(backup.indexedDb2D,4,true)||!validData(backup.indexedDb2D)))throw Error('Invalid 2D recovery snapshot');
    if(JSON.stringify(backup).length>MAX_BYTES)throw Error('Backup exceeds the maximum size');
    return backup;
  }
@@ -151,11 +190,17 @@
      if(useDB){await db.write(backup.indexedDb2D);dbChanged=true;}
      for(const [key,raw] of updates)storage.setItem(key,raw);
    }catch(e){
-     for(const [key,prior] of old){try{if(prior===null)storage.removeItem(key);else storage.setItem(key,prior);}catch(_){}}
-     if(dbChanged)try{await db.write(oldDB);}catch(_){throw Error('Backup restore failed; recovery storage could not be rolled back. Keep your backup file.');}
+     let rollbackFailed=false;
+     for(const [key,prior] of old){
+       try{if(storage.getItem(key)!==prior){if(prior===null)storage.removeItem(key);else storage.setItem(key,prior);}
+         if(storage.getItem(key)!==prior)rollbackFailed=true;
+       }catch(_){rollbackFailed=true;}
+     }
+     if(dbChanged)try{await db.write(oldDB);}catch(_){rollbackFailed=true;}
+     if(rollbackFailed)throw Error('Backup restore failed; some original storage could not be rolled back. Keep your backup file.',{cause:e});
      throw e;
    }
-   return {activities:updates.length,worlds:updates.filter(([key])=>/block|realms/.test(key)).length+(useDB?1:0)};
+   return {activities:updates.length,worlds:updates.filter(([key])=>/block|realms/.test(key)||['jw-frontier-v1','jw-kingdom-v1'].includes(key)).length+(useDB?1:0)};
  }
  return Object.freeze({FORMAT,VERSION,KEYS,MAX_BYTES,create,validate,restore,readIndexedDb,writeIndexedDb});
 });

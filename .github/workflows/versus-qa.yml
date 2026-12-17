@@ -59,3 +59,31 @@ jobs:
           path: artifacts/repeatability/versus-${{ matrix.engine }}/
           if-no-files-found: ignore
           retention-days: 7
+
+  webkit-audio-differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps webkit
+      - name: Controlled normal versus audio-off lifecycle experiment (diagnostic only)
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/versus-audio-differential.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: versus-audio-differential
+          path: artifacts/versus-audio-differential/
+          if-no-files-found: warn

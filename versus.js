@@ -239,6 +239,8 @@
   const sparks = [];
   let tick = 0;
   let lastCall = '',callFlashUntil=0,callFlashTimer=null,kickoffCallTimer=null;
+  let starRespawnTimer=null,resetCallTimer=null;
+  function cancelMatchTimers(){clearTimeout(starRespawnTimer);starRespawnTimer=null;clearTimeout(resetCallTimer);resetCallTimer=null;}
   let shake = 0;
 
   let soundContext=null;
@@ -815,7 +817,7 @@
     if (state.score.dad || state.score.jozef) state.star.on = false;
     if (state.star?.on) {
       for (const p of [state.dad, state.jozef]) {
-        if (Math.hypot(p.x-state.star.x, p.y-state.star.y) < 22) { state.star.on=false; state.super=p===state.dad?'Dad':'Jozef'; state.call='Star'; setTimeout(()=>{state.star={x:120+Math.random()*480,y:80+Math.random()*260,on:true};}, 4000); }
+        if (Math.hypot(p.x-state.star.x, p.y-state.star.y) < 22) { state.star.on=false; state.super=p===state.dad?'Dad':'Jozef'; state.call='Star'; clearTimeout(starRespawnTimer);const matchId=state.matchId;starRespawnTimer=setTimeout(()=>{starRespawnTimer=null;if(state.matchId===matchId&&room.phase==='playing'&&state.score.dad===0&&state.score.jozef===0)state.star={x:120+Math.random()*480,y:80+Math.random()*260,on:true};},4000); }
       }
     }
     mindKeepers();
@@ -877,7 +879,8 @@
     state.dad.face=-1;state.jozef.face=1;
     kickSource=null;state.keepers={left:210,right:210};keeperState.left.commit=0;keeperState.right.commit=0;
     keeperTargets.left=null;keeperTargets.right=null;
-    setTimeout(() => { if (room.phase === 'playing' && state.call !== 'Full time') state.call = ''; }, 1400);
+    clearTimeout(resetCallTimer);const matchId=state.matchId,resetCall=state.call;
+    resetCallTimer=setTimeout(()=>{resetCallTimer=null;if(state.matchId===matchId&&room.phase==='playing'&&state.call===resetCall&&state.call!=='Full time')state.call='';},1400);
   }
   function send(msg){if(room.conn?.open)room.conn.send(msg);}
   let lastBroadcast=0;
@@ -932,9 +935,9 @@
     renderPracticeRecord();
   }
   function stopInput(){keys.clear();stickVector=null;targets[room.who]=null;send({type:'aim',x:null,y:null});const nub=$('versus-nub'),stick=$('versus-stick');nub.style.left=(stick.clientWidth-nub.offsetWidth)/2+'px';nub.style.top=(stick.clientHeight-nub.offsetHeight)/2+'px';}
-  function cleanup(){sessionClear();clearTimeout(connectTimer);clearTimeout(countdownTimer);clearTimeout(recoveryTimer);clearTimeout(connectWatchdog);reconnectAttempts=0;const pending=room.pending,oldConn=room.conn,oldPeer=room.peer;room.pending=null;room.conn=null;room.peer=null;pending?.close();oldConn?.close();oldPeer?.destroy();room.other='';room.otherPeer='';room.reconnecting=false;room.ready=false;room.remoteReady=false;room.host=false;room.practice=false;room.together=false;room.mode='classic';room.otherSpot='forward';room.remoteActive=true;room.phase='lobby';cameraYReady=false;cameraPhase='';resetMatchPresentation();stopInput();syncUI();}
+  function cleanup(){sessionClear();clearTimeout(connectTimer);clearTimeout(countdownTimer);clearTimeout(recoveryTimer);clearTimeout(connectWatchdog);reconnectAttempts=0;const pending=room.pending,oldConn=room.conn,oldPeer=room.peer;room.pending=null;room.conn=null;room.peer=null;pending?.close();oldConn?.close();oldPeer?.destroy();room.other='';room.otherPeer='';room.reconnecting=false;room.ready=false;room.remoteReady=false;room.host=false;room.practice=false;room.together=false;room.mode='classic';room.otherSpot='forward';room.remoteActive=true;room.phase='lobby';cameraYReady=false;cameraPhase='';resetMatchPresentation();cancelMatchTimers();stopInput();syncUI();}
   function fail(message){cleanup();say(message);}
-  function freshMatch(){resetMatchPresentation();state.mode=room.mode;state.matchId=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');state.kick='';state.score={dad:0,jozef:0};state.shots=0;state.saves=0;state.highlights=[];state.matchLeft=room.mode==='classic'&&room.practice?practiceSeconds:rules.config(room.mode).seconds;state.call='Kickoff';kickLock=0;lastBotKick=-100;savedMatch=false;resultRecorded=false;state.overtime=false;state.star={x:360,y:120,on:room.mode!=='penalties'};state.super='';state.lastShot=null;
+  function freshMatch(){resetMatchPresentation();cancelMatchTimers();state.mode=room.mode;state.matchId=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');state.kick='';state.score={dad:0,jozef:0};state.shots=0;state.saves=0;state.highlights=[];state.matchLeft=room.mode==='classic'&&room.practice?practiceSeconds:rules.config(room.mode).seconds;state.call='Kickoff';kickLock=0;lastBotKick=-100;savedMatch=false;resultRecorded=false;state.overtime=false;state.star={x:360,y:120,on:room.mode!=='penalties'};state.super='';state.lastShot=null;
     state.combo={passes:0,assists:0,boostUntil:0,passTo:'',passFrom:'',passAt:-999,lastShooter:'',assistFrom:'',assistTo:'',receivedAt:-1};
     state.penalty=null;penaltyFrames=0;
     if(room.mode==='cup')cpuDifficulty=rules.cupDifficulty(cupStage);goalFxFrames=0;nextLocalSprint=0;dekeReady.Dad=dekeReady.Jozef=0;sprintUntil.Dad=sprintUntil.Jozef=0;sprintReady.Dad=sprintReady.Jozef=0;reset(0);

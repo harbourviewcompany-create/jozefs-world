@@ -1,5 +1,7 @@
 name: Secure world full local Supabase integration
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -146,14 +148,21 @@ jobs:
            (sha256(convert_to(repeat('4',64),'UTF8')),'00000000-0000-4000-8000-000000000006','Daddy',now()+interval '1 hour'),
            (sha256(convert_to(repeat('5',64),'UTF8')),'00000000-0000-4000-8000-000000000006','Jozef',now()+interval '1 hour'),
            (sha256(convert_to(repeat('6',64),'UTF8')),'00000000-0000-4000-8000-000000000007','Daddy',now()+interval '1 hour'),
-           (sha256(convert_to(repeat('0',64),'UTF8')),'00000000-0000-4000-8000-000000000007','Jozef',now()+interval '1 hour'),
-           (sha256(convert_to(repeat('91',32),'UTF8')),'00000000-0000-4000-8000-000000000008','Daddy',now()+interval '1 hour'),
-           (sha256(convert_to(repeat('92',32),'UTF8')),'00000000-0000-4000-8000-000000000008','Jozef',now()+interval '1 hour');
+           (sha256(convert_to(repeat('0',64),'UTF8')),'00000000-0000-4000-8000-000000000007','Jozef',now()+interval '1 hour');
           SQL
           failed=0
           for engine in chromium webkit; do
             DEBUG=pw:browser JW_BROWSER_ENDURANCE_MINUTES=30 JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE="$engine" JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
           done
+          # Provision the independent static treatment immediately before use: two
+          # mandatory 30-minute runs exceed the original one-hour invitation TTL.
+          # Never extend or reuse a consumed invitation; only disposable local rows.
+          case "$DB_URL" in postgresql://*@127.0.0.1:*|postgresql://*@localhost:*) ;; *) echo "Refusing non-local database"; exit 1;; esac
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          insert into jw_v2_private.invites(token_hash,family_id,player,expires_at) values
+           (sha256(convert_to(repeat('91',32),'UTF8')),'00000000-0000-4000-8000-000000000008','Daddy',now()+interval '1 hour'),
+           (sha256(convert_to(repeat('92',32),'UTF8')),'00000000-0000-4000-8000-000000000008','Jozef',now()+interval '1 hour');
+          SQL
           # Independent static-module treatment: same WebKit engine, fault schedule, gameplay, SDK and gates.
           DEBUG=pw:browser JW_BROWSER_ENDURANCE_MINUTES=5 JW_STATIC_IMPORT=1 JW_BROWSER_ENDURANCE=1 JW_BROWSER_ENGINE=webkit JW_SDK_TEST=1 JW_SDK_FILE="$RUNNER_TEMP/jw-sdk/package/dist/umd/supabase.js" node tests/integration/secure-world-browser.cjs || failed=1
           test "$failed" = 0

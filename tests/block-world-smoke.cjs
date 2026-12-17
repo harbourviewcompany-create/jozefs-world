@@ -14,12 +14,12 @@ assert.ok(js,'Block World script must exist');
 new vm.Script(js,{filename:'block-world.html'});
 new vm.Script(art,{filename:'block-world-art.js'});
 new vm.Script(mobileUi,{filename:'block-world-ui.js'});
-function verifySecureRelayReadiness(source,check){
+async function verifySecureRelayReadiness(source,check){
  const messages=[];let clock=1000,applied=0,restores=0;
  function peer(name,secure=true){
   const el={classList:{toggle(){},add(){},remove(){}},style:{},addEventListener(){}};
   const game={role(){},getWorld(){return {w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[0,1].map(()=>({x:40,y:40,health:10,facing:1,inventory:{}})),realmIndex:0}},useWorld(){restores++;return true},campWork(){applied++;return true},depotTransfer(){return true},setStatus(){}};
-  const window={JWSecureOnly:secure,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>messages.push({from:name,m})},addEventListener(){}};
+  const window={JWSecureOnly:secure,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>{messages.push({from:name,m});return Promise.resolve(true);}},addEventListener(){}};
   const storage={getItem:()=>name,setItem(){},removeItem(){}},document={getElementById:()=>el,addEventListener(){}};
   let tick;new Function('window','document','localStorage','sessionStorage','location','performance','setInterval','clearInterval','setTimeout','clearTimeout',source)(window,document,storage,storage,{hash:''},{now:()=>clock},fn=>{tick=fn;return 1;},()=>{},()=>1,()=>{});
   return {game,coop:window.BlockWorldCoop,tick:()=>tick()};
@@ -46,6 +46,10 @@ function verifySecureRelayReadiness(source,check){
  host.coop.relayMessage(recruitment);check(applied===1,'duplicate recruitment rejected');
  guest.game.requestCampWork('saw');host.coop.relayMessage(take('Jozef','camp-work'));check(applied===2,'distinct workshop command accepted without shared cooldown');
  guest.game.requestCampWork('saw');host.coop.relayMessage(take('Jozef','camp-work'));check(applied===2,'same kind throttled');
+ // The real secure transport returns a Promise; allow the acknowledged first
+ // transfer's completion handler to settle before initiating a new snapshot.
+ await new Promise(resolve=>setImmediate(resolve));
+ check(!host.coop.handshakeDiagnostics().transferInFlight,'first transfer completed');
  host.coop.relayOnline();const next=take('Daddy','world');guest.coop.relayMessage(next);
  check(!guest.game.connected()&&!host.game.connected(),'resnapshot requires confirmation');
  guest.coop.relayMessage(ack);host.coop.relayMessage(ready);
@@ -60,7 +64,8 @@ function verifySecureRelayReadiness(source,check){
  legacyHost.coop.automaticHost();legacyGuest.coop.automaticJoin();legacyGuest.coop.relayMessage(take('Daddy','world'));
  check(legacyGuest.game.connected(),'legacy guest retains existing readiness');const legacyReady=take('Jozef','ready');check(legacyReady.stamp===undefined,'legacy ready unchanged');legacyHost.coop.relayMessage(legacyReady);check(legacyHost.game.connected(),'legacy host ready');
 }
-verifySecureRelayReadiness(fs.readFileSync(require('node:path').join(__dirname,'..','block-world-coop.js'),'utf8'),assert.ok);
+async function main(){
+await verifySecureRelayReadiness(fs.readFileSync(require('node:path').join(__dirname,'..','block-world-coop.js'),'utf8'),assert.ok);
 console.log('Secure relay confirmed readiness, retry and resnapshot regression PASS');
 function verifyFootballRelay(source,settlementSource,check){
  const messages=[];let clock=1000;const settlementWindow={};new Function('window',settlementSource)(settlementWindow);
@@ -68,7 +73,7 @@ function verifyFootballRelay(source,settlementSource,check){
  function peer(name){
   const el={classList:{toggle(){},add(){},remove(){}},style:{},addEventListener(){}};
   const game={role(){},getWorld(){return {w:180,h:72,world:Array.from({length:72},()=>Array(180).fill(0)),surface:Array(180).fill(40),players:[0,1].map(()=>({x:40,y:40,health:10,facing:1,inventory:{}})),realmIndex:0}},useWorld(){return true},setStatus(){},campWork(){return true},footballAction(player,kind,seq,round,choice){const result=kind==='start'?S.startFootball(settlement,seq):S.footballChoice(settlement,player,seq,round,choice);if(!result)return false;settlement=result;accepted++;return true;}};
-  const window={JWSecureOnly:true,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>messages.push({from:name,m})},addEventListener(){}};
+  const window={JWSecureOnly:true,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>{messages.push({from:name,m});return Promise.resolve(true);}},addEventListener(){}};
   const storage={getItem:()=>name,setItem(){},removeItem(){}},document={getElementById:()=>el,addEventListener(){}};
   new Function('window','document','localStorage','sessionStorage','location','performance','setInterval','clearInterval','setTimeout','clearTimeout',source)(window,document,storage,storage,{hash:''},{now:()=>clock},()=>1,()=>{},()=>1,()=>{});
   return {game,coop:window.BlockWorldCoop};
@@ -403,3 +408,6 @@ assert.equal(workshop.markLogger(0,{x:lp.x+6,y:lp.y-1}),false);
 workshopTest.advance(45);assert.equal(workshop.beginLoggerMark(),true);const camera=workshopTest.window.__inspect.camera(),zoom=workshopTest.window.__inspect.cameraZoom();for(const fn of workshopTest.document.getElementById('game').events.pointerdown)fn({pointerType:'mouse',clientX:((lp.x-4+.5)*40-camera.x)*zoom,clientY:((lp.y-1+.5)*40-camera.y)*zoom});assert.equal(workshop.getWorld().world[lp.y-1][lp.x-4],4,'designation tap does not mine');assert.ok(workshop.getWorld().settlement.economy.logger.target,'designation tap assigns work');
 workshopTest.advance(600);const carrying=workshop.getWorld();assert.equal(carrying.world[lp.y-1][lp.x-4],0);assert.equal(carrying.settlement.economy.logger.cargo,1);assert.equal(carrying.settlement.stock[4]??0,0);
 assert.equal(workshop.useWorld(carrying),true);workshopTest.advance(600);assert.equal(workshop.getWorld().settlement.stock[4],1);assert.equal(workshop.getWorld().settlement.economy.logger.delivered,1);console.log('Actual designated timber removal, carried inventory, reload and depot delivery PASS');
+
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

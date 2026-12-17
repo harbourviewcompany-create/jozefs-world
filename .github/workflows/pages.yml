@@ -111,7 +111,7 @@ jobs:
             --exclude '.github' --exclude 'tests' --exclude 'scripts' \
             --exclude '/supabase/' --exclude '/multiplayer-server/' \
             --exclude '/artifacts/' --exclude '/.hq21-evidence/' --exclude '/qa-shots/' --exclude '/prototypes/' --exclude '/docs/' --exclude '/AGENTS.md' --exclude 'node_modules/' --exclude '.gitignore' \
-            --exclude '/render.yaml' --exclude '/MASTER_ENGINEERING_REGISTER.md' \
+            --exclude '/render.yaml' --exclude '/MASTER_ENGINEERING_REGISTER.md' --exclude '/JOZEFS_WORLD_MASTER_ENGINEERING_REGISTER.md' \
             --exclude '/FRONTIER-LAUNCH-GATES.md' --exclude '/STUDIO-QUALITY-STANDARD.md' \
             --exclude '/VISUAL-REDESIGN-ROADMAP.md' ./ _site/
           cp -R prime/dist/. _site/prime/
@@ -127,12 +127,20 @@ jobs:
           test ! -e _site/supabase
           test ! -e _site/multiplayer-server
           test ! -e _site/MASTER_ENGINEERING_REGISTER.md
+          test ! -e _site/JOZEFS_WORLD_MASTER_ENGINEERING_REGISTER.md
           test ! -e _site/docs
           test ! -e _site/prototypes
           test ! -e _site/AGENTS.md
           test ! -e _site/render.yaml
           if find _site -type f \( -name '*.sql' -o -name '.env' -o -name '.env.*' \) -print -quit | grep -q .; then echo 'Non-runtime database or environment file in release artifact'; exit 1; fi
           git rev-parse HEAD > _site/release-sha.txt
+          node scripts/verify-published-release.cjs manifest _site "$(git rev-parse HEAD)"
+      - name: Retain independent release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: certified-release-manifest
+          path: _site/release-manifest.json
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.approved_sha == github.sha
         with:
@@ -164,7 +172,21 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/certify-release.cjs
+      - name: Require GitHub Actions publishing source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/verify-published-release.cjs pages-mode
+      - name: Download trusted artifact manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: certified-release-manifest
+          path: "${{ runner.temp }}/certified-release-manifest"
       - uses: actions/configure-pages@v5
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify actual deployed HQ and secure runtime bytes
+        env:
+          LIVE_BASE: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          node scripts/verify-published-release.cjs verify "$RUNNER_TEMP/certified-release-manifest/release-manifest.json" "$GITHUB_SHA" "${LIVE_BASE%/}/"

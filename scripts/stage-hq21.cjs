@@ -18,7 +18,7 @@ function stage({launcher,script,classic,world,worker}){
  stagedScript=replaceOnce(stagedScript,"window.addEventListener('pageshow',activate);","window.addEventListener('pageshow',activate);\n if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}),{once:true});");
  // Add a return link only on the old HQ surface, avoiding game control overlays.
  const archived=replaceOnce(classic,"<div class=\"nav-brand\"><span class=\"studio-brand-mark\" aria-hidden=\"true\">J<span>11</span></span><span class=\"studio-brand-title\">JOZEF <b>FC</b><small>THE FUTURE IS OURS</small></span></div>","<a class=\"nav-brand\" id=\"hq21-return\" href=\"./index.html#hq-play\" aria-label=\"Return to new HQ\" style=\"min-height:44px;text-decoration:none\"><span class=\"studio-brand-mark\" aria-hidden=\"true\">J<span>11</span></span><span class=\"studio-brand-title\">JOZEF <b>FC</b><small>BACK TO HQ</small></span></a>");
- let cache=replaceOnce(worker,"const CACHE='jozef-fc-app-shell-v194';","const CACHE='jozef-fc-app-shell-v195';");
+ let cache=replaceOnce(worker,"const CACHE='jozef-fc-app-shell-v194';","const CACHE='jozef-fc-app-shell-v196';");
  cache=replaceOnce(cache,"'./','./index.html','./world.html',","'./','./index.html','./world.html','./classic.html','./hq21.html','./hq21.js','./hq21.css','./hq21-pitch.svg','./hq21-entry.js',");
  return {'index.html':page,'world.html':page,'hq21.html':page,'classic.html':archived,'hq21.js':stagedScript,'hq21-entry.js':entry,'sw.js':cache};
 }

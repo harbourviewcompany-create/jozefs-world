@@ -194,3 +194,12 @@ test('retired Versus connections cannot mutate a replacement match',()=>{
 test('match timers and layout are scoped to their owner',()=>{
  const code=read('versus.js');assert.match(code,/clearTimeout\(kickoffCallTimer\);kickoffCallTimer=null/);assert.match(code,/state\.matchId===matchId&&room\.phase==='playing'/);assert.match(code,/if\(lastLayoutPlaying!==playing\)\{\s*lastLayoutPlaying=playing;/);
 });
+
+test('match-owned star respawn and call timers are cancelled and cannot mutate successor matches',()=>{
+ const code=read('versus.js'),start=code.indexOf('let starRespawnTimer='),end=code.indexOf('let shake',start);
+ const cancelled=[];const make=new Function('clearTimeout',code.slice(start,end)+';return {set:()=>{starRespawnTimer=11;resetCallTimer=12;},cancel:cancelMatchTimers,read:()=>[starRespawnTimer,resetCallTimer]};');
+ const api=make(id=>cancelled.push(id));api.set();api.cancel();assert.deepEqual(cancelled,[11,12]);assert.deepEqual(api.read(),[null,null]);
+ assert.match(code,/starRespawnTimer=setTimeout\(\(\)=>\{starRespawnTimer=null;if\(state\.matchId===matchId&&room\.phase==='playing'/);
+ assert.match(code,/resetCallTimer=setTimeout\(\(\)=>\{resetCallTimer=null;if\(state\.matchId===matchId&&room\.phase==='playing'&&state\.call===resetCall/);
+ assert.match(code,/function freshMatch\(\)\{resetMatchPresentation\(\);cancelMatchTimers\(\)/);
+});

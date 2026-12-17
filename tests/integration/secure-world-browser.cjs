@@ -157,7 +157,10 @@ const server=http.createServer((req,res)=>{
     if(!g.useWorld(w))throw Error('Synthetic camp fixture failed');
     BlockWorldCoop.relayOnline();
    });
-   await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getConstruction()?.complete,null,{timeout:20000});
+   try{await jozef.page.waitForFunction(()=>BlockWorld2D.connected()&&BlockWorld2D.getConstruction()?.complete,null,{timeout:20000});}catch(error){
+    const peers=await Promise.allSettled([daddy.page,jozef.page].map(page=>page.evaluate(()=>({handshake:BlockWorldCoop.handshakeDiagnostics(),constructionComplete:BlockWorld2D.getConstruction()?.complete??false,session:window.__secureTest?.session?.status?.()??null}))));
+    console.error('Synthetic camp refresh failure:',JSON.stringify(peers.map(p=>p.status==='fulfilled'?p.value:{unavailable:true})));throw error;
+   }
    await jozef.page.evaluate(()=>BlockWorld2D.requestConstruction('found'));
    await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.workshop,null,{timeout:20000});
    await daddy.page.evaluate(()=>{for(const [id,n] of [[7,4],[59,3]])if(!BlockWorld2D.depotTransfer(0,id,'deposit',n))throw Error('Camp funding failed');});
@@ -255,6 +258,11 @@ const server=http.createServer((req,res)=>{
    });
    await daddy.page.waitForFunction(()=>BlockWorld2D.getFootball().ready,null,{timeout:20000});
    await jozef.page.waitForFunction(()=>BlockWorld2D.getFootball().ready,null,{timeout:20000});
+   const originalWorldUrl=daddy.page.url();
+   await daddy.page.evaluate(()=>document.getElementById('jw-shared-football').click());
+   await daddy.page.waitForSelector('#bw-football-panel:visible');
+   assert.equal(daddy.page.url(),originalWorldUrl,'Village Cup shortcut stays in authoritative world');
+   await daddy.page.locator('#bw-football-close').click();
    await daddy.page.locator('#jw-enter-sports').click();
    await jozef.page.locator('#jw-enter-sports').click();
    await jozef.page.locator('#bw-football-start').click();
@@ -276,9 +284,9 @@ const server=http.createServer((req,res)=>{
    assert.ok((await jozef.page.locator('#jw-family-progress').textContent()).includes('Village Cup'));
    console.log('Actual two-player football UI, physical pitch guard and saved canonical trophies PASS');
   }
-  if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());if(entry){await daddy.page.route('**/jozefworld-sports.html?from=shared',route=>route.fulfill({contentType:'text/html',body:'<a href="/jozefworld-shared.html">Return to our world</a>'}));await daddy.page.evaluate(()=>document.querySelector('a[href="./jozefworld-sports.html?from=shared"]').click());await daddy.page.waitForURL('**/jozefworld-sports.html?from=shared',{timeout:20000});}else await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
+  if(sdk){await jozef.page.evaluate(()=>__secureTest.startLifecycle());if(entry){await daddy.page.evaluate(()=>document.querySelector('#toolbar a[href="./"]').click());await daddy.page.waitForURL(u=>u.pathname==='/',{timeout:20000});await daddy.page.waitForSelector('#hq-primary-adventure:visible');}else await daddy.page.evaluate(()=>__secureTest.session.stop());await jozef.page.waitForFunction(()=>__secureTest.session.status().mode==='host',null,{timeout:20000});await jozef.page.evaluate(()=>__secureTest.stopLifecycle());console.log('Official SDK automatic lease polling and takeover PASS');}
   else {await daddy.page.evaluate(()=>__secureTest.session.stop());assert.equal(await jozef.page.evaluate(()=>__secureTest.session.tick()),'host');}
-  if(entry){await daddy.page.goto(origin+'/',{waitUntil:'domcontentloaded'});await daddy.page.locator('[data-category="world"]').click();await daddy.page.waitForSelector('#world:visible');await daddy.page.locator('[data-route="shared"]').click();await daddy.page.waitForURL('**/jozefworld-shared.html');const returned=await bootstrap(daddy.page,null);assert.equal(returned.mode,'guest');assert.equal(returned.identity.player,'Daddy');await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===4&&BlockWorld2D.getSettlement()?.economy.gardener?.enabled===false,null,{timeout:20000});console.log('Save-before-travel, automatic lease handoff and real staged HQ private-world re-entry PASS (prior stadium destination synthetic)');}
+  if(entry){await daddy.page.locator('#hq-primary-adventure').click();await daddy.page.waitForURL('**/jozefworld-shared.html');const returned=await bootstrap(daddy.page,null);assert.equal(returned.mode,'guest');assert.equal(returned.identity.player,'Daddy');await daddy.page.waitForFunction(()=>BlockWorld2D.getSettlement()?.economy.completed===4&&BlockWorld2D.getSettlement()?.economy.gardener?.enabled===false,null,{timeout:20000});console.log('Save-before-travel, automatic lease handoff and real staged HQ direct private-world re-entry PASS');}
   const saved=await jozef.page.evaluate(async()=>await __secureTest.client.read());
   assert.equal(saved.world.world[a.y][a.x],7);assert.equal(saved.world.world[b.y][b.x],4);if(!sdk)assert.equal(saved.world.world[later.y][later.x],8);
   assert.equal(await jozef.page.evaluate(()=>__secureTest.session.status().mode),'host');
