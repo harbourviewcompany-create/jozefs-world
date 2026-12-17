@@ -15,3 +15,6 @@ Initial exact-head CI syntax and contracts passed, but Chromium family-tab asser
 
 ## Iteration 3 — approved-art transfer
 Eight source-cropped WebP scene assets and a 390x520 reference derivative were transferred with verified SHA-256 byte identity. Manifest now selects them at runtime; original vector assets remain only as development history. The approved original image hash and crop boxes are recorded in PROVENANCE.json. Browser CI now generates side-by-side and pixel-difference diagnostics. This is not certification of artistic equivalence; actual relief geometry, larger source artwork, and physical iPhone acceptance remain open.
+
+## Iteration 4 — screenshot-driven URL correction
+Iteration 2 exact-head workflow passed Chromium and WebKit at five viewports, including native WebGL (390x844, no horizontal overflow or JS errors). Visual inspection still showed blank card art and background, caused by stylesheet-relative CSS custom-property URLs. Resolved each scene to an absolute same-origin URL using document.baseURI, added per-image decode evidence, required eight uploaded WebGL textures, and added CSS URL assertions. Prior screenshots are superseded; exact-head reference-art screenshot certification remains required.
