@@ -92,6 +92,7 @@ function footballAction(kind,choice){const m=g.getFootball?.();if(!m?.ready)retu
 if(secure&&footballPanel){
  window.JWOpenFootball=()=>{footballPanel.hidden=false;refreshFootball();};
  $('bw-football-open')?.addEventListener('click',window.JWOpenFootball);
+ $('jw-shared-football')?.addEventListener('click',window.JWOpenFootball);
  $('bw-football-close')?.addEventListener('click',()=>{footballPanel.hidden=true;});
  $('bw-football-start')?.addEventListener('click',()=>footballAction('start'));
  for(let i=0;i<3;i++)$('bw-football-lane-'+i)?.addEventListener('click',()=>footballAction('choice',i));
