@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check hq23/globe.js && node --check hq23/hq.js && node --test tests/hq23-contract.test.cjs
+      - run: node --check hq23/globe.js && node --check hq23/hq.js && node --check hq23/relief.js && node --test tests/hq23-contract.test.cjs tests/hq23-relief.test.cjs
       - name: Build verified GPU texture assets
         run: |
           python -m pip install Pillow==11.3.0
