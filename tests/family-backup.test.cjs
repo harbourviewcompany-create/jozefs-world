@@ -108,3 +108,41 @@ test('v4 export and restore reject malformed current grids before writing anythi
  }
  assert.equal(target.getItem('jozefs-world-block-v4'),good);
 });
+
+const frontierWorld=()=>{
+ const buildings={},constructionTimes={};
+ for(let i=0;i<340;i++){const k=(i%48)+','+Math.floor(i/48);buildings[k]='road';constructionTimes[k]=1797516000000+i;}
+ return {version:1,seed:72631,year:7,stock:{wood:24,stone:12,food:35,coins:60},buildings,constructionTimes,citizenRoster:[],simulationCheckpoint:{version:1,year:7,revision:2,citizens:[{id:'1',job:'farmer',activity:'working',x:12,z:14}]}};
+};
+const kingdomWorld=()=>({version:1,turn:8,coins:110,wood:35,food:50,population:4,happiness:75,research:0,trophies:0,tiles:Array.from({length:64},(_,i)=>i===27?'home':null),history:['Founded'],achievements:[],policy:'balanced'});
+test('Frontier and Kingdom transfer preserves modern timestamps, large maps, citizens and nested recovery history',async()=>{
+ const raw=JSON.stringify(frontierWorld()),history=JSON.stringify([{at:1797516000000,reason:'Previous world',raw}]);
+ const records={'jw-frontier-v1':raw,'jw-frontier-backups-v1':history,'jw-frontier-avatar-v1':'{"x":12.5,"y":14}','jw-kingdom-v1':JSON.stringify(kingdomWorld())};
+ assert.ok(raw.length>10000);
+ const pack=kit.create(storage({...records,'jw-frontier-guide-dismissed':'1','jw-shared-v2-local':'private'}));
+ assert.deepEqual({...pack.data},records);
+ const target=storage({'jozefs-world-family-pair-v1':'KEEP'});
+ const result=await kit.restore(JSON.stringify(pack),target);
+ for(const [key,value] of Object.entries(records))assert.equal(target.getItem(key),value);
+ assert.equal(result.worlds,2);
+ assert.equal(target.getItem('jozefs-world-family-pair-v1'),'KEEP');
+});
+test('civilization backup rejects corrupt coordinates, unknown structures, nested history, and inherited Kingdom types',async()=>{
+ const world=frontierWorld(),key='jw-frontier-v1',raw=JSON.stringify(world),target=storage({[key]:raw}),pack=kit.create(target);
+ const bad=[
+ [key,JSON.stringify({...world,buildings:{'48,0':'home'}})],
+ [key,JSON.stringify({...world,buildings:{'0,0':'constructor'}})],
+ ['jw-frontier-backups-v1',JSON.stringify([{at:1797516000000,reason:'Previous world',raw:'{"version":1}'}])],
+ ['jw-frontier-avatar-v1','{"x":48,"y":10}'],
+ ['jw-kingdom-v1',JSON.stringify({...kingdomWorld(),tiles:Array(64).fill('constructor')})]
+ ];
+ for(const [k,v] of bad)await assert.rejects(kit.restore({...pack,data:{...pack.data,[k]:v}},target),/Invalid/);
+ assert.equal(target.getItem(key),raw);
+});
+test('restore reports incomplete local rollback rather than masking it with original write error',async()=>{
+ const pack=kit.create(storage({'jozefs-world-player-v1':'{"xp":100}','jw-kingdom-v1':JSON.stringify(kingdomWorld())}));
+ const target=storage({'jozefs-world-player-v1':'{"xp":10}'});
+ const set=target.setItem;
+ target.setItem=(k,v)=>{if(k==='jw-kingdom-v1'||v==='{"xp":10}')throw Error('Storage failed');set(k,v);};
+ await assert.rejects(kit.restore(pack,target),/could not be rolled back/);
+});
