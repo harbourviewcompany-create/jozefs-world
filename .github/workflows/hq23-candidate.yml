@@ -23,13 +23,16 @@ jobs:
         with:
           node-version: '22'
       - run: node --check hq23/globe.js && node --check hq23/hq.js && node --test tests/hq23-contract.test.cjs
+      - name: Build verified GPU texture assets
+        run: |
+          python -m pip install Pillow==11.3.0
+          python scripts/build-hq23-textures.py
       - run: npm install --no-save playwright@1.56.1
       - run: npx playwright install --with-deps chromium webkit
       - run: node tests/hq23-browser.cjs
       - name: Compare actual screenshots against approved reference derivative
         if: always()
         run: |
-          python -m pip install Pillow==11.3.0
           python scripts/certify-hq23-screenshot.py .hq23-evidence
           for engine in chromium webkit; do
             test -f ".hq23-evidence/$engine-390x520.png"
@@ -41,3 +44,10 @@ jobs:
           name: hq23-browser-evidence
           path: .hq23-evidence/
           include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hq23-generated-textures
+          path: |
+            hq23/art/*.hqt
+            hq23/art/textures.json

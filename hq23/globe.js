@@ -148,10 +148,10 @@ function glRenderer(canvas,onTexture){
   return {b:[make(geo.positions),make(geo.normals),make(geo.tints)],count:geo.tints.length};
  };
 
- // Upload verified, CPU-owned pixels instead of passing a CanvasImageSource to WebGL.
- // WebKit previously accepted the canvas upload and reported readiness but sampled black.
- // RGBA byte upload, explicit completeness state, and post-render readback are independent checks.
- let disposed=false;const textures=new Map();const blank=gl.createTexture();
+
+ // Build-generated palette textures are independent of browser image/canvas conversion.
+ // Decode only integer bytes; no driver-dependent CanvasImageSource or mipmap upload.
+ let disposed=false;const textures=new Map();const blank=gl.createTexture();let textureLoadComplete=false;
  function configureTexture(texture,width,height,bytes){
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
@@ -164,32 +164,41 @@ function glRenderer(canvas,onTexture){
   const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('Texture upload GL error '+error);
  }
  configureTexture(blank,1,1,new Uint8Array([0,0,0,255]));
- for(const d of DESTINATIONS){
-  if(textures.has(d.art))continue;
-  const entry={texture:gl.createTexture(),ready:false,error:null,sourceMean:0,sourceRange:0};
-  textures.set(d.art,entry);
-  const image=new Image();
-  image.onload=()=>{
-   if(disposed||gl.isContextLost())return;
-   try{
-    const c=document.createElement('canvas');c.width=c.height=256;
-    const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('No CPU raster context');
-    const crop=Math.min(image.naturalWidth,image.naturalHeight);
-    ctx.drawImage(image,(image.naturalWidth-crop)/2,(image.naturalHeight-crop)/2,crop,crop,0,0,256,256);
-    const raster=ctx.getImageData(0,0,256,256).data;
-    const bytes=new Uint8Array(raster.length);let min=255,max=0,sum=0,count=0;
-    for(let y=0;y<256;y++)bytes.set(raster.subarray(y*1024,(y+1)*1024),(255-y)*1024);
-    for(let i=0;i<bytes.length;i+=4){const l=(bytes[i]+bytes[i+1]+bytes[i+2])/3;min=Math.min(min,l);max=Math.max(max,l);sum+=l;count++;}
-    entry.sourceMean=sum/count;entry.sourceRange=max-min;
-    if(entry.sourceMean<12||entry.sourceRange<20)throw Error('Source raster is blank or uniform');
-    configureTexture(entry.texture,256,256,bytes);
-    entry.ready=true;
-   }catch(e){entry.error=String(e.message||e);}
-   onTexture();
-  };
-  image.onerror=()=>{entry.error='Image decode failed';onTexture();};
-  image.src=new URL(root.HQ23Art.url(d.art),document.baseURI).href;
+ const textureNames=[...new Set(DESTINATIONS.map(d=>d.art))];
+ for(const name of textureNames)textures.set(name,{texture:gl.createTexture(),ready:false,error:null,sourceMean:0,sourceRange:0});
+ async function loadTexturePack(){
+  try{
+   const url=new URL('hq23/art/textures.json',document.baseURI);
+   const response=await fetch(url,{cache:'default'});if(!response.ok)throw Error('Texture manifest HTTP '+response.status);
+   const manifest=await response.json();
+   if(manifest.version!==1||manifest.width!==128||manifest.height!==128||!manifest.assets)throw Error('Invalid texture manifest');
+   await Promise.all(textureNames.map(async name=>{
+    const entry=textures.get(name);
+    try{
+     const info=manifest.assets[name];if(!info||info.bytes!==17160||!/^[a-f0-9]{64}$/.test(info.sha256))throw Error('Invalid manifest entry');
+     const result=await fetch(new URL(name+'.hqt',url));if(!result.ok)throw Error('Texture HTTP '+result.status);
+     const bytes=new Uint8Array(await result.arrayBuffer());
+     if(bytes.length!==17160||String.fromCharCode(...bytes.subarray(0,4))!=='HQ23'||bytes[4]!==128||bytes[5]!==128||bytes[6]!==0||bytes[7]!==1)throw Error('Invalid palette texture header');
+     if(!root.crypto?.subtle)throw Error('Secure context required for texture integrity');
+     const digest=new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes));
+     const hash=Array.from(digest,v=>v.toString(16).padStart(2,'0')).join('');
+     if(hash!==info.sha256)throw Error('Texture SHA-256 mismatch');
+     const rgba=new Uint8Array(128*128*4);let min=255,max=0,sum=0;
+     for(let i=0;i<128*128;i++){
+      const p=8+bytes[776+i]*3,k=i*4;
+      const r=bytes[p],g=bytes[p+1],b=bytes[p+2];rgba[k]=r;rgba[k+1]=g;rgba[k+2]=b;rgba[k+3]=255;
+      const l=(r+g+b)/3;min=Math.min(min,l);max=Math.max(max,l);sum+=l;
+     }
+     entry.sourceMean=sum/(128*128);entry.sourceRange=max-min;
+     if(entry.sourceMean<12||entry.sourceRange<20)throw Error('Source raster is blank or uniform');
+     if(disposed||gl.isContextLost())return;
+     configureTexture(entry.texture,128,128,rgba);entry.ready=true;
+    }catch(e){entry.error=String(e.message||e);}
+   }));
+  }catch(e){for(const entry of textures.values())if(!entry.ready)entry.error=String(e.message||e);}
+  finally{textureLoadComplete=true;if(!disposed)onTexture();}
  }
+ loadTexturePack();
 
  const globe=createMesh(sphereGeometry());
  const panels=FACES.map(face=>createMesh(plateGeometry(face)));
@@ -221,7 +230,7 @@ function glRenderer(canvas,onTexture){
   const mean=sum/count;
   return {mean,standardDeviation:Math.sqrt(Math.max(0,square/count-mean*mean)),opaqueFraction:opaque/count,error};
  }
- return {render,dispose,gl,inspectCenter,textureStatus:()=>({ready:[...textures.values()].filter(t=>t.ready).length,total:textures.size,errors:[...textures].filter(([,t])=>t.error).map(([name,t])=>({name,error:t.error})),sources:[...textures].map(([name,t])=>({name,mean:t.sourceMean,range:t.sourceRange}))})};
+ return {render,dispose,gl,inspectCenter,textureStatus:()=>({ready:[...textures.values()].filter(t=>t.ready).length,total:textures.size,complete:textureLoadComplete,errors:[...textures].filter(([,t])=>t.error).map(([name,t])=>({name,error:t.error})),sources:[...textures].map(([name,t])=>({name,mean:t.sourceMean,range:t.sourceRange}))})};
 }
 
 let instance=null;function mount(canvas,opts){let renderer=null,frame=0,last=0,yaw=0,pitch=0,selected=0,selectedFace=0,target=null,velocity=[0,0],pointer=null,visible=true,quality=opts.quality,motion=opts.motion,failed=false,intersect=true;const wrap=(a,c)=>a+Math.PI*2*Math.round((c-a)/(Math.PI*2));function active(){return visible&&intersect&&!document.hidden&&!failed&&!!renderer;}function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}function request(){if(active()&&!frame)frame=requestAnimationFrame(paint);}function fail(){stop();failed=true;renderer?.dispose();renderer=null;opts.onFallback();}function resize(){const size=Math.max(180,Math.min(quality==='eco'?400:760,Math.round(canvas.clientWidth*Math.min(devicePixelRatio||1,quality==='eco'?1:1.65))));if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;}function paint(t){frame=0;if(!active())return;const dt=last?Math.min(.05,(t-last)/1000):.016;last=t;if(target){const k=motion?1:1-Math.exp(-dt*9);yaw+=(target[0]-yaw)*k;pitch+=(target[1]-pitch)*k;if(Math.abs(target[0]-yaw)+Math.abs(target[1]-pitch)<.003){[yaw,pitch]=target;target=null;}}else if(!pointer&&!motion){yaw+=velocity[0]*dt;pitch+=velocity[1]*dt;velocity=velocity.map(v=>v*Math.exp(-dt*5));if(Math.abs(velocity[0])+Math.abs(velocity[1])<.02)velocity=[0,0];}try{resize();if(!renderer.render(yaw,pitch,.86,selectedFace,t/1000)){fail();return;}}catch{fail();return;}if(target||(!pointer&&Math.abs(velocity[0])+Math.abs(velocity[1])>.02))request();else last=0;}function focus(i,immediate=false,faceIndex=i){selected=i;selectedFace=faceIndex;const n=FACES[faceIndex].normal;target=[wrap(-Math.atan2(n[0],n[2]),yaw),wrap(Math.atan2(n[1],Math.hypot(n[0],n[2])),pitch)];velocity=[0,0];if(immediate||motion){[yaw,pitch]=target;target=null;}request();}function init(){try{renderer=glRenderer(canvas,request);if(!renderer){fail();return;}focus(selected,true,selectedFace);}catch{fail();}}canvas.addEventListener('pointerdown',e=>{if(pointer||!active()||(e.pointerType==='mouse'&&e.button!==0))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};target=null;velocity=[0,0];canvas.setPointerCapture?.(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.travel+=Math.hypot(dx,dy);const k=3.6/Math.max(180,canvas.clientWidth);yaw+=dx*k;pitch+=dy*k;velocity=motion?[0,0]:[dx*k*30,dy*k*30];pointer.x=e.clientX;pointer.y=e.clientY;request();});canvas.addEventListener('pointerup',e=>{if(pointer?.id!==e.pointerId)return;const travel=pointer.travel;pointer=null;if(travel<9){const b=canvas.getBoundingClientRect(),i=hitTest((e.clientX-b.left-b.width/2)/(b.width*.43),-(e.clientY-b.top-b.height/2)/(b.height*.43),yaw,pitch);if(i>=0){opts.onSelect(FACES[i].route);focus(FACES[i].route,false,i);}}request();});for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{pointer=null;velocity=[0,0];});canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail();});canvas.addEventListener('webglcontextrestored',()=>{if(!failed)return;failed=false;opts.onRestore?.();init();});document.addEventListener('visibilitychange',()=>{if(active())request();else stop();});root.addEventListener('resize',request,{passive:true});root.addEventListener('pagehide',()=>{stop();if(renderer){renderer.dispose();renderer=null;}});root.addEventListener('pageshow',e=>{if(e.persisted&&!failed&&!renderer)init();});if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{intersect=entries[0].isIntersecting;if(active())request();else stop();}).observe(canvas);init();instance={focus,preferences(q,m){quality=q;motion=m;if(m)velocity=[0,0];request();},setVisible(v){visible=v;if(v)request();else stop();},status:()=>failed?'fallback':renderer?'webgl':'inactive',inspectSurface:()=>{if(!renderer||!active())return null;renderer.render(yaw,pitch,.86,selectedFace,performance.now()/1000);return renderer.inspectCenter();},textureStatus:()=>renderer?.textureStatus()||{ready:0,total:0}};return instance;}root.HQ23Globe={mount,setVisible:v=>instance?.setVisible(v),topology:()=>FACES.map(f=>({route:f.route,vertices:f.vertices.length}))};})(window);
