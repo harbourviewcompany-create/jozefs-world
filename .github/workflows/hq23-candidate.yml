@@ -1,0 +1,34 @@
+name: HQ23 mobile candidate
+on:
+  push:
+    branches: [design/hq23-mobile-visual-reconstruction]
+  pull_request:
+    paths: ['hq23.html','hq23/**','tests/hq23-*','.github/workflows/hq23-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact head
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check hq23/globe.js && node --check hq23/hq.js && node --test tests/hq23-contract.test.cjs
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/hq23-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hq23-browser-evidence
+          path: .hq23-evidence/
+          include-hidden-files: true
