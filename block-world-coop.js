@@ -37,6 +37,8 @@ let inputAt=0,stateAt=0,snapshotAt=0,lastRealm=-1,editCount=0;
 let lastActionAt=0,lastGiveAt=0,lastRegroupAt=[-15000,-15000],lastResync=0;
 // Secure relay delivery is asynchronous; the guest must see the host's acknowledgement.
 let hostStamp=0,guestStamp=0,handshakeAt=0,handshakeResyncAt=0;
+let worldTransfer=null,worldTransferGeneration=0,lastWorldTransfer=null;
+const handshakeCounts={started:0,coalesced:0,completed:0,failed:0,acknowledged:0,staleAck:0};
 const campKinds=['recruit','saw','sticks','cancel','upgrade','charcoal','auto-on','auto-off','recruit-gardener','garden-on','garden-off','recruit-logger','logger-on','logger-off'];
 let campSequence=0,campReceiveStamp=0;const campReceipts=new Map();
 
@@ -85,7 +87,7 @@ function status(msg, keepLoader){
 }
 function show(){$('coop-panel').classList.add('open');}
 function hide(){$('coop-panel').classList.remove('open');}
-function send(v){try{if(conn?.open){conn.send(v);return;}if(window.BlockWorldRelay?.connected?.())window.BlockWorldRelay.send(v);}catch(_){}}
+function send(v){try{if(conn?.open){conn.send(v);return true;}if(window.BlockWorldRelay?.connected?.())return window.BlockWorldRelay.send(v);}catch(_){}return false;}
 
 function guestId(){
  try{
@@ -103,12 +105,25 @@ function validWorld(s){return s&&Number.isInteger(s.w)&&Number.isInteger(s.h)&&W
 function validState(s){return s&&Array.isArray(s.players)&&s.players.length===2&&s.players.every(validPlayer);}
 
 function fullWorld(){
+ if(secureOnly&&worldTransfer){handshakeCounts.coalesced++;return;}
  try{
   const w=g.getWorld();
   const stamp=secureOnly?(hostStamp=Math.max(Date.now(),hostStamp+1)):Date.now();
-  send({t:'world',w,stamp});
   lastRealm=w.realmIndex;snapshotAt=performance.now();
- }catch(_){}
+  if(!secureOnly){send({t:'world',w,stamp});return;}
+  // Keep the acknowledgement stamp stable throughout an asynchronous chunk transfer.
+  // Subsequent resync requests may retry after this transfer settles.
+  const generation=worldTransferGeneration,transfer={stamp};
+  worldTransfer=transfer;handshakeCounts.started++;
+  Promise.resolve(send({t:'world',w,stamp})).then(ok=>{
+   if(generation!==worldTransferGeneration)return;
+   lastWorldTransfer=ok===true?'sent':'failed';
+   handshakeCounts[ok===true?'completed':'failed']++;
+  },()=>{
+   if(generation!==worldTransferGeneration)return;
+   lastWorldTransfer='failed';handshakeCounts.failed++;
+  }).finally(()=>{if(worldTransfer===transfer)worldTransfer=null;});
+ }catch(_){if(secureOnly){worldTransfer=null;lastWorldTransfer='failed';handshakeCounts.failed++;}}
 }
 
 function guestReady(){
@@ -142,7 +157,8 @@ function onMsg(m){
   return;
  }
  if(m.t==='ready'&&role==='host'){
-  if(secureOnly&&(!hostStamp||m.stamp!==hostStamp))return;
+  if(secureOnly&&(!hostStamp||m.stamp!==hostStamp)){handshakeCounts.staleAck++;return;}
+  if(secureOnly)handshakeCounts.acknowledged++;
   ready=true;g.role(myIndex());status(otherName()+' joined your world!');
   if(secureOnly)send({t:'ready-ack',stamp:hostStamp});
   if($('btn-switch'))$('btn-switch').style.display='none';
@@ -259,6 +275,7 @@ function leave(opts={}){
  const wasGuest=role==='guest';
  destroyPeer();
  ready=false;role='solo';retryCount=0;lastRealm=-1;guestStamp=0;handshakeAt=0;handshakeResyncAt=0;
+ worldTransferGeneration++;worldTransfer=null;lastWorldTransfer=null;
  g.remoteInput={left:false,right:false,jump:false};
  if($('coop-share'))$('coop-share').disabled=true;
  if($('coop-disconnect'))$('coop-disconnect').disabled=true;
@@ -472,6 +489,7 @@ function automaticJoin(){
 }
 window.BlockWorldCoop=Object.freeze({
  role:()=>role,connected,host:startHost,join:()=>join(false),
+ handshakeDiagnostics:()=>({role,ready,transport:connected(),hostStamp,guestStamp,transferInFlight:!!worldTransfer,lastWorldTransfer,...handshakeCounts}),
  disconnect:()=>leave({reason:'Stopped'}),requestMode:mode=>{if(['creative','survival'].includes(mode))send({t:'mode-request',mode});},code:()=>hostId||invitedHost,relayMessage,relayOnline,automaticHost,automaticJoin
 });
 // Resume only an explicitly joined guest tab, never authorize access by this marker.

@@ -48,3 +48,46 @@ test('guest readiness requires complete validated terrain and accepted restore',
  assert.match(coop,/s\.surface\.length===s\.w/);
  assert.match(coop,/if\(g\.useWorld\(m\.w\)===false\)/);
 });
+
+const vm=require('node:vm');
+function secureHarness(){
+ const sent=[],pending=[];let now=1000;
+ const node=()=>({classList:{toggle(){},add(){},remove(){}},style:{},addEventListener(){}});
+ const nodes=new Map(),game={getWorld:()=>({realmIndex:0}),role(){},saveHost(){}};
+ const window={JWSecureOnly:true,BlockWorld2D:game,BlockWorldRelay:{connected:()=>true,send:m=>{
+  sent.push(structuredClone(m));
+  if(m.t==='world')return new Promise(resolve=>pending.push(resolve));
+  return Promise.resolve(true);
+ }},addEventListener(){}};
+ const context={window,document:{getElementById:id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)},addEventListener(){},hidden:false},localStorage:{getItem:()=> 'Daddy',setItem(){}},sessionStorage:{removeItem(){}},location:{hash:''},performance:{now:()=>now},Date:{now:()=>now},setInterval(){return 1},clearInterval(){},setTimeout(){return 1},clearTimeout(){},Promise,structuredClone};
+ vm.runInNewContext(coop,context);
+ return {api:window.BlockWorldCoop,sent,pending,game,advance:()=>{now+=6000;}};
+}
+const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+test('secure host coalesces overlapping full snapshot transfers without invalidating acknowledgements',async()=>{
+ const f=secureHarness();f.api.automaticHost();f.api.relayOnline();
+ const first=f.sent.find(m=>m.t==='world');
+ assert.ok(first);
+ f.advance();f.api.relayMessage({t:'resync'});f.api.relayMessage({t:'resync'});
+ assert.equal(f.sent.filter(m=>m.t==='world').length,1);
+ assert.equal(f.api.handshakeDiagnostics().hostStamp,first.stamp);
+ f.api.relayMessage({t:'ready',stamp:first.stamp});
+ assert.equal(f.game.connected(),true);
+ assert.equal(f.sent.filter(m=>m.t==='ready-ack').length,1);
+ f.pending.shift()(true);await settle();
+ assert.equal(f.api.handshakeDiagnostics().transferInFlight,false);
+ f.api.relayMessage({t:'resync'});
+ assert.equal(f.sent.filter(m=>m.t==='world').length,2);
+ assert.ok(f.api.handshakeDiagnostics().hostStamp>first.stamp);
+ f.pending.shift()(true);await settle();
+});
+test('failed secure snapshot can be retried and old generation cannot clear newer transfer',async()=>{
+ const f=secureHarness();f.api.automaticHost();f.pending.shift()(false);await settle();
+ assert.equal(f.api.handshakeDiagnostics().failed,1);
+ f.api.relayMessage({t:'resync'});const old=f.pending.shift();
+ f.api.automaticJoin();f.api.automaticHost();const next=f.pending.shift();
+ old(true);await settle();
+ assert.equal(f.api.handshakeDiagnostics().transferInFlight,true);
+ next(true);await settle();
+ assert.equal(f.api.handshakeDiagnostics().transferInFlight,false);
+});

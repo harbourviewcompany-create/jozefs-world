@@ -45,7 +45,14 @@ async function runBrowserEndurance({engineName,importMode='dynamic',daddy,jozef,
  jozef.page.on('response',response=>{if(navigationActive)record('response',{path:safePath(response.url()),status:response.status(),resource:response.request().resourceType()});});
  const report=(status,error=null)=>fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({engine:engineName,importMode,minutes,requiredCycles:cycles,minimumDurationMs:minMs,seed,plan,results,status,error,initialRevision,finalRevision,elapsedMs:Math.round(performance.now()-start),phase,currentCycle,navigation,nativeSamples,physicalDevice:false,renderedGameplay:true,frameBudgetMs:FRAME_BUDGET,errors:[...errors],forbidden:[...forbidden],crashes:[...crashes]},null,2)+'\n');
  const pages=[daddy.page,jozef.page],cells=[{x:62,y:38},{x:68,y:38}];
- const ready=()=>Promise.all(pages.map(p=>p.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:20000})));
+ const ready=async()=>{
+  try{return await Promise.all(pages.map(p=>p.waitForFunction(()=>BlockWorld2D.connected(),null,{timeout:20000})));}
+  catch(error){
+   const peers=await Promise.allSettled(pages.map(p=>p.evaluate(()=>({gameConnected:!!window.BlockWorld2D?.connected(),handshake:window.BlockWorldCoop?.handshakeDiagnostics?.()??null,session:window.__secureTest?.session?.status?.()??null}))));
+   record('readiness-failure',{peers:peers.map((r,i)=>({role:i?'Jozef':'Daddy',...(r.status==='fulfilled'?{state:r.value}:{unavailable:true})}))});
+   throw error;
+  }
+ };
  const read=p=>p.evaluate(()=>__secureTest.client.read());
  const tick=p=>p.evaluate(()=>__secureTest.session.tick());
  const snapshot=(p)=>p.evaluate(cells=>{const w=BlockWorld2D.getWorld();return {tiles:cells.map(c=>w.world[c.y][c.x]),held:w.players.map(x=>x.inventory[7]||0),creative:w.creative};},cells);
