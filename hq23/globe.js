@@ -87,7 +87,7 @@ function glRenderer(canvas,onTexture){
  ||canvas.getContext('experimental-webgl',{alpha:true,antialias:true,depth:true});
  if(!gl)return null;
  const vertex=`attribute vec3 p;attribute vec3 n;attribute float bevel;
- uniform vec2 rotation;uniform float scale;uniform mediump float selected;uniform vec3 plateU;uniform vec3 plateV;varying mediump vec2 artUV;
+ uniform vec2 rotation;uniform float scale;uniform mediump float selected;uniform vec3 plateU;uniform vec3 plateV;uniform vec2 plateExtent;varying mediump vec2 artUV;
  varying mediump vec3 normal;varying mediump vec3 point;varying mediump float finish;
  void main(){
  float cy=cos(rotation.x),sy=sin(rotation.x),cx=cos(rotation.y),sx=sin(rotation.y);
@@ -96,7 +96,7 @@ function glRenderer(canvas,onTexture){
  vec3 b=vec3(a.x,a.y*cx-a.z*sx,a.y*sx+a.z*cx);
  vec3 nn=vec3(n.x*cy+n.z*sy,n.y,n.z*cy-n.x*sy);
  normal=normalize(vec3(nn.x,nn.y*cx-nn.z*sx,nn.y*sx+nn.z*cx));
- point=b;finish=bevel;artUV=vec2(.5+dot(p,plateU)/.70,.5+dot(p,plateV)/.70);
+ point=b;finish=bevel;artUV=vec2(.5)+vec2(dot(p,plateU),dot(p,plateV))/plateExtent*.48;
  gl_Position=vec4(b.xy*scale,-b.z*.24,1.);
  }`;
  const fragment=`precision mediump float;
@@ -134,14 +134,14 @@ function glRenderer(canvas,onTexture){
    float edge=exp(-pow((finish-.67)*13.,2.));
    float face=smoothstep(.85,.99,finish);
    float machining=sin(point.x*240.+point.y*75.)*.011;
-   vec3 titanium=metal*1.26+vec3(.105,.19,.23)*(key*.25);
+   vec3 titanium=metal*.66+vec3(.19,.185,.155)*(.45+key*.55)+vec3(.30,.26,.18)*specA*.35;
    vec3 enamel=vec3(.045,.085,.115)+color*.30;
    enamel*=.62+key*.54+fill*.16;
    enamel+=vec3(.12,.21,.24)*specA*.24+vec3(grain+machining);
    vec3 scene=texture2D(art,clamp(artUV,0.,1.)).rgb;enamel=mix(enamel,scene*(.75+key*.30),hasArt);result=mix(titanium,enamel,face);
    result=mix(result,vec3(.006,.017,.025),gasket);
    result+=frame*vec3(.065,.11,.135)*specB;
-   result+=edge*mix(vec3(.19,.25,.25),color,selected)*(0.38+selected*1.15);result=mix(result,vec3(.68,.93,.10),frame*selected*.77);
+   result+=edge*mix(vec3(.39,.38,.29),color,selected)*(0.38+selected*1.15);result=mix(result,vec3(.68,.93,.10),frame*selected*.77);
    result+=face*color*selected*(.095+.055*sin(time*2.2));
    result+=fresnel*color*.05;
   }
@@ -153,7 +153,7 @@ function glRenderer(canvas,onTexture){
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error('Unable to link world-core shader');
  gl.useProgram(prog);
  const attr={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),bevel:gl.getAttribLocation(prog,'bevel')};
- const uniforms={rotation:gl.getUniformLocation(prog,'rotation'),scale:gl.getUniformLocation(prog,'scale'),color:gl.getUniformLocation(prog,'color'),core:gl.getUniformLocation(prog,'core'),selected:gl.getUniformLocation(prog,'selected'),time:gl.getUniformLocation(prog,'time'),plateU:gl.getUniformLocation(prog,'plateU'),plateV:gl.getUniformLocation(prog,'plateV'),art:gl.getUniformLocation(prog,'art'),hasArt:gl.getUniformLocation(prog,'hasArt')};
+ const uniforms={rotation:gl.getUniformLocation(prog,'rotation'),scale:gl.getUniformLocation(prog,'scale'),color:gl.getUniformLocation(prog,'color'),core:gl.getUniformLocation(prog,'core'),selected:gl.getUniformLocation(prog,'selected'),time:gl.getUniformLocation(prog,'time'),plateU:gl.getUniformLocation(prog,'plateU'),plateV:gl.getUniformLocation(prog,'plateV'),plateExtent:gl.getUniformLocation(prog,'plateExtent'),art:gl.getUniformLocation(prog,'art'),hasArt:gl.getUniformLocation(prog,'hasArt')};
  const createMesh=geo=>{
   const make=data=>{const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return buffer;};
   return {b:[make(geo.positions),make(geo.normals),make(geo.tints)],count:geo.tints.length};
@@ -215,7 +215,12 @@ function glRenderer(canvas,onTexture){
  const panels=FACES.map(face=>createMesh(plateGeometry(face)));
  const colors=FACES.map(face=>DESTINATIONS[face.route].color.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)/255));
  const rgb=hex=>hex.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)/255);
- const drawMesh=(mesh,color,core,selected,rotation,scale,time,d)=>{ const n=d?.normal||[0,0,1],pole=Math.abs(n[1])>.93?[1,0,0]:[0,1,0],u=norm(cross(pole,n)),v=norm(cross(n,u)),tex=d&&textures.get(d.art);gl.uniform3fv(uniforms.plateU,u);gl.uniform3fv(uniforms.plateV,v);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.ready?tex.texture:blank);gl.uniform1i(uniforms.art,0);gl.uniform1f(uniforms.hasArt,tex?.ready?1:0);
+ const frames=FACES.map(face=>{
+  const n=face.normal,pole=Math.abs(n[1])>.93?[1,0,0]:[0,1,0],u=norm(cross(pole,n)),v=norm(cross(n,u));
+  const inner=face.vertices.map(c=>norm(add(n.map(x=>x*.195),c,.805)).map(x=>x*1.081));
+  return {u,v,extent:[Math.max(...inner.map(p=>Math.abs(dot(p,u)))),Math.max(...inner.map(p=>Math.abs(dot(p,v))))]};
+ });
+ const drawMesh=(mesh,color,core,selected,rotation,scale,time,d)=>{ const {u,v,extent}=d?.frame||{u:[1,0,0],v:[0,1,0],extent:[1,1]},tex=d&&textures.get(d.art);gl.uniform3fv(uniforms.plateU,u);gl.uniform3fv(uniforms.plateV,v);gl.uniform2fv(uniforms.plateExtent,extent);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.ready?tex.texture:blank);gl.uniform1i(uniforms.art,0);gl.uniform1f(uniforms.hasArt,tex?.ready?1:0);
   gl.uniform3fv(uniforms.color,color);gl.uniform1f(uniforms.core,core);gl.uniform1f(uniforms.selected,selected);gl.uniform2fv(uniforms.rotation,rotation);gl.uniform1f(uniforms.scale,scale);gl.uniform1f(uniforms.time,time);
   [attr.p,attr.n,attr.bevel].forEach((location,i)=>{
    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b[i]);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,i===2?1:3,gl.FLOAT,false,0,0);
@@ -229,7 +234,7 @@ function glRenderer(canvas,onTexture){
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
   const rotation=[yaw,pitch];
   drawMesh(globe,rgb('#112935'),1,0,rotation,scale,time);
-  for(let i=0;i<panels.length;i++)drawMesh(panels[i],colors[i],0,i===selected?1:0,rotation,scale,time,{...DESTINATIONS[FACES[i].route],normal:FACES[i].normal});
+  for(let i=0;i<panels.length;i++)drawMesh(panels[i],colors[i],0,i===selected?1:0,rotation,scale,time,{...DESTINATIONS[FACES[i].route],frame:frames[i]});
   if(reliefEnabled)relief.draw(yaw,pitch,scale,selected);
   else relief.resetFrame();
   return true;

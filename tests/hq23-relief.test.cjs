@@ -18,3 +18,12 @@ test('relief bases align with the actual triangulated inset surface',()=>{
  }
  assert.throws(()=>frame.depth(1,1),/outside inset face/);
 });
+
+test('arena and football stadium have different physical architecture',()=>{
+ const stadium=scene('stadium',4),arena=scene('arena',4);
+ assert.notDeepEqual(arena,stadium);
+ const maxHeight=tris=>Math.max(...tris.flatMap(t=>[t.a[2],t.b[2],t.c[2]]));
+ assert.ok(maxHeight(arena)>.30,'arena has a raised dome');
+ assert.ok(arena.some(t=>[t.a,t.b,t.c].some(p=>p[0]===0&&p[1]===0&&p[2]>.30)));
+ assert.ok(scene('castle',4).length>scene('town',4).length,'castle includes extra fortifications');
+});

@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "reference_sha256": "211527b2286f0260317f12e21a64514d3c39116ea28e73a5f0d7c53a872c3a81",
+  "reference_dimensions": [
+    1834,
+    858
+  ],
+  "assets": {
+    "town": {
+      "path": "hq23/art/plates/town.webp",
+      "sha256": "7991c80443600ac415e112a5d0499beafa2a1097ec9a830ab1197e5043d8db3a",
+      "quad_nw_ne_se_sw": [
+        [
+          509,
+          243
+        ],
+        [
+          690,
+          243
+        ],
+        [
+          711,
+          452
+        ],
+        [
+          490,
+          452
+        ]
+      ]
+    },
+    "block": {
+      "path": "hq23/art/plates/block.webp",
+      "sha256": "31ee9185434144cfd3a0de38067c3d12fe90b0e05134b7da02179f2a763b6618",
+      "quad_nw_ne_se_sw": [
+        [
+          355,
+          253
+        ],
+        [
+          433,
+          237
+        ],
+        [
+          423,
+          370
+        ],
+        [
+          312,
+          389
+        ]
+      ]
+    },
+    "stadium": {
+      "path": "hq23/art/plates/stadium.webp",
+      "sha256": "4175a7135d63e11e71c4ab9cfc637a94b68c8e690220efdd5c8a1fdfa314a3fc",
+      "quad_nw_ne_se_sw": [
+        [
+          472,
+          121
+        ],
+        [
+          653,
+          85
+        ],
+        [
+          730,
+          143
+        ],
+        [
+          578,
+          210
+        ]
+      ]
+    },
+    "mountain": {
+      "path": "hq23/art/plates/mountain.webp",
+      "sha256": "e2ae8e515c5a38a8012bcbfda8c1070e6070faa3c6c34542d2588ffcecbf5e5e",
+      "quad_nw_ne_se_sw": [
+        [
+          310,
+          458
+        ],
+        [
+          408,
+          433
+        ],
+        [
+          461,
+          529
+        ],
+        [
+          414,
+          610
+        ]
+      ]
+    },
+    "castle": {
+      "path": "hq23/art/plates/castle.webp",
+      "sha256": "7631b588bff20597e69d55f8b797e545776a6bc92cc5b0992e4183fcf02a4f4c",
+      "quad_nw_ne_se_sw": [
+        [
+          776,
+          128
+        ],
+        [
+          825,
+          161
+        ],
+        [
+          868,
+          252
+        ],
+        [
+          752,
+          247
+        ]
+      ]
+    },
+    "arena": {
+      "path": "hq23/art/plates/arena.webp",
+      "sha256": "4c95bb92159172deef307d20a3d772d8d5cf0dd3de4ddd516403fbc68786e51e",
+      "quad_nw_ne_se_sw": [
+        [
+          773,
+          280
+        ],
+        [
+          852,
+          284
+        ],
+        [
+          855,
+          388
+        ],
+        [
+          754,
+          397
+        ]
+      ]
+    },
+    "club": {
+      "path": "hq23/art/plates/club.webp",
+      "sha256": "ca049ef5f6560aaf2108d27d87b778d30742372e24fa8045c063b95012252047",
+      "quad_nw_ne_se_sw": [
+        [
+          540,
+          555
+        ],
+        [
+          688,
+          555
+        ],
+        [
+          710,
+          660
+        ],
+        [
+          513,
+          660
+        ]
+      ]
+    }
+  }
+}

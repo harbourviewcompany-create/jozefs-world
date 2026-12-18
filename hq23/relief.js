@@ -68,13 +68,35 @@ function scene(kind,seed=1){
   house(-.30,.06,.20,.23,.15);house(.27,-.12,.24,.22,.18);
   house(.12,.27,.19,.18,kind==='castle'?.34:.27,true);
   house(-.25,-.28,.17,.15,.12);house(.34,.25,.14,.14,.12);
-  if(kind==='castle')for(const x of [-.32,.32])box(x,.08,.07,.10,.11,.18,'stone');
+  if(kind==='castle'){
+   box(0,.08,0,.57,.12,.16,'stone');
+   for(const x of [-.25,-.125,0,.125,.25])box(x,.08,.16,.066,.12,.045,'stone');
+   for(const x of [-.31,.31]){
+    box(x,.11,0,.13,.14,.25,'stone');
+    for(const dx of [-.04,.04])for(const dy of [-.045,.045])box(x+dx,.11+dy,.25,.04,.04,.035,'stone');
+   }
+  }
   tree(-.46,.23,.16);tree(.44,-.27,.17);tree(.04,-.43,.12);
  }else if(kind==='block'){
   for(let i=0;i<7;i++){const x=(i%3-1)*.24,y=Math.floor(i/3)*.20-.23;box(x,y,0,.22,.19,.045+(i%3)*.025,'wood','grass');}
   tree(-.29,.20,.29,true);tree(.28,.21,.25,true);tree(.34,-.21,.18,true);
   box(-.06,-.22,.025,.14,.23,.012,'water');box(.07,-.32,.028,.13,.12,.012,'water');
- }else if(kind==='stadium'||kind==='arena')stadium();
+ }else if(kind==='stadium')stadium();
+ else if(kind==='arena'){
+  // The Prime Arena is a glazed, enclosed pavilion rather than a duplicate football pitch.
+  const segments=16, rx=.48, ry=.36, base=.085, rings=3;
+  const pt=(a,t)=>[Math.cos(a)*rx*Math.cos(t),Math.sin(a)*ry*Math.cos(t),base+.24*Math.sin(t)];
+  for(let i=0;i<segments;i++){
+   const a=i*2*Math.PI/segments,b=(i+1)*2*Math.PI/segments;
+   const ground=q=>[Math.cos(q)*rx,Math.sin(q)*ry,0];
+   quad(ground(a),ground(b),pt(b,0),pt(a,0),i%2?'darkSteel':'gold');
+   for(let j=0;j<rings;j++){
+    const t=j*Math.PI/(2*rings),u=(j+1)*Math.PI/(2*rings);
+    if(j===rings-1)tri(pt(a,t),pt(b,t),[0,0,base+.24],i%2?'glass':'steel');
+    else quad(pt(a,t),pt(b,t),pt(b,u),pt(a,u),i%2?'glass':'steel');
+   }
+  }
+ }
  else if(kind==='mountain'){
   rock(-.27,.15,.23,.26,true);rock(.16,.16,.27,.36,true);rock(.38,-.08,.16,.19,true);
   for(let i=0;i<6;i++)tree(-.43+i*.15,-.25-random()*.10,.12+random()*.05);

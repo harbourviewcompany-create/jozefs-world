@@ -27,6 +27,7 @@ jobs:
         run: |
           python -m pip install Pillow==11.3.0
           python scripts/build-hq23-textures.py
+          python tests/hq23-texture-source.test.py
       - run: npm install --no-save playwright@1.56.1
       - run: npx playwright install --with-deps chromium webkit
       - run: node tests/hq23-browser.cjs

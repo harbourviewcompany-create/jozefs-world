@@ -15,14 +15,21 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 def build(root):
+    root=root.resolve()
     art=root/"hq23"/"art"
     provenance=json.loads((art/"PROVENANCE.json").read_text())
     expected={entry["path"]:entry["sha256"] for entry in provenance["assets"]}
+    plates=json.loads((art/"plates"/"SOURCES.json").read_text())
+    if plates.get("version")!=1 or set(plates["assets"])!=set(NAMES)-{"cave"}:
+        raise ValueError("Invalid dedicated plate source inventory")
     manifest={"version":1,"width":SIZE,"height":SIZE,"assets":{}}
     for name in NAMES:
-        source=art/(name+".webp")
+        entry=plates["assets"].get(name)
+        source=art/"plates"/(name+".webp") if entry else art/(name+".webp")
         digest=sha(source.read_bytes())
-        if expected.get("hq23/art/"+source.name)!=digest:
+        if entry and entry["path"]!=source.relative_to(root).as_posix():
+            raise ValueError("Unexpected plate source path: "+name)
+        if (entry["sha256"] if entry else expected.get("hq23/art/"+source.name))!=digest:
             raise ValueError("Unverified approved artwork: "+name)
         with Image.open(source) as im:
             fitted=ImageOps.fit(im.convert("RGB"),(SIZE,SIZE),Image.Resampling.LANCZOS).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
@@ -32,7 +39,7 @@ def build(root):
         packed=b"HQ23"+bytes([SIZE,SIZE,0,1])+palette+pixels
         assert len(packed)==17160
         (art/(name+".hqt")).write_bytes(packed)
-        manifest["assets"][name]={"bytes":len(packed),"sha256":sha(packed),"source_sha256":digest}
+        manifest["assets"][name]={"bytes":len(packed),"sha256":sha(packed),"source_sha256":digest,"source_path":source.relative_to(root).as_posix()}
     (art/"textures.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
     print("Built and verified",len(NAMES),"palette textures,",sum(x["bytes"] for x in manifest["assets"].values()),"bytes")
     return manifest
