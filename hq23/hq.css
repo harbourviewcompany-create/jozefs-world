@@ -5,3 +5,27 @@
 body{background-size:100% 100%,100% auto,auto}
 @media(orientation:portrait) and (min-height:661px){.globe-stage canvas{width:min(100%,clamp(250px,44dvh,390px))}.globe-controls{bottom:4px}.feature .primary{width:min(83%,360px)}.feature p{margin-bottom:6px}.feature{min-height:126px}}
 @media(orientation:portrait) and (max-height:660px){:root{--dock:58px}.shell{padding-inline:7px;padding-bottom:calc(var(--dock) + env(safe-area-inset-bottom,0px) + 4px)}.mast{min-height:44px;padding-block:0}.brand svg{height:34px;width:29px}.globe-stage{margin-top:-6px}.globe-stage canvas{width:min(100%,clamp(145px,calc(100dvh - 337px),275px))}.globe-controls{position:absolute;margin:0;height:44px;bottom:2px;justify-content:space-between}.globe-controls span{background:none;text-shadow:0 1px 4px #000;max-width:50%;text-align:center;white-space:normal;font-size:9px}.globe-controls button{transform:none;background:#061c2799}.feature{min-height:91px;padding:6px 9px;gap:2px}.feature h1{font-size:19px}.feature p{font-size:11px;margin-bottom:2px}.feature .primary{width:76%;min-height:44px}.game-grid{gap:5px;margin-top:5px}.tile{min-height:62px}.tile span{min-height:30px}.dock{width:calc(100% - 12px);padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom,0px))}.dock a{min-height:50px}}
+
+/* Short landscape phones need a viewport-bound globe, not the desktop 500px stage. */
+@media(orientation:landscape) and (max-height:550px) {
+ :root{--dock:60px}
+ .shell{width:min(100%,1100px);padding-inline:max(10px,env(safe-area-inset-left,0px)) max(10px,env(safe-area-inset-right,0px));padding-bottom:calc(var(--dock) + env(safe-area-inset-bottom,0px) + 7px)}
+ .mast{min-height:48px;padding-block:2px}
+ .brand strong{font-size:clamp(16px,2.8vw,24px)}
+ .play{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:auto auto;gap:6px 12px;align-items:start}
+ .globe-stage{grid-row:1/span 2;align-self:start;margin-top:0}
+ .globe-stage canvas{width:min(100%,max(145px,calc(100dvh - 125px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))))}
+ .globe-controls{bottom:0;justify-content:space-between}
+ .globe-controls span{font-size:10px;max-width:55%;text-align:center}
+ .feature{min-height:104px;padding:7px 10px;gap:3px}
+ .feature h1{font-size:clamp(20px,3.1vw,29px)}
+ .feature p{font-size:13px;margin-bottom:3px}
+ .feature .primary{font-size:17px;min-height:44px}
+ .play .game-grid{gap:5px;margin:0}
+ .play .tile{min-height:clamp(48px,15dvh,78px)}
+ .play .tile span{font-size:12px;min-height:28px;padding:4px}
+ .play .tile svg{height:16px;width:16px}
+ .dock{width:min(calc(100% - 20px),900px);padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom,0px))}
+ .dock a{min-height:50px;font-size:12px;gap:2px}
+ .dock svg{width:22px;height:22px}
+}
