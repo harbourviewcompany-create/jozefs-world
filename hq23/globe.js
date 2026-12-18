@@ -62,14 +62,19 @@ function hitTest(nx,ny,yaw,pitch){
  }
  return best;
 }
-function plateGeometry(face){
+function plateGeometry(face,sculpted=null){
  const {normal,vertices:corners}=face;
  const point=(corner,r,height)=>norm(add(normal.map(x=>x*(1-r)),corner,r)).map(x=>x*height);
  const rings=[[.991,1.008,.04],[.964,1.032,.15],[.928,1.052,.42],[.895,1.064,.65],[.86,1.073,.82],[.823,1.08,.98],[.805,1.081,1]];
  const positions=[],normals=[],tints=[];
  function triangle(a,b,c,fa,fb,fc){let n=norm(cross(add(b,a,-1),add(c,a,-1)));if(dot(n,normal)<0)n=n.map(x=>-x);for(const [p,t] of [[a,fa],[b,fb],[c,fc]]){positions.push(...p);normals.push(...n);tints.push(t);}}
  for(let k=0;k<rings.length-1;k++){const [r1,h1,f1]=rings[k],[r2,h2,f2]=rings[k+1];for(let i=0;i<corners.length;i++){const a=corners[i],b=corners[(i+1)%corners.length],p1=point(a,r1,h1),p2=point(b,r1,h1),q1=point(a,r2,h2),q2=point(b,r2,h2);triangle(p1,p2,q1,f1,f1,f2);triangle(p2,q2,q1,f1,f2,f2);}}
- for(let i=0;i<corners.length;i++)triangle(point(corners[i],.805,1.081),point(corners[(i+1)%corners.length],.805,1.081),normal.map(x=>x*1.088),1,1,1);
+ if(sculpted){
+  for(let i=0;i<sculpted.positions.length;i+=3){
+   positions.push(sculpted.positions[i],sculpted.positions[i+1],sculpted.positions[i+2]);
+   normals.push(sculpted.normals[i],sculpted.normals[i+1],sculpted.normals[i+2]);tints.push(1);
+  }
+ }else for(let i=0;i<corners.length;i++)triangle(point(corners[i],.805,1.081),point(corners[(i+1)%corners.length],.805,1.081),normal.map(x=>x*1.088),1,1,1);
  return {positions:new Float32Array(positions),normals:new Float32Array(normals),tints:new Float32Array(tints)};
 }
 function sphereGeometry(){
@@ -100,7 +105,7 @@ function glRenderer(canvas,onTexture){
  gl_Position=vec4(b.xy*scale,-b.z*.24,1.);
  }`;
  const fragment=`precision mediump float;
- uniform vec3 color;uniform float core;uniform float selected;uniform float time;uniform sampler2D art;uniform float hasArt;varying vec2 artUV;
+ uniform vec3 color;uniform float core;uniform float selected;uniform float time;uniform sampler2D art;uniform float hasArt;uniform float sculpted;varying vec2 artUV;
  varying vec3 normal;varying vec3 point;varying float finish;
  void main(){
   vec3 n=normalize(normal);
@@ -138,7 +143,7 @@ function glRenderer(canvas,onTexture){
    vec3 enamel=vec3(.045,.085,.115)+color*.30;
    enamel*=.62+key*.54+fill*.16;
    enamel+=vec3(.12,.21,.24)*specA*.24+vec3(grain+machining);
-   vec3 scene=texture2D(art,clamp(artUV,0.,1.)).rgb;enamel=mix(enamel,scene*(.75+key*.30),hasArt);result=mix(titanium,enamel,face);
+   vec3 scene=texture2D(art,clamp(artUV,0.,1.)).rgb;float artLight=mix(.75+key*.30,.57+key*.49+fill*.12,sculpted);enamel=mix(enamel,scene*artLight,hasArt);result=mix(titanium,enamel,face);
    result=mix(result,vec3(.006,.017,.025),gasket);
    result+=frame*vec3(.065,.11,.135)*specB;
    result+=edge*mix(vec3(.39,.38,.29),color,selected)*(0.38+selected*1.15);result=mix(result,vec3(.68,.93,.10),frame*selected*.77);
@@ -153,7 +158,7 @@ function glRenderer(canvas,onTexture){
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error('Unable to link world-core shader');
  gl.useProgram(prog);
  const attr={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),bevel:gl.getAttribLocation(prog,'bevel')};
- const uniforms={rotation:gl.getUniformLocation(prog,'rotation'),scale:gl.getUniformLocation(prog,'scale'),color:gl.getUniformLocation(prog,'color'),core:gl.getUniformLocation(prog,'core'),selected:gl.getUniformLocation(prog,'selected'),time:gl.getUniformLocation(prog,'time'),plateU:gl.getUniformLocation(prog,'plateU'),plateV:gl.getUniformLocation(prog,'plateV'),plateExtent:gl.getUniformLocation(prog,'plateExtent'),art:gl.getUniformLocation(prog,'art'),hasArt:gl.getUniformLocation(prog,'hasArt')};
+ const uniforms={rotation:gl.getUniformLocation(prog,'rotation'),scale:gl.getUniformLocation(prog,'scale'),color:gl.getUniformLocation(prog,'color'),core:gl.getUniformLocation(prog,'core'),selected:gl.getUniformLocation(prog,'selected'),time:gl.getUniformLocation(prog,'time'),plateU:gl.getUniformLocation(prog,'plateU'),plateV:gl.getUniformLocation(prog,'plateV'),plateExtent:gl.getUniformLocation(prog,'plateExtent'),art:gl.getUniformLocation(prog,'art'),hasArt:gl.getUniformLocation(prog,'hasArt'),sculpted:gl.getUniformLocation(prog,'sculpted')};
  const createMesh=geo=>{
   const make=data=>{const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return buffer;};
   return {b:[make(geo.positions),make(geo.normals),make(geo.tints)],count:geo.tints.length};
@@ -213,6 +218,13 @@ function glRenderer(canvas,onTexture){
 
  const globe=createMesh(sphereGeometry());
  const panels=FACES.map(face=>createMesh(plateGeometry(face)));
+ const sculptures=FACES.map(face=>{
+  const surface=root.HQ23Relief.sculptSurface({...face,art:DESTINATIONS[face.route].art});
+  return {mesh:createMesh(plateGeometry(face,surface)),vertices:surface.positions.length/3,maxHeight:surface.maxHeight};
+ });
+ const totalSculptedVertices=sculptures.reduce((sum,p)=>sum+p.vertices,0);
+ const maxHeight=Math.max(...sculptures.map(p=>p.maxHeight));
+ let reliefEnabled=true,sculptureFrame={drawnFaces:0,vertices:0};
  const colors=FACES.map(face=>DESTINATIONS[face.route].color.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)/255));
  const rgb=hex=>hex.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)/255);
  const frames=FACES.map(face=>{
@@ -220,13 +232,13 @@ function glRenderer(canvas,onTexture){
   const inner=face.vertices.map(c=>norm(add(n.map(x=>x*.195),c,.805)).map(x=>x*1.081));
   return {u,v,extent:[Math.max(...inner.map(p=>Math.abs(dot(p,u)))),Math.max(...inner.map(p=>Math.abs(dot(p,v))))]};
  });
- const drawMesh=(mesh,color,core,selected,rotation,scale,time,d)=>{ const {u,v,extent}=d?.frame||{u:[1,0,0],v:[0,1,0],extent:[1,1]},tex=d&&textures.get(d.art);gl.uniform3fv(uniforms.plateU,u);gl.uniform3fv(uniforms.plateV,v);gl.uniform2fv(uniforms.plateExtent,extent);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.ready?tex.texture:blank);gl.uniform1i(uniforms.art,0);gl.uniform1f(uniforms.hasArt,tex?.ready?1:0);
+ const drawMesh=(mesh,color,core,selected,rotation,scale,time,d)=>{ const {u,v,extent}=d?.frame||{u:[1,0,0],v:[0,1,0],extent:[1,1]},tex=d&&textures.get(d.art);gl.uniform3fv(uniforms.plateU,u);gl.uniform3fv(uniforms.plateV,v);gl.uniform2fv(uniforms.plateExtent,extent);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.ready?tex.texture:blank);gl.uniform1i(uniforms.art,0);gl.uniform1f(uniforms.hasArt,tex?.ready?1:0);gl.uniform1f(uniforms.sculpted,d?.sculpted?1:0);
   gl.uniform3fv(uniforms.color,color);gl.uniform1f(uniforms.core,core);gl.uniform1f(uniforms.selected,selected);gl.uniform2fv(uniforms.rotation,rotation);gl.uniform1f(uniforms.scale,scale);gl.uniform1f(uniforms.time,time);
   [attr.p,attr.n,attr.bevel].forEach((location,i)=>{
    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b[i]);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,i===2?1:3,gl.FLOAT,false,0,0);
   });gl.drawArrays(gl.TRIANGLES,0,mesh.count);
  };
- const relief=root.HQ23Relief.createRenderer(gl,FACES.map(face=>({...face,art:DESTINATIONS[face.route].art})));let reliefEnabled=true;
+
  const render=(yaw,pitch,scale,selected,time)=>{
   if(gl.isContextLost())return false;
   gl.useProgram(prog);gl.viewport(0,0,canvas.width,canvas.height);
@@ -234,12 +246,16 @@ function glRenderer(canvas,onTexture){
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);
   const rotation=[yaw,pitch];
   drawMesh(globe,rgb('#112935'),1,0,rotation,scale,time);
-  for(let i=0;i<panels.length;i++)drawMesh(panels[i],colors[i],0,i===selected?1:0,rotation,scale,time,{...DESTINATIONS[FACES[i].route],frame:frames[i]});
-  if(reliefEnabled)relief.draw(yaw,pitch,scale,selected);
-  else relief.resetFrame();
+  sculptureFrame={drawnFaces:0,vertices:0};
+  for(let i=0;i<panels.length;i++){
+   const front=rotate(FACES[i].normal,yaw,pitch)[2]>.12;
+   const sculpted=reliefEnabled&&front,detail=sculptures[i];
+   drawMesh(sculpted?detail.mesh:panels[i],colors[i],0,i===selected?1:0,rotation,scale,time,{...DESTINATIONS[FACES[i].route],frame:frames[i],sculpted});
+   if(sculpted){sculptureFrame.drawnFaces++;sculptureFrame.vertices+=detail.vertices;}
+  }
   return true;
  };
- const dispose=()=>{disposed=true;relief.dispose();for(const t of textures.values())gl.deleteTexture(t.texture);gl.deleteTexture(blank);[globe,...panels].forEach(mesh=>mesh.b.forEach(b=>gl.deleteBuffer(b)));gl.deleteProgram(prog);};
+ const dispose=()=>{disposed=true;for(const t of textures.values())gl.deleteTexture(t.texture);gl.deleteTexture(blank);[globe,...panels,...sculptures.map(s=>s.mesh)].forEach(mesh=>mesh.b.forEach(b=>gl.deleteBuffer(b)));gl.deleteProgram(prog);};
  function inspectCenter(){
   // Synchronous, opt-in acceptance diagnostic only; never read back every animation frame.
   const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,size=Math.max(8,Math.floor(Math.min(w,h)*.12)),data=new Uint8Array(size*size*4);
@@ -249,7 +265,7 @@ function glRenderer(canvas,onTexture){
   const mean=sum/count;
   return {mean,standardDeviation:Math.sqrt(Math.max(0,square/count-mean*mean)),opaqueFraction:opaque/count,error};
  }
- return {render,dispose,gl,inspectCenter,reliefStatus:()=>relief.status(),setReliefEnabled:value=>{reliefEnabled=value;},textureStatus:()=>({ready:[...textures.values()].filter(t=>t.ready).length,total:textures.size,complete:textureLoadComplete,errors:[...textures].filter(([,t])=>t.error).map(([name,t])=>({name,error:t.error})),sources:[...textures].map(([name,t])=>({name,mean:t.sourceMean,range:t.sourceRange}))})};
+ return {render,dispose,gl,inspectCenter,reliefStatus:()=>({...sculptureFrame,totalVertices:totalSculptedVertices,maxHeight,mode:reliefEnabled?'art-registered-sculpture':'eco-flat'}),setReliefEnabled:value=>{reliefEnabled=value;},textureStatus:()=>({ready:[...textures.values()].filter(t=>t.ready).length,total:textures.size,complete:textureLoadComplete,errors:[...textures].filter(([,t])=>t.error).map(([name,t])=>({name,error:t.error})),sources:[...textures].map(([name,t])=>({name,mean:t.sourceMean,range:t.sourceRange}))})};
 }
 
 let instance=null;function mount(canvas,opts){let renderer=null,frame=0,last=0,yaw=0,pitch=0,selected=0,selectedFace=HERO_FACE,target=null,velocity=[0,0],pointer=null,visible=true,quality=opts.quality,motion=opts.motion,failed=false,intersect=true;const wrap=(a,c)=>a+Math.PI*2*Math.round((c-a)/(Math.PI*2));function active(){return visible&&intersect&&!document.hidden&&!failed&&!!renderer;}function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}function request(){if(active()&&!frame)frame=requestAnimationFrame(paint);}function fail(){stop();failed=true;renderer?.dispose();renderer=null;opts.onFallback();}function resize(){const size=Math.max(180,Math.min(quality==='eco'?400:760,Math.round(canvas.clientWidth*Math.min(devicePixelRatio||1,quality==='eco'?1:1.65))));if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;}function paint(t){frame=0;if(!active())return;const dt=last?Math.min(.05,(t-last)/1000):.016;last=t;if(target){const k=motion?1:1-Math.exp(-dt*9);yaw+=(target[0]-yaw)*k;pitch+=(target[1]-pitch)*k;if(Math.abs(target[0]-yaw)+Math.abs(target[1]-pitch)<.003){[yaw,pitch]=target;target=null;}}else if(!pointer&&!motion){yaw+=velocity[0]*dt;pitch+=velocity[1]*dt;velocity=velocity.map(v=>v*Math.exp(-dt*5));if(Math.abs(velocity[0])+Math.abs(velocity[1])<.02)velocity=[0,0];}try{resize();if(!renderer.render(yaw,pitch,.86,selectedFace,t/1000)){fail();return;}}catch{fail();return;}if(target||(!pointer&&Math.abs(velocity[0])+Math.abs(velocity[1])>.02))request();else last=0;}function focus(i,immediate=false,faceIndex=PRIMARY_FACE[i]){selected=i;selectedFace=faceIndex;const n=FACES[faceIndex].normal;target=[wrap(-Math.atan2(n[0],n[2]),yaw),wrap(Math.atan2(n[1],Math.hypot(n[0],n[2])),pitch)];velocity=[0,0];if(immediate||motion){[yaw,pitch]=target;target=null;}request();}function init(){try{renderer=glRenderer(canvas,request);if(!renderer){fail();return;}renderer.setReliefEnabled(quality!=='eco');focus(selected,true,selectedFace);}catch{fail();}}canvas.addEventListener('pointerdown',e=>{if(pointer||!active()||(e.pointerType==='mouse'&&e.button!==0))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};target=null;velocity=[0,0];canvas.setPointerCapture?.(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.travel+=Math.hypot(dx,dy);const k=3.6/Math.max(180,canvas.clientWidth);yaw+=dx*k;pitch+=dy*k;velocity=motion?[0,0]:[dx*k*30,dy*k*30];pointer.x=e.clientX;pointer.y=e.clientY;request();});canvas.addEventListener('pointerup',e=>{if(pointer?.id!==e.pointerId)return;const travel=pointer.travel;pointer=null;if(travel<9){const b=canvas.getBoundingClientRect(),i=hitTest((e.clientX-b.left-b.width/2)/(b.width*.43),-(e.clientY-b.top-b.height/2)/(b.height*.43),yaw,pitch);if(i>=0){opts.onSelect(FACES[i].route);focus(FACES[i].route,false,i);}}request();});for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{pointer=null;velocity=[0,0];});canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail();});canvas.addEventListener('webglcontextrestored',()=>{if(!failed)return;failed=false;opts.onRestore?.();init();});document.addEventListener('visibilitychange',()=>{if(active())request();else stop();});root.addEventListener('resize',request,{passive:true});root.addEventListener('pagehide',()=>{stop();if(renderer){renderer.dispose();renderer=null;}});root.addEventListener('pageshow',e=>{if(e.persisted&&!failed&&!renderer)init();});if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{intersect=entries[0].isIntersecting;if(active())request();else stop();}).observe(canvas);init();instance={focus,preferences(q,m){quality=q;motion=m;renderer?.setReliefEnabled(q!=='eco');if(m)velocity=[0,0];request();},setVisible(v){visible=v;if(v)request();else stop();},status:()=>failed?'fallback':renderer?'webgl':'inactive',reliefStatus:()=>renderer?.reliefStatus()||{drawnFaces:0,vertices:0},inspectSurface:()=>{if(!renderer||!active())return null;renderer.render(yaw,pitch,.86,selectedFace,performance.now()/1000);return renderer.inspectCenter();},textureStatus:()=>renderer?.textureStatus()||{ready:0,total:0}};return instance;}root.HQ23Globe={mount,setVisible:v=>instance?.setVisible(v),topology:()=>FACES.map(f=>({route:f.route,vertices:f.vertices.length})),heroFace:HERO_FACE};})(window);

@@ -168,5 +168,71 @@ function createRenderer(gl,faces){
  }
  return {draw,resetFrame:()=>{frame={drawnFaces:0,vertices:0};},status:()=>({...frame,totalVertices:geometries.reduce((a,g)=>a+g.count,0)}),dispose:()=>{if(disposed)return;disposed=true;geometries.forEach(g=>gl.deleteBuffer(g.buffer));gl.deleteProgram(prog);}};
 }
-return Object.freeze({scene,mesh,surfaceFrame,createRenderer});
+// Hand-authored shallow sculpture in the approved plate image's coordinates.
+// These heights describe visual landmarks, not inferred real-world elevations.
+// Crucially the original art is sampled from the very same coordinates.
+const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+function artHeight(art,x,y){
+ const ellipse=(cx,cy,rx,ry,h)=>h*(1-smooth(.16,1,Math.hypot((x-cx)/rx,(y-cy)/ry)));
+ const rect=(cx,cy,rx,ry,h)=>h*(1-smooth(.58,1,Math.max(Math.abs(x-cx)/rx,Math.abs(y-cy)/ry)));
+ const ridge=(cx,cy,rx,ry,h)=>h*(1-smooth(.12,1,Math.abs(x-cx)/rx+Math.abs(y-cy)/ry));
+ const max=Math.max;
+ switch(art){
+  case 'town':return max(ellipse(.30,.25,.33,.17,.023),rect(.75,.38,.12,.36,.077),rect(.26,.47,.17,.25,.053),rect(.55,.51,.15,.19,.042),rect(.91,.58,.10,.16,.043),ellipse(.57,.79,.12,.085,.018),ellipse(.13,.83,.16,.13,.025));
+  case 'block':return max(rect(.17,.24,.20,.24,.061),rect(.82,.36,.19,.32,.065),rect(.20,.63,.23,.24,.037),rect(.78,.85,.22,.16,.043),ellipse(.48,.13,.19,.16,.046));
+  case 'stadium':{
+   // Elevated grandstands surround a recessed, visibly uninterrupted pitch.
+   const r=Math.hypot((x-.48)/.48,(y-.52)/.58);
+   return .071*smooth(.48,.78,r)*(1-smooth(.96,1.25,r));
+  }
+  case 'mountain':return max(ridge(.52,.35,.38,.40,.080),ridge(.29,.44,.24,.31,.045),ridge(.75,.55,.30,.37,.061),ellipse(.54,.85,.54,.17,.023));
+  case 'castle':return max(rect(.32,.24,.18,.26,.073),rect(.66,.42,.26,.29,.065),ridge(.41,.69,.50,.30,.034),ellipse(.15,.83,.25,.18,.028));
+  case 'arena':return max(ellipse(.52,.21,.53,.27,.076),rect(.51,.57,.50,.35,.045),ellipse(.52,.92,.44,.09,.017));
+  case 'club':return max(rect(.50,.46,.49,.38,.053),ellipse(.50,.14,.51,.15,.050),ellipse(.25,.87,.20,.13,.018),ellipse(.78,.87,.19,.13,.018));
+  case 'cave':return max(ellipse(.22,.57,.17,.28,.051),ellipse(.81,.57,.18,.24,.055),ridge(.48,.48,.27,.40,.036),ellipse(.53,.88,.45,.12,.018));
+  default:return 0;
+ }
+}
+// Subdivide the exact inset triangles; weld shared points before computing
+// smooth normals. The boundary is pinned to its source plane so relief cannot
+// cross the bezel even when the selected panel lifts or the globe rotates.
+function sculptSurface(face,steps=7){
+ if(!Number.isInteger(steps)||steps<2||steps>7)throw Error('Invalid relief resolution');
+ const {n,u,v}=surfaceFrame(face),center=n.map(x=>x*1.088);
+ const corners=face.vertices.map(c=>norm(c.map((x,i)=>x*.805+n[i]*.195)).map(x=>x*1.081));
+ const extent=[Math.max(...corners.map(p=>Math.abs(dot(p,u)))),Math.max(...corners.map(p=>Math.abs(dot(p,v))))];
+ const vertices=[],triangles=[],welded=new Map();let maxHeight=0;
+ function vertex(a,b,i,j){
+  const w=1-(i+j)/steps;
+  const base=center.map((z,k)=>z*w+a[k]*i/steps+b[k]*j/steps);
+  const key=base.map(x=>Math.round(x*1e8)).join(',');
+  if(welded.has(key))return welded.get(key);
+  const x=.5+dot(base,u)/extent[0]*.48,y=.5-dot(base,v)/extent[1]*.48;
+  const height=artHeight(face.art,x,y)*smooth(0,.28,w);
+  maxHeight=Math.max(maxHeight,height);
+  const p=base.map((z,k)=>z+n[k]*height),id=vertices.length;
+  vertices.push({p,normal:[0,0,0]});welded.set(key,id);return id;
+ }
+ function emit(a,b,c){
+  let normal=cross(sub(vertices[b].p,vertices[a].p),sub(vertices[c].p,vertices[a].p));
+  if(dot(normal,n)<0){[b,c]=[c,b];normal=normal.map(x=>-x);}
+  for(const id of [a,b,c])vertices[id].normal=vertices[id].normal.map((x,k)=>x+normal[k]);
+  triangles.push(a,b,c);
+ }
+ for(let side=0;side<corners.length;side++){
+  const a=corners[side],b=corners[(side+1)%corners.length];
+  for(let i=0;i<steps;i++)for(let j=0;j<steps-i;j++){
+   const p=vertex(a,b,i,j),q=vertex(a,b,i+1,j),r=vertex(a,b,i,j+1);
+   emit(p,q,r);
+   if(i+j+1<steps)emit(q,vertex(a,b,i+1,j+1),r);
+  }
+ }
+ const positions=new Float32Array(triangles.length*3),normals=new Float32Array(positions.length);
+ for(let i=0;i<triangles.length;i++){
+  const vertex=vertices[triangles[i]];
+  positions.set(vertex.p,i*3);normals.set(norm(vertex.normal),i*3);
+ }
+ return {positions,normals,maxHeight};
+}
+return Object.freeze({scene,mesh,surfaceFrame,createRenderer,artHeight,sculptSurface});
 });

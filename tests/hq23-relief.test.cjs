@@ -27,3 +27,25 @@ test('arena and football stadium have different physical architecture',()=>{
  assert.ok(arena.some(t=>[t.a,t.b,t.c].some(p=>p[0]===0&&p[1]===0&&p[2]>.30)));
  assert.ok(scene('castle',4).length>scene('town',4).length,'castle includes extra fortifications');
 });
+
+test('art-registered sculptural surface is continuous, bounded, and sealed to the frame',()=>{
+ const {sculptSurface,artHeight}=require('../hq23/relief.js');
+ assert.equal(typeof sculptSurface,'function');
+ assert.ok(artHeight('town',.75,.30)>artHeight('town',.56,.93)+.02);
+ assert.ok(artHeight('stadium',.17,.48)>artHeight('stadium',.50,.55)+.02);
+ assert.ok(artHeight('block',.81,.40)>artHeight('block',.51,.52)+.015);
+ assert.ok(artHeight('mountain',.52,.35)>artHeight('mountain',.15,.08)+.02);
+ for(const art of ['town','block','stadium','mountain','castle','cave','arena','club']){
+  const item={...face,art},frame=surfaceFrame(item),a=sculptSurface(item),b=sculptSurface(item);
+  assert.deepEqual(a,b);assert.ok(a.maxHeight>.018&&a.maxHeight<=.085,art);
+  assert.equal(a.positions.length,a.normals.length);assert.ok(a.positions.length/3<=1000);
+  const points=new Map();let edge=0,max=0;
+  for(let i=0;i<a.positions.length;i+=3){
+   const [x,y,z]=a.positions.subarray(i,i+3),n=[...a.normals.subarray(i,i+3)],h=z-frame.depth(x,y);
+   assert.ok(h>=-1e-6&&h<=.085,art);assert.ok(Math.abs(Math.hypot(...n)-1)<.001);assert.ok(n[2]>0);
+   if(Math.abs(h)<1e-6)edge++;max=Math.max(max,h);
+   const key=[x,y].map(v=>v.toFixed(6)).join(',');if(points.has(key)){const prior=points.get(key);assert.ok(Math.abs(prior[0]-z)<1e-6);assert.deepEqual(prior[1],n);}else points.set(key,[z,n]);
+  }
+  assert.ok(edge>=30,art+' must seal to the bezel');assert.ok(Math.abs(max-a.maxHeight)<1e-6);
+ }
+});
